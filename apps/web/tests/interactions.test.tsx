@@ -3015,6 +3015,99 @@ test('files: the path box moves to a typed folder only once it is listed, says w
   expect(screen.getByText('config.yml')).toBeTruthy();
 });
 
+test('files: an upload that finishes after another folder was opened reloads that folder', async () => {
+  const modifiedAt = '2026-11-25T08:00:00.000Z';
+  const baseFetch = globalThis.fetch;
+  const listed: string[] = [];
+  let releaseUpload: (() => void) | undefined;
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (url.startsWith('/api/instances/test/files/upload')) {
+      return new Promise<Response>((resolve) => {
+        releaseUpload = () => resolve(new Response(JSON.stringify({ ok: true })));
+      });
+    }
+    const prefix = '/api/instances/test/files?path=';
+    if (!url.startsWith(prefix)) return baseFetch(url, options);
+    const path = decodeURIComponent(url.slice(prefix.length));
+    listed.push(path);
+    return new Response(JSON.stringify(path === ''
+      ? [
+        { name: 'world', path: 'world', isDirectory: true, size: 0, modifiedAt },
+        { name: 'eula.txt', path: 'eula.txt', isDirectory: false, size: 10, modifiedAt },
+      ]
+      : [{ name: 'level.dat', path: 'world/level.dat', isDirectory: false, size: 10, modifiedAt }]));
+  }));
+
+  const user = userEvent.setup();
+  const { container } = render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }])} />);
+  await screen.findByText('eula.txt');
+
+  await user.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, new File(['x'], 'mod.jar'));
+  expect(releaseUpload).toBeDefined();
+  await user.click(screen.getByTitle('打开 world'));
+  expect(await screen.findByText('level.dat')).toBeTruthy();
+  await act(async () => {
+    releaseUpload?.();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  // The reload after the upload reads the folder now shown, not the one the upload was started from.
+  expect(listed).toEqual(['', 'world', 'world']);
+  expect(screen.getByText('level.dat')).toBeTruthy();
+  expect(screen.queryByText('eula.txt')).toBeNull();
+});
+
+test('files: clicking the current folder\'s own crumb leaves the list alone', async () => {
+  const modifiedAt = '2026-11-25T08:00:00.000Z';
+  const baseFetch = globalThis.fetch;
+  const listed: string[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    const prefix = '/api/instances/test/files?path=';
+    if (!url.startsWith(prefix)) return baseFetch(url, options);
+    const path = decodeURIComponent(url.slice(prefix.length));
+    listed.push(path);
+    return new Response(JSON.stringify(path === ''
+      ? [{ name: 'world', path: 'world', isDirectory: true, size: 0, modifiedAt }]
+      : [{ name: 'level.dat', path: 'world/level.dat', isDirectory: false, size: 10, modifiedAt }]));
+  }));
+
+  const user = userEvent.setup();
+  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }])} />);
+  await user.click(await screen.findByTitle('打开 world'));
+  expect(await screen.findByText('level.dat')).toBeTruthy();
+
+  await user.click(within(screen.getByRole('navigation', { name: '当前路径' })).getByRole('button', { name: 'world' }));
+  expect(screen.getByText('level.dat')).toBeTruthy();
+  expect(screen.queryByText('正在读取文件列表…')).toBeNull();
+  expect(listed).toEqual(['', 'world']);
+});
+
+test('files: a new file refused over a name the list does not show reloads the list', async () => {
+  const modifiedAt = '2026-11-25T08:00:00.000Z';
+  const baseFetch = globalThis.fetch;
+  let listed = [{ name: 'eula.txt', path: 'eula.txt', isDirectory: false, size: 10, modifiedAt }];
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (url === '/api/instances/test/files?path=') return new Response(JSON.stringify(listed));
+    if (url === '/api/instances/test/files/content' && options?.method === 'PUT') {
+      // The game server wrote notes.txt after the list was read.
+      listed = [...listed, { name: 'notes.txt', path: 'notes.txt', isDirectory: false, size: 4, modifiedAt }];
+      return new Response(JSON.stringify({ error: 'A file or folder with this name already exists here.', code: 'server.files.alreadyExists' }), { status: 409 });
+    }
+    return baseFetch(url, options);
+  }));
+
+  const user = userEvent.setup();
+  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }])} />);
+  await screen.findByText('eula.txt');
+
+  await user.click(screen.getByRole('button', { name: '新建' }));
+  await user.click(screen.getByRole('menuitem', { name: '文件' }));
+  const dialog = screen.getByRole('dialog', { name: '新建文件' });
+  await user.type(within(dialog).getByRole('textbox', { name: '文件名' }), 'notes.txt');
+  await user.click(within(dialog).getByRole('button', { name: '创建' }));
+  expect(await within(dialog).findByText('此处已有同名的文件或文件夹')).toBeTruthy();
+  expect(await screen.findByText('notes.txt', { selector: '.file-name' })).toBeTruthy();
+});
+
 test('detached orphan process: dashboard, instance console, and backups reflect detached state and enforce force stop flow', async () => {
   const user = userEvent.setup();
   const baseFetch = globalThis.fetch;

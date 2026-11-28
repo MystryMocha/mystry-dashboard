@@ -262,6 +262,8 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
   const editTextRef = useRef<HTMLTextAreaElement>(null);
   /** File list request generation: late old lists are discarded after a directory change, so they do not overwrite the current view. */
   const loadGenerationRef = useRef(0);
+  /** A refresh started after an async file operation reads the directory currently shown. */
+  const pathRef = useRef('');
   const downloadControllersRef = useRef(new Set<AbortController>());
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -271,7 +273,7 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
     setLoading(true);
     try {
       const list = await api<FileEntry[]>(
-        instanceApi(instanceId, `/files?path=${encodeURIComponent(path)}`),
+        instanceApi(instanceId, `/files?path=${encodeURIComponent(pathRef.current)}`),
       );
       if (generation !== loadGenerationRef.current) return;
       setFiles(list);
@@ -284,7 +286,7 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
     } finally {
       if (generation === loadGenerationRef.current) setLoading(false);
     }
-  }, [instanceId, path]);
+  }, [instanceId]);
 
   useEffect(() => {
     const controllers = downloadControllersRef.current;
@@ -403,13 +405,14 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
 
   // The callbacks passed to FileRow below keep stable references, so not every keystroke in an input re-renders the whole list.
   const changePath = useCallback((nextPath: string) => {
-    loadGenerationRef.current += 1;
+    if (nextPath === pathRef.current) return;
+    pathRef.current = nextPath;
     setFiles([]);
     setLoaded(false);
-    setLoading(true);
     setError('');
     setPath(nextPath);
-  }, []);
+    void load();
+  }, [load]);
 
   const startEdit = useCallback(async (file: FileEntry) => {
     if (file.isDirectory) return;
@@ -603,6 +606,9 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
       }
     } catch (err) {
       setCreateError(errorMessage(err));
+      // The name may belong to a file the list does not show yet, or a failed write may have left the new file behind:
+      // without the reload a retry is refused over an entry the user cannot see.
+      void load();
     } finally {
       setCreating(false);
     }

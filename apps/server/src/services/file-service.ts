@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import type { Readable } from 'node:stream';
-import type { FileEntry, ServerMessageKey } from '@mystry/shared';
+import type { FileEntry, ServerMessageKey, TextFileSaveRequest } from '@mystry/shared';
 import { config } from '../config.js';
 import { writeFileAtomic } from '../utils/atomic-write.js';
 import { checkEntryName, type EntryNameIssue } from '../utils/entry-name.js';
@@ -179,7 +179,7 @@ export function readTextFile(instanceId: string, relativePath: string): TextFile
 
 type TextWriteOptions = {
   /** `fail` refuses when a file or folder is already at the path: creating a file must not empty one the list did not show yet. */
-  onConflict?: 'fail' | 'overwrite';
+  onConflict?: TextFileSaveRequest['onConflict'];
   /** Process IDs of the instance's server: a file one of them has open is written in place, see writeTextFile. */
   serverPids?: number[];
   /** Tests only: stands in for the rename that puts the new content in place. */
@@ -189,6 +189,8 @@ type TextWriteOptions = {
 /** Marks the temp files of text saves: `.<name>.mystry-save.<16 hex digits>.tmp`, beside the file being saved. */
 const TEXT_SAVE_TEMP_TAG = 'mystry-save';
 const TEXT_SAVE_TEMP_NAME = /^\..+\.mystry-save\.[0-9a-f]{16}\.tmp$/;
+/** Permission bits of a file that a save creates; the umask applies, as to any new file. */
+const NEW_TEXT_FILE_MODE = 0o666;
 
 /**
  * A panel that is killed between writing a temp file and renaming it leaves the temp file behind. A save runs from start to
@@ -212,6 +214,39 @@ function removeLeftoverTextSaveTemps(dir: string): void {
  */
 const REPLACE_REFUSED_CODES = ['EPERM', 'EACCES', 'EBUSY', 'ENAMETOOLONG'];
 
+function fileAlreadyExists(): PanelError {
+  return new PanelError('server.files.alreadyExists', undefined, { statusCode: 409 });
+}
+
+/**
+ * The existence check before this cannot stop the game server or another program from taking the name in between, so the
+ * file is opened exclusively. Unlike a temp file and rename, the new file is visible while it is written.
+ */
+function createTextFile(target: string, bytes: Buffer): void {
+  try {
+    const fd = fs.openSync(target, 'wx', NEW_TEXT_FILE_MODE);
+    try {
+      // One call may write less than it was given.
+      for (let written = 0; written < bytes.length;) {
+        written += fs.writeSync(fd, bytes, written);
+      }
+      fs.fsyncSync(fd);
+    } catch (error) {
+      // Another writer may have replaced the path. Leave it alone even if our write was incomplete.
+      try {
+        fs.closeSync(fd);
+      } catch {
+        /* The write failure is the one to report. */
+      }
+      throw error;
+    }
+    fs.closeSync(fd);
+  } catch (error) {
+    if (hasErrorCode(error, 'EEXIST')) throw fileAlreadyExists();
+    throw error;
+  }
+}
+
 export function writeTextFile(
   instanceId: string,
   relativePath: string,
@@ -231,9 +266,8 @@ export function writeTextFile(
   assertMutableTarget(root, target);
   let existingMode: number | undefined;
   if (fs.existsSync(target)) {
-    // Before the type check, so a folder of that name is reported the same way. From here to the rename nothing yields,
-    // so no other request can put a file at the path in between.
-    if (options.onConflict === 'fail') throw new PanelError('server.files.alreadyExists', undefined, { statusCode: 409 });
+    // Before the type check, so a folder of that name is reported the same way.
+    if (options.onConflict === 'fail') throw fileAlreadyExists();
     const stat = fs.lstatSync(target);
     if (stat.isSymbolicLink() || !stat.isFile()) {
       throw new PanelError('server.files.notRegularFile');
@@ -243,7 +277,14 @@ export function writeTextFile(
     existingMode = stat.mode & 0o7777;
   }
   assertCreatableNames(root, target);
-  fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
+  const directory = path.dirname(target);
+  fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+  if (options.onConflict === 'fail') {
+    createTextFile(target, bytes);
+    removeLeftoverTextSaveTemps(directory);
+    return;
+  }
+
   // Where a rename over an open file succeeds (Linux), the server would go on writing to the old file, which no longer has a
   // name: its latest.log would stop growing where anyone can read it. Such a file is written in place, which is also where
   // Windows ends up below, because it refuses the rename.
@@ -256,7 +297,7 @@ export function writeTextFile(
       // Written beside the target and renamed over it: a panel that stops midway leaves the old file whole, not half a config file.
       // An existing file keeps its permission bits (a start script stays executable); a new one gets the usual ones.
       writeFileAtomic(target, bytes, {
-        ...(existingMode === undefined ? { createMode: 0o666 } : { exactMode: existingMode }),
+        ...(existingMode === undefined ? { createMode: NEW_TEXT_FILE_MODE } : { exactMode: existingMode }),
         tempTag: TEXT_SAVE_TEMP_TAG,
         renameSync: options.renameSync,
       });
@@ -265,7 +306,7 @@ export function writeTextFile(
     if (heldOpenByServer || !REPLACE_REFUSED_CODES.some((code) => hasErrorCode(error, code))) throw error;
     fs.writeFileSync(target, bytes);
   }
-  removeLeftoverTextSaveTemps(path.dirname(target));
+  removeLeftoverTextSaveTemps(directory);
 }
 
 /** Before reading server.properties directly, checks that it is still a restricted regular text file. */
