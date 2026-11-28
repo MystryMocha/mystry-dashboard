@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch --experimental-sqlite --import tsx src/index.ts",
+    "dev": "node scripts/dev.mjs",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "test:static": "node --test --import tsx src/frontend-assets.test.ts",
