@@ -1,5 +1,6 @@
 import {
   createContext,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -62,7 +63,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(null);
       setStatusError(errorMessage(error));
     } finally {
-      setLoading(false);
+      // Leaving the splash renders the current page for the first time; as a transition the splash stays up while the page's code loads (see ROUTER_FUTURE in App.tsx).
+      startTransition(() => setLoading(false));
     }
   }, []);
 

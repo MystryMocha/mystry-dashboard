@@ -6,7 +6,6 @@ export default {
   'shell.pageTitle.fallback': '管理主控台',
   'shell.docTitle': '{page} · Mystry Dashboard',
   'shell.docTitle.instance': '{tab} · {name}',
-  'shell.loading.page': '頁面載入中…',
   'shell.nav.label': '主導覽',
   'shell.nav.open': '開啟導覽選單',
   'shell.nav.close': '關閉導覽選單',

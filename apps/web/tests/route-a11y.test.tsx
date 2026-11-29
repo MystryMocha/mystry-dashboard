@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router-dom';
-import { App } from '../src/App';
+import { App, ROUTER_FUTURE } from '../src/App';
 import { AuthProvider } from '../src/auth';
 import { setLocalePreference } from '../src/i18n';
 import { resetRouteFocusForTests } from '../src/hooks/useRouteFocus';
@@ -29,7 +29,7 @@ function mountApp(path = '/') {
     [{ path: '*', element: <><AuthProvider><App /></AuthProvider><Location /></> }],
     { initialEntries: [path] },
   );
-  return render(<RouterProvider router={router} />);
+  return render(<RouterProvider router={router} future={ROUTER_FUTURE} />);
 }
 
 beforeEach(() => {
