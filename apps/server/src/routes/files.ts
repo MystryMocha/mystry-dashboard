@@ -109,6 +109,23 @@ function rejectWhileRestoring(instanceId: string): void {
 }
 
 /**
+ * Every handler in this file that changes instance files runs the change through here; the delete below keeps its own form because
+ * it also needs the instance lock. The change is refused while a restore is under way and noted once it is made, so the next scheduled
+ * backup is not skipped as unchanged. A change slow enough for a restore to start meanwhile calls `assertNotRestoring` again
+ * right before it commits.
+ */
+async function changeInstanceFiles<T>(
+  instanceId: string,
+  change: (assertNotRestoring: () => void) => T | Promise<T>,
+): Promise<T> {
+  const assertNotRestoring = () => rejectWhileRestoring(instanceId);
+  assertNotRestoring();
+  const result = await change(assertNotRestoring);
+  noteInstanceFilesChanged(instanceId);
+  return result;
+}
+
+/**
  * File manager delete. The removal yields to the event loop while it works through the tree, so the check made before it is not
  * enough on its own: the delete takes the instance lock, which a restore also holds while it swaps the instance directory, so the
  * two cannot interleave. A restore may enter maintenance while this call waits for the lock, hence the second check inside it.
@@ -334,12 +351,11 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.textBody');
       if (!getInstance(req.params.id)) return reply.code(404).send(panelErrorBody('server.files.instanceNotFound'));
       try {
-        rejectWhileRestoring(req.params.id);
-        writeTextFile(req.params.id, req.body.path, req.body.content, {
-          onConflict: req.body.onConflict,
-          serverPids: serverPids(req.params.id),
-        });
-        noteInstanceFilesChanged(req.params.id);
+        await changeInstanceFiles(req.params.id, () =>
+          writeTextFile(req.params.id, req.body.path, req.body.content, {
+            onConflict: req.body.onConflict,
+            serverPids: serverPids(req.params.id),
+          }));
         return { ok: true };
       } catch (err) {
         return sendRouteError(reply, err);
@@ -367,9 +383,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
     async (req, reply) => {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.dirBody');
       try {
-        rejectWhileRestoring(req.params.id);
-        mkdirPath(req.params.id, req.body.path);
-        noteInstanceFilesChanged(req.params.id);
+        await changeInstanceFiles(req.params.id, () => mkdirPath(req.params.id, req.body.path));
         return { ok: true };
       } catch (err) {
         return sendRouteError(reply, err);
@@ -383,9 +397,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
     async (req, reply) => {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.renameBody');
       try {
-        rejectWhileRestoring(req.params.id);
-        renamePath(req.params.id, req.body.from, req.body.to);
-        noteInstanceFilesChanged(req.params.id);
+        await changeInstanceFiles(req.params.id, () => renamePath(req.params.id, req.body.from, req.body.to));
         return { ok: true };
       } catch (err) {
         return sendRouteError(reply, err);
@@ -484,18 +496,18 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.dirPath');
       if (!getInstance(req.params.id)) return reply.code(404).send(panelErrorBody('server.files.instanceNotFound'));
       try {
-        rejectWhileRestoring(req.params.id);
-        switchToStreamingUploadTimeout(req, reply);
-        const file = await req.file();
-        if (!file) return reply.code(400).send(panelErrorBody('server.files.upload.missing'));
-        const saved = await saveUploadedFile(
-          req.params.id,
-          req.query.path || '',
-          file.filename,
-          file.file,
-          { beforeCommit: () => rejectWhileRestoring(req.params.id) },
-        );
-        noteInstanceFilesChanged(req.params.id);
+        const saved = await changeInstanceFiles(req.params.id, async (assertNotRestoring) => {
+          switchToStreamingUploadTimeout(req, reply);
+          const file = await req.file();
+          if (!file) throw new PanelError('server.files.upload.missing');
+          return saveUploadedFile(
+            req.params.id,
+            req.query.path || '',
+            file.filename,
+            file.file,
+            { beforeCommit: assertNotRestoring },
+          );
+        });
         return { path: saved };
       } catch (err) {
         return sendRouteError(reply, err);
@@ -521,14 +533,14 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
       if (!instance) return reply.code(404).send(panelErrorBody('server.files.instanceNotFound'));
       if (req.validationError) return validationMessage(reply, 'server.files.validation.serverProperties');
       try {
-        rejectWhileRestoring(req.params.id);
-        assertTextFileWithinLimit(req.params.id, 'server.properties');
-        const preview = previewServerPropertiesWrite(req.params.id, req.body, instance.mcVersion);
-        if (Buffer.byteLength(preview, 'utf8') > maxTextFileBytes) {
-          return reply.code(400).send(panelErrorBody('server.files.serverProperties.tooLarge', { limit: maxTextFileBytes }));
-        }
-        writeServerProperties(req.params.id, req.body, instance.mcVersion);
-        noteInstanceFilesChanged(req.params.id);
+        await changeInstanceFiles(req.params.id, () => {
+          assertTextFileWithinLimit(req.params.id, 'server.properties');
+          const preview = previewServerPropertiesWrite(req.params.id, req.body, instance.mcVersion);
+          if (Buffer.byteLength(preview, 'utf8') > maxTextFileBytes) {
+            throw new PanelError('server.files.serverProperties.tooLarge', { limit: maxTextFileBytes });
+          }
+          writeServerProperties(req.params.id, req.body, instance.mcVersion);
+        });
         return { ok: true };
       } catch (err) {
         return sendRouteError(reply, err);
