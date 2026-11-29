@@ -109,14 +109,6 @@ function RouteAnnouncer() {
 const navClass = ({ isActive }: { isActive: boolean }) => `nav-item${isActive ? ' active' : ''}`;
 const tabClass = ({ isActive }: { isActive: boolean }) => `tab-bar-item${isActive ? ' active' : ''}`;
 
-/**
- * Route changes must render as transitions: App has a single Suspense boundary around all routes, and a transition keeps the
- * current screen up while a page's code loads instead of swapping in the fallback. Once React has shown a fallback it holds the
- * real content back for at least 300 ms, which made every reload and every first visit to a page wait that long.
- * Every router that renders App passes this, tests included.
- */
-export const ROUTER_FUTURE = { v7_startTransition: true } as const;
-
 function Splash() {
   const { t } = useI18n();
   return (
@@ -404,7 +396,11 @@ export function App() {
               loading ? (
                 <Splash />
               ) : user && !needsSetup ? (
-                <Navigate to="/" replace />
+                // Navigate alone renders nothing, and the screen would stay empty while the home page's code loads.
+                <>
+                  <Splash />
+                  <Navigate to="/" replace />
+                </>
               ) : (
                 <LoginPage />
               )

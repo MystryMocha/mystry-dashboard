@@ -24,7 +24,8 @@ import { RemoteAccessDialog } from '../src/components/RemoteAccessDialog';
 import { qrMatrix } from '../src/components/QrCode';
 import { copyText } from '../src/clipboard';
 import { api, getToken } from '../src/api';
-import { App, ROUTER_FUTURE } from '../src/App';
+import { App } from '../src/App';
+import { ROUTER_FUTURE } from '../src/router-future';
 import { AuthProvider } from '../src/auth';
 import { Terminal } from '@xterm/xterm';
 
@@ -266,7 +267,7 @@ test('clicking a navigation item with the menu open navigates and closes the men
   const sidebarDeploy = document.querySelector<HTMLAnchorElement>('.sidebar a.nav-item[href="/deploy"]');
   expect(sidebarDeploy).toBeTruthy();
   await user.click(sidebarDeploy!);
-  // Navigation is a transition: the location and the menu change together once the new page is ready.
+  // The menu closes at the click; the location changes once the new page's code has loaded (navigation is a transition).
   await screen.findByRole('heading', { level: 1, name: '一键部署' });
   expect(screen.getByTestId('location').textContent).toBe('/deploy');
   expect(document.querySelector('.sidebar-open')).toBeNull();
@@ -293,6 +294,8 @@ test('desktop sidebar collapse toggles the icon rail, keeps tooltip labels and p
   expect(localStorage.getItem('mystry_sidebar_collapsed')).toBe('1');
 
   await user.click(document.querySelector<HTMLAnchorElement>('.sidebar a.nav-item[href="/deploy"]')!);
+  // The location changes once the new page's code has loaded (navigation is a transition).
+  await screen.findByRole('heading', { level: 1, name: '一键部署' });
   expect(screen.getByTestId('location').textContent).toBe('/deploy');
   expect(document.querySelector('.app-shell')?.classList.contains('is-sidebar-collapsed')).toBe(true);
   first.unmount();

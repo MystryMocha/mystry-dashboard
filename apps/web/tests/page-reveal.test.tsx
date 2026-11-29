@@ -1,32 +1,69 @@
 // @vitest-environment jsdom
 // Kept in its own file on purpose: lazy() resolves once per module, so only the first render of each page in a file suspends.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import { App, ROUTER_FUTURE } from '../src/App';
+import { App } from '../src/App';
 import { AuthProvider } from '../src/auth';
 import { resetRouteFocusForTests } from '../src/hooks/useRouteFocus';
+import { ROUTER_FUTURE } from '../src/router-future';
+
+/** Holds a page's code back until the test releases it, like a page chunk that is still downloading. */
+const gates = vi.hoisted(() => {
+  const gate = () => {
+    let release!: () => void;
+    const loaded = new Promise<void>((resolve) => { release = resolve; });
+    return { requested: false, loaded, release: () => release() };
+  };
+  return { home: gate(), settings: gate(), multiplayer: gate() };
+});
+vi.mock('../src/pages/HomePage', async (importOriginal) => {
+  gates.home.requested = true;
+  await gates.home.loaded;
+  return importOriginal();
+});
+vi.mock('../src/pages/SettingsPage', async (importOriginal) => {
+  gates.settings.requested = true;
+  await gates.settings.loaded;
+  return importOriginal();
+});
+vi.mock('../src/pages/MultiplayerPage', async (importOriginal) => {
+  gates.multiplayer.requested = true;
+  await gates.multiplayer.loaded;
+  return importOriginal();
+});
 
 let signedIn: boolean;
 
-function mountApp(path: string) {
-  const router = createMemoryRouter([{ path: '*', element: <AuthProvider><App /></AuthProvider> }], { initialEntries: [path] });
-  return render(<RouterProvider router={router} future={ROUTER_FUTURE} />);
+/**
+ * Records every state of the screen that must not appear while a page's code loads:
+ * - nothing on screen at all;
+ * - content that Suspense hid (inline `display: none !important`) to show its fallback instead. Once React has shown a
+ *   fallback it holds the real page back for at least 300 ms, even when the page's code is already there;
+ * - the content area without the page's own heading, that is a loading placeholder inside the shell.
+ */
+function watchScreen(container: HTMLElement) {
+  const seen: string[] = [];
+  const observer = new MutationObserver(() => {
+    if (!container.firstElementChild) seen.push('nothing on screen');
+    const hidden = [...container.querySelectorAll<HTMLElement>('[style]')].find(
+      (el) => el.style.display === 'none' && el.style.getPropertyPriority('display') === 'important',
+    );
+    if (hidden) seen.push(`hidden behind a fallback: ${hidden.className || hidden.tagName}`);
+    const main = container.querySelector('main.content-container');
+    if (main && !main.querySelector('h1')) seen.push(`content area without a heading: ${main.textContent}`);
+  });
+  observer.observe(container, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['style', 'hidden'] });
+  return { seen, stop: () => observer.disconnect() };
 }
 
-/**
- * Records every moment the content area is on screen without the page's own heading. Showing a placeholder there makes
- * React hold the real page back for at least 300 ms after the placeholder appeared, even when the page code is already loaded.
- */
-function watchContentArea() {
-  const bare: string[] = [];
-  const observer = new MutationObserver(() => {
-    const main = document.querySelector('main.content-container');
-    if (main && !main.querySelector('h1')) bare.push(main.textContent ?? '');
-  });
-  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
-  return { bare, stop: () => observer.disconnect() };
+function mountApp(path: string) {
+  const container = document.body.appendChild(document.createElement('div'));
+  const watch = watchScreen(container);
+  const router = createMemoryRouter([{ path: '*', element: <AuthProvider><App /></AuthProvider> }], { initialEntries: [path] });
+  render(<RouterProvider router={router} future={ROUTER_FUTURE} />, { container });
+  return { container, watch };
 }
 
 beforeEach(() => {
@@ -65,28 +102,43 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-test('a reload and the first visit to a page show the page itself, never a loading placeholder in the content area', async () => {
+test('a reload and a first visit keep the current screen up until the page is ready, without a placeholder', async () => {
   const user = userEvent.setup();
   localStorage.setItem('mystry_token', 'test-only');
-  const watch = watchContentArea();
-  mountApp('/settings');
+  const { container, watch } = mountApp('/settings');
+
+  // The sign-in check is done and the settings page's code is still loading: the startup screen stays up.
+  await waitFor(() => expect(gates.settings.requested).toBe(true));
+  expect(container.querySelector('.splash')).not.toBeNull();
+  expect(container.querySelector('.app-shell')).toBeNull();
+  gates.settings.release();
   await screen.findByRole('heading', { level: 1, name: 'Panel Settings' });
 
-  await user.click(document.querySelector<HTMLAnchorElement>('.sidebar a[href="/multiplayer"]')!);
+  // The multiplayer page's code is still loading: the settings page stays up, visible.
+  await user.click(container.querySelector<HTMLAnchorElement>('.sidebar a[href="/multiplayer"]')!);
+  await waitFor(() => expect(gates.multiplayer.requested).toBe(true));
+  expect(screen.getByRole('heading', { level: 1, name: 'Panel Settings' })).toBeTruthy();
+  expect(container.querySelector('.splash')).toBeNull();
+  gates.multiplayer.release();
   await screen.findByRole('heading', { level: 1, name: 'Multiplayer' });
+
   watch.stop();
-  expect(watch.bare).toEqual([]);
+  expect(watch.seen).toEqual([]);
 });
 
-test('signing in goes straight to the home page without a loading placeholder in the content area', async () => {
+test('signing in keeps the startup screen up until the home page is ready', async () => {
   const user = userEvent.setup();
   signedIn = false;
-  const watch = watchContentArea();
-  mountApp('/login');
+  const { container, watch } = mountApp('/login');
   await user.type(await screen.findByLabelText('Username'), 'tester');
   await user.type(screen.getByLabelText('Password'), 'correct-horse-battery');
   await user.click(screen.getByRole('button', { name: 'Sign In' }));
+
+  await waitFor(() => expect(gates.home.requested).toBe(true));
+  expect(container.querySelector('.splash')).not.toBeNull();
+  gates.home.release();
   await screen.findByRole('heading', { level: 1, name: 'Home' });
+
   watch.stop();
-  expect(watch.bare).toEqual([]);
+  expect(watch.seen).toEqual([]);
 });
