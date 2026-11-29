@@ -2,16 +2,14 @@ import { useCallback, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldAlert } from 'lucide-react';
 import type { InstanceStatus } from '@mystry/shared';
-import { api, ApiError, instanceApi } from '../api';
+import { api, ApiError, instanceApi, readTextFile } from '../api';
 import { usePolling } from '../hooks/usePolling';
 import { useI18n } from '../i18n';
 
 /** How many players whitelist.json lists; null when it cannot be read or parsed, so the notice claims nothing. */
 async function whitelistedPlayerCount(instanceId: string): Promise<number | null> {
   try {
-    const { content } = await api<{ content: string }>(
-      instanceApi(instanceId, `/files/content?path=${encodeURIComponent('whitelist.json')}`),
-    );
+    const { content } = await readTextFile(instanceId, 'whitelist.json');
     const entries: unknown = JSON.parse(content);
     return Array.isArray(entries) ? entries.length : null;
   } catch (err) {

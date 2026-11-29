@@ -16,8 +16,19 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { FileEntry, TextFileSaveRequest } from '@mystry/shared';
-import { ApiError, api, downloadAuthenticated, getPanelInfo, instanceApi } from '../api';
+import type { FileEntry } from '@mystry/shared';
+import {
+  ApiError,
+  createDirectory,
+  deleteFileEntry,
+  downloadAuthenticated,
+  getPanelInfo,
+  listFiles,
+  readTextFile,
+  renameFileEntry,
+  saveTextFile,
+  uploadFile,
+} from '../api';
 import { errorMessage, isAbortError } from '../errors';
 import { useDialogOpen } from '../hooks/useDialogOpen';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
@@ -272,9 +283,7 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
     loadGenerationRef.current = generation;
     setLoading(true);
     try {
-      const list = await api<FileEntry[]>(
-        instanceApi(instanceId, `/files?path=${encodeURIComponent(pathRef.current)}`),
-      );
+      const list = await listFiles(instanceId, pathRef.current);
       if (generation !== loadGenerationRef.current) return;
       setFiles(list);
       setLoaded(true);
@@ -426,9 +435,7 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
     setEditBinary(false);
     setConfirmDiscardEdit(false);
     try {
-      const res = await api<{ content: string; binary?: boolean }>(
-        instanceApi(instanceId, `/files/content?path=${encodeURIComponent(file.path)}`),
-      );
+      const res = await readTextFile(instanceId, file.path);
       // The editor may have been closed or another file opened in the meantime; stale responses must be discarded, or A's content would be saved into file B.
       if (generation !== editGenerationRef.current) return;
       setContent(res.content);
@@ -446,10 +453,7 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
     if (!canSave || !editPath) return;
     setSaving(true);
     try {
-      await api(instanceApi(instanceId, '/files/content'), {
-        method: 'PUT',
-        json: { path: editPath, content },
-      });
+      await saveTextFile(instanceId, { path: editPath, content });
       setEditError('');
       setError('');
       closeEditor();
@@ -474,9 +478,7 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
     setDeleting(true);
     setDeleteError('');
     try {
-      await api(instanceApi(instanceId, `/files?path=${encodeURIComponent(deleteTarget.path)}`), {
-        method: 'DELETE',
-      });
+      await deleteFileEntry(instanceId, deleteTarget.path);
       if (editPath === deleteTarget.path) closeEditor();
       await load();
       closeDelete();
@@ -533,10 +535,7 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
     setRenaming(true);
     setRenameError('');
     try {
-      await api(instanceApi(instanceId, '/files/rename'), {
-        method: 'POST',
-        json: { from: renameTarget.path, to },
-      });
+      await renameFileEntry(instanceId, renameTarget.path, to);
       if (editPath === renameTarget.path) closeEditor();
       closeRename();
       setError('');
@@ -551,15 +550,10 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
   async function upload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const form = new FormData();
-    form.append('file', file);
     setUploading(true);
     setError('');
     try {
-      await api(instanceApi(instanceId, `/files/upload?path=${encodeURIComponent(path)}`), {
-        method: 'POST',
-        body: form,
-      });
+      await uploadFile(instanceId, path, file);
       await load();
     } catch (err) {
       setError(errorMessage(err));
@@ -583,15 +577,11 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
     setCreateError('');
     try {
       if (folder) {
-        await api(instanceApi(instanceId, '/files/mkdir'), {
-          method: 'POST',
-          json: { path: target },
-        });
+        await createDirectory(instanceId, target);
       } else {
         // An empty save that the server refuses when anything already has this name: the list may not show it yet,
         // or on Windows differ from it only in letter case, and an ordinary save would empty that file.
-        const body: TextFileSaveRequest = { path: target, content: '', onConflict: 'fail' };
-        await api(instanceApi(instanceId, '/files/content'), { method: 'PUT', json: body });
+        await saveTextFile(instanceId, { path: target, content: '', onConflict: 'fail' });
       }
       setCreateKind(null);
       setCreateName('');
@@ -631,7 +621,7 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
     setPathChecking(true);
     setPathDraftError('');
     try {
-      await api<FileEntry[]>(instanceApi(instanceId, `/files?path=${encodeURIComponent(target)}`));
+      await listFiles(instanceId, target);
       if (generation !== pathCheckGenerationRef.current) return;
       endPathEdit(true);
       changePath(target);

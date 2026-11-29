@@ -7,6 +7,7 @@ import type {
   CreateFolderUploadInput,
   ExistingServerSourceListResult,
   FolderUploadInfo,
+  FileEntry,
   FileDownloadTicketResult,
   FileDownloadTicketStatusResult,
   FrpEndpoint,
@@ -42,6 +43,7 @@ import type {
   StatsRange,
   TaskInfo,
   TaskListResult,
+  TextFileSaveRequest,
 } from '@mystry/shared';
 import { isInstanceStopPendingResult, isServerMessageKey, type PanelMessage, type PanelMessageParams } from '@mystry/shared';
 import { isAbortError } from './errors';
@@ -304,6 +306,43 @@ async function downloadWithTicket(
     popup.close();
     throw error;
   }
+}
+
+/** Lists one folder of the instance directory; an empty path is its root. */
+export async function listFiles(instanceId: string, path: string) {
+  return api<FileEntry[]>(instanceApi(instanceId, `/files?path=${encodeURIComponent(path)}`));
+}
+
+export async function readTextFile(instanceId: string, path: string) {
+  return api<{ content: string; binary?: boolean }>(
+    instanceApi(instanceId, `/files/content?path=${encodeURIComponent(path)}`),
+  );
+}
+
+export async function saveTextFile(instanceId: string, input: TextFileSaveRequest) {
+  await api<unknown>(instanceApi(instanceId, '/files/content'), { method: 'PUT', json: input });
+}
+
+/** Deletes a file, or a folder with everything in it. */
+export async function deleteFileEntry(instanceId: string, path: string) {
+  await api<unknown>(instanceApi(instanceId, `/files?path=${encodeURIComponent(path)}`), { method: 'DELETE' });
+}
+
+export async function renameFileEntry(instanceId: string, from: string, to: string) {
+  await api<unknown>(instanceApi(instanceId, '/files/rename'), { method: 'POST', json: { from, to } });
+}
+
+export async function createDirectory(instanceId: string, path: string) {
+  await api<unknown>(instanceApi(instanceId, '/files/mkdir'), { method: 'POST', json: { path } });
+}
+
+export async function uploadFile(instanceId: string, directory: string, file: File) {
+  const form = new FormData();
+  form.append('file', file);
+  await api<unknown>(instanceApi(instanceId, `/files/upload?path=${encodeURIComponent(directory)}`), {
+    method: 'POST',
+    body: form,
+  });
 }
 
 /** Instance backup list, newest first by creation time. */
