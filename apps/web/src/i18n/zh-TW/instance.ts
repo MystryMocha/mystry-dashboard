@@ -55,6 +55,7 @@ export default {
   'instance.autoRestart.cancelLabel_other': '取消自動重新啟動，還有 {count} 秒',
   'instance.autoRestart.gaveUp': '已連續重新啟動 {max} 次，每次都在 {minutes} 分鐘內再次當機，已停止自動重新啟動。',
   'instance.autoRestart.failed': '自動重新啟動失敗：{reason}',
+  'instance.crashed.notice': '伺服器已意外停止。原因請見主控台最後的輸出。',
 
   // 启动失败原因提示（控制台上方）
   'instance.detached.title': '上次啟動的伺服器程序仍在執行中（PID {pid}）',

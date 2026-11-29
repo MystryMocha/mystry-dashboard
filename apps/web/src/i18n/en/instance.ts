@@ -54,6 +54,7 @@ export default {
   'instance.autoRestart.cancelLabel_other': 'Cancel the automatic restart, due in {count} seconds',
   'instance.autoRestart.gaveUp': 'Restarted {max} times in a row, and the server crashed again within {minutes} minutes each time. Automatic restart has stopped.',
   'instance.autoRestart.failed': 'Automatic restart failed: {reason}',
+  'instance.crashed.notice': 'The server stopped unexpectedly. Check the last output in the console for the reason.',
 
   // Start failure reason notice (above the console)
   'instance.detached.title': 'Previous server process is still running (PID {pid})',

@@ -73,11 +73,15 @@ function ConsoleTab({
   const orphan = instance.orphanProcess ?? null;
   const restart = instance.autoRestartState ?? null;
   // Why the panel is not restarting the crashed server, shown inside the console window until the user starts it.
+  // A crash with no other explanation gets one line too: while a restart is pending the header button already says so,
+  // and a detached process or a recognized start failure has its own notice above.
   const consoleNotice = restart?.state === 'gaveUp'
     ? t('instance.autoRestart.gaveUp', { max: restart.max, minutes: restart.windowMinutes })
     : restart?.state === 'failed'
       ? t('instance.autoRestart.failed', { reason: typeof restart.reason === 'string' ? restart.reason : tm(restart.reason) })
-      : null;
+      : instance.status === 'crashed' && !restart && !orphan && !instance.startIssue
+        ? t('instance.crashed.notice')
+        : null;
   // The notice is only on the console page: the instance settings page has its own EULA checkbox draft, and changing both at once would overwrite each other.
   const issue = !orphan && canStartInstance(instance.status) ? instance.startIssue ?? null : null;
   return (

@@ -3564,6 +3564,44 @@ test('files editor: clean close exits immediately; dirty edits confirm on Close,
   expect(await screen.findByText('已离开文件页')).toBeTruthy();
 });
 
+test('a crash the panel cannot explain: the console window says the server stopped unexpectedly, and stays quiet when another notice already covers it', async () => {
+  const baseFetch = globalThis.fetch;
+  let current: Record<string, unknown> = {};
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => (
+    url === '/api/instances/test' && (options?.method ?? 'GET') === 'GET'
+      ? new Response(JSON.stringify({ ...instance, name: '测试服', ...current }))
+      : baseFetch(url, options)
+  )));
+  const open = () => render(<RouterProvider router={createMemoryRouter(
+    [{ path: '/instances/:id/*', element: <InstancePage /> }],
+    { initialEntries: ['/instances/test'] },
+  )} />);
+  const noticeBar = () => document.querySelector('.console-notice-bar');
+
+  current = { status: 'crashed' };
+  const crashed = open();
+  const bar = await screen.findByRole('alert');
+  expect(bar.className).toBe('console-notice-bar');
+  expect(bar.closest('.console-window')).toBeTruthy();
+  expect(bar.textContent).toBe('服务器已意外停止。原因见控制台最后的输出。');
+  expect(screen.getByRole('button', { name: '启动' })).toBeTruthy();
+  crashed.unmount();
+
+  const quietCases: Record<string, unknown>[] = [
+    { status: 'stopped' },
+    { status: 'crashed', startIssue: { kind: 'java-too-new', requiredJava: 8 } },
+    { status: 'crashed', orphanProcess: { pid: 4242, state: 'alive', canGracefulStop: true } },
+    { status: 'crashed', autoRestartState: { state: 'scheduled', attempt: 1, max: 3, at: '2026-09-08T10:00:08Z', remainingMs: 8_000 } },
+  ];
+  for (const quiet of quietCases) {
+    current = quiet;
+    const view = open();
+    await waitFor(() => expect(document.querySelector('.console-window')).toBeTruthy());
+    expect(noticeBar()).toBeNull();
+    view.unmount();
+  }
+});
+
 test('restart after a crash: the Start button counts down and cancels when pressed, the console window says why the panel stopped trying, and panel settings hold the switch and its numbers', async () => {
   const user = userEvent.setup();
   const baseFetch = globalThis.fetch;
