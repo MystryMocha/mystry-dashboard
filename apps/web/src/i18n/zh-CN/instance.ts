@@ -24,6 +24,8 @@ export default {
   'instance.forceStop.description': '强制停止会立即强制结束进程，可能导致世界损坏。建议先尝试普通「停止」。',
   'instance.forceStop.descriptionDetached': '强制停止会立即强制结束进程，可能导致世界损坏。面板无法向这个进程发送停服命令；如有 OP 玩家在线，可先在游戏内执行 /stop 保存世界。',
   'instance.forceStop.confirm': '确认强制停止',
+  'instance.slowStop.saving': '服务器仍在保存数据，请等待完成或强制停止。',
+  'instance.slowStop.restart': '服务器停止耗时较长，重启没有继续，停止后请手动启动。',
 
   // 实例设置
   'instance.settings.section.basic': '基本信息',

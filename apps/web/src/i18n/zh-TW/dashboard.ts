@@ -65,6 +65,7 @@ export default {
   'dashboard.restart.title': '重新啟動實例「{name}」？',
   'dashboard.restart.body': '重新啟動會中斷目前的遊戲程序，所有線上玩家都會斷線，尚未儲存的世界資料可能遺失。',
   'dashboard.restart.confirm': '確認重新啟動',
+  'dashboard.restart.held': '「{name}」停止耗時較久，重新啟動沒有繼續，停止後請手動啟動。',
   'dashboard.forceStop.title': '強制停止實例「{name}」？',
   'dashboard.forceStop.body': '強制停止會立即結束伺服器程序，尚未儲存的世界資料可能遺失甚至損毀。建議先嘗試一般的「停止」。',
   'dashboard.forceStop.confirm': '確認強制停止',

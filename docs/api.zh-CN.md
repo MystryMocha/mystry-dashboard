@@ -179,7 +179,7 @@ Java 状态响应的确切结构：
 | DELETE | `/api/instances/:id` | 删除实例记录及面板托管的实例目录；不访问也不删除旧版外部目录。默认一并删除该实例在 `BACKUP_DIR` 下的备份，带 `?keepBackups=1` 时保留（此后不再显示于面板）；实例已删除而备份删除失败时返回 **500** |
 | POST | `/api/instances/:id/start` | 启动 |
 | POST | `/api/instances/:id/stop` | 停止；`?force=1` 强制终止进程。普通停止超时且仍在停止中时返回 **202** `{ code: "INSTANCE_STOP_PENDING", error, errorI18n }` |
-| POST | `/api/instances/:id/restart` | 重启 |
+| POST | `/api/instances/:id/restart` | 重启。停止超时时返回与 `/stop` 相同的 **202**，且不再启动实例 |
 | DELETE | `/api/instances/:id/pending-restart` | 丢弃面板在崩溃后安排的重启，返回 `InstanceInfo`；没有等待中的重启时同样成功 |
 | POST | `/api/instances/:id/detached-process/dismiss` | 在 `orphanProcess.state` 为 `unknown`（面板无法确认该 PID 是否仍是该服务器）且用户确认其为其他程序后，清除 `orphanProcess`；同时结束对应的运行记录，不向任何进程发送信号。若已确认该 PID 仍是该服务器，返回 **409** `server.instance.orphanDismissAlive` |
 | POST | `/api/instances/:id/command` | Body：`{ command: string }`，发送控制台命令 |

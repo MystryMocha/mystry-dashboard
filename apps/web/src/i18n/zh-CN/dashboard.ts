@@ -65,6 +65,7 @@ export default {
   'dashboard.restart.title': '重启实例「{name}」？',
   'dashboard.restart.body': '重启会中断当前游戏进程并断开所有在线玩家，未保存的世界数据可能丢失。',
   'dashboard.restart.confirm': '确认重启',
+  'dashboard.restart.held': '「{name}」停止耗时较长，重启没有继续，停止后请手动启动。',
   'dashboard.forceStop.title': '强制停止实例「{name}」？',
   'dashboard.forceStop.body': '强制停止会立即结束服务器进程，未保存的世界数据可能丢失甚至损坏。建议先尝试普通「停止」。',
   'dashboard.forceStop.confirm': '确认强制停止',

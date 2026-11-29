@@ -44,6 +44,6 @@ export default {
   'request.download.ticketExpiredRetry': '下載連結已過期，請再試一次',
   'request.download.ticketExpired': '下載連結已過期',
   'request.download.failed': '檔案下載失敗',
-  'request.stopPending': '伺服器仍在儲存，請稍候或選擇強制停止',
+  'request.stopStillPending': '伺服器仍在停止，請稍候',
   'request.taskFailed': '任務失敗',
 } satisfies Record<keyof typeof en, string>;

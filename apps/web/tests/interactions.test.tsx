@@ -2411,6 +2411,241 @@ test('instance page header buttons follow the status: only "Start" while stopped
   expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
 });
 
+test('a stop that outlasts the server timeout is not an error: a neutral notice with force stop appears after a minute; a restart that did not go on is said at once, until the server is started', async () => {
+  const baseFetch = globalThis.fetch;
+  let status = 'running';
+  const calls: string[] = [];
+  let forceStopHangs = false;
+  const stopPending = { code: 'INSTANCE_STOP_PENDING', error: 'The instance is still stopping', errorI18n: { key: 'server.instance.stopPending' }, status: 'stopping', stillStopping: true };
+  vi.stubGlobal('WebSocket', class { close() {} });
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    const method = options?.method ?? 'GET';
+    if (url === '/api/instances/test' && method === 'GET') return new Response(JSON.stringify({ ...instance, name: '测试服', status }));
+    if (method === 'POST' && String(url).startsWith('/api/instances/test/') && !String(url).includes('console-ticket')) {
+      calls.push(String(url));
+      if (String(url).endsWith('/start')) {
+        status = 'running';
+        return new Response(JSON.stringify({ ...instance, name: '测试服', status }));
+      }
+      if (String(url).includes('force=1')) {
+        if (forceStopHangs) {
+          status = 'stopping';
+          return new Response(JSON.stringify({ ...stopPending, error: 'The instance is still being force stopped', errorI18n: { key: 'server.instance.forceStopPending' } }), { status: 202 });
+        }
+        status = 'stopped';
+        return new Response('{}');
+      }
+      status = 'stopping';
+      return new Response(JSON.stringify(stopPending), { status: 202 });
+    }
+    return baseFetch(url, options);
+  }));
+  vi.useFakeTimers();
+  const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const open = () => render(<RouterProvider router={createMemoryRouter(
+    [{ path: '/instances/:id/*', element: <InstancePage /> }],
+    { initialEntries: ['/instances/test'] },
+  )} />);
+  const savingNotice = '服务器仍在保存数据，请等待完成或强制停止。';
+  const restartNotice = '服务器停止耗时较长，重启没有继续，停止后请手动启动。';
+
+  const stopping = open();
+  await advance(0);
+  fireEvent.click(screen.getByRole('button', { name: '停止' }));
+  await advance(0);
+  expect(calls).toEqual(['/api/instances/test/stop']);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.queryByText(savingNotice)).toBeNull();
+  await advance(59_000);
+  expect(screen.queryByText(savingNotice)).toBeNull();
+  await advance(2_000);
+  const notice = screen.getByText(savingNotice).closest('.callout') as HTMLElement;
+  expect(notice.classList.contains('callout-danger')).toBe(false);
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(within(notice).getByRole('button', { name: '强制停止' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: '强制停止实例「测试服」？' })).getByRole('button', { name: '确认强制停止' }));
+  await advance(0);
+  expect(calls).toEqual(['/api/instances/test/stop', '/api/instances/test/stop?force=1']);
+  expect(screen.queryByText(savingNotice)).toBeNull();
+  stopping.unmount();
+
+  status = 'running';
+  calls.length = 0;
+  const restarting = open();
+  await advance(0);
+  fireEvent.click(screen.getByRole('button', { name: '重启' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: '重启实例「测试服」？' })).getByRole('button', { name: '确认重启' }));
+  await advance(0);
+  expect(calls).toEqual(['/api/instances/test/restart']);
+  expect(screen.queryByRole('alert')).toBeNull();
+  // Said at once, without the force stop the slow stop minute brings.
+  const held = screen.getByText(restartNotice).closest('.callout') as HTMLElement;
+  expect(held.classList.contains('callout-danger')).toBe(false);
+  expect(within(held).queryByRole('button')).toBeNull();
+  // The save usually ends well within that minute; the server is then stopped, and the notice stays because nothing starts it.
+  status = 'stopped';
+  await advance(20_000);
+  expect(screen.getByText(restartNotice)).toBeTruthy();
+  expect(screen.queryByText(savingNotice)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: '启动' }));
+  await advance(0);
+  expect(calls).toEqual(['/api/instances/test/restart', '/api/instances/test/start']);
+  expect(screen.queryByText(restartNotice)).toBeNull();
+  // A later slow stop is a plain one again.
+  fireEvent.click(screen.getByRole('button', { name: '停止' }));
+  await advance(0);
+  expect(calls).toEqual(['/api/instances/test/restart', '/api/instances/test/start', '/api/instances/test/stop']);
+  await advance(61_000);
+  expect(screen.getByText(savingNotice)).toBeTruthy();
+  expect(screen.queryByText(restartNotice)).toBeNull();
+  restarting.unmount();
+
+  // A force stop that has not finished comes back in the same shape and is still reported as an error,
+  // and the slow stop notice no longer points back at the force stop that is under way.
+  status = 'running';
+  forceStopHangs = true;
+  open();
+  await advance(0);
+  fireEvent.click(screen.getByRole('button', { name: '更多操作' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '强制停止' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: '强制停止实例「测试服」？' })).getByRole('button', { name: '确认强制停止' }));
+  await advance(0);
+  expect(screen.getByRole('alert').textContent).toBe('实例仍在强制终止中，请稍候');
+  await advance(61_000);
+  expect(screen.queryByText(savingNotice)).toBeNull();
+});
+
+test('stop notices belong to their instance: moving to another instance and back keeps a held restart, and a force stop that failed lets the slow stop notice offer it again', async () => {
+  const baseFetch = globalThis.fetch;
+  const statuses: Record<string, string> = { a: 'running', b: 'running' };
+  const names: Record<string, string> = { a: '甲服', b: '乙服' };
+  vi.stubGlobal('WebSocket', class { close() {} });
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    const method = options?.method ?? 'GET';
+    const match = /^\/api\/instances\/(a|b)(\/[^?]*)?(\?.*)?$/.exec(String(url));
+    if (match && method === 'GET' && !match[2]) return new Response(JSON.stringify({ ...instance, id: match[1], name: names[match[1]], status: statuses[match[1]] }));
+    if (match && method === 'POST' && match[2] && match[2] !== '/console-ticket') {
+      if (match[3] === '?force=1') return new Response(JSON.stringify({ error: 'The force stop failed' }), { status: 500 });
+      // Here the save ends right after the server stops waiting.
+      statuses[match[1]] = match[2] === '/restart' ? 'stopped' : 'stopping';
+      return new Response(JSON.stringify({ code: 'INSTANCE_STOP_PENDING', error: 'The instance is still stopping', errorI18n: { key: 'server.instance.stopPending' }, status: 'stopping', stillStopping: true }), { status: 202 });
+    }
+    return baseFetch(url, options);
+  }));
+  // The data router builds a Request for each navigation, and jsdom's AbortSignal is not the one Node's Request accepts.
+  vi.stubGlobal('Request', class {
+    method = 'GET';
+    headers = new Headers();
+    signal: AbortSignal | undefined;
+    constructor(public url: string, init?: { signal?: AbortSignal }) { this.signal = init?.signal; }
+  });
+  vi.useFakeTimers();
+  const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const router = createMemoryRouter([{ path: '/instances/:id/*', element: <InstancePage /> }], { initialEntries: ['/instances/a'] });
+  render(<RouterProvider router={router} />);
+  const restartNotice = '服务器停止耗时较长，重启没有继续，停止后请手动启动。';
+  const savingNotice = '服务器仍在保存数据，请等待完成或强制停止。';
+
+  await advance(0);
+  fireEvent.click(screen.getByRole('button', { name: '重启' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: '重启实例「甲服」？' })).getByRole('button', { name: '确认重启' }));
+  await advance(0);
+  expect(screen.getByText(restartNotice)).toBeTruthy();
+  await act(() => router.navigate('/instances/b'));
+  await advance(0);
+  expect(screen.getByRole('heading', { name: '乙服' })).toBeTruthy();
+  expect(screen.queryByText(restartNotice)).toBeNull();
+  // "甲服" is still stopped and nothing starts it, so its page says so again.
+  await act(() => router.navigate('/instances/a'));
+  await advance(0);
+  expect(screen.getByRole('heading', { name: '甲服' })).toBeTruthy();
+  expect(screen.getByText(restartNotice)).toBeTruthy();
+
+  await act(() => router.navigate('/instances/b'));
+  await advance(0);
+  fireEvent.click(screen.getByRole('button', { name: '停止' }));
+  await advance(0);
+  fireEvent.click(screen.getByRole('button', { name: '更多操作' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: '强制停止' }));
+  fireEvent.click(within(screen.getByRole('dialog', { name: '强制停止实例「乙服」？' })).getByRole('button', { name: '确认强制停止' }));
+  await advance(0);
+  expect(screen.getByRole('alert')).toBeTruthy();
+  await advance(61_000);
+  const notice = screen.getByText(savingNotice).closest('.callout') as HTMLElement;
+  expect(within(notice).getByRole('button', { name: '强制停止' })).toBeTruthy();
+});
+
+test('the instance list keeps every held restart: a second restart held up by its stop does not drop the first one', async () => {
+  const baseFetch = globalThis.fetch;
+  const statuses: Record<string, string> = { a: 'running', b: 'running' };
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    const method = options?.method ?? 'GET';
+    if (url === '/api/instances' && method === 'GET') {
+      return new Response(JSON.stringify([
+        { ...instance, id: 'a', name: '甲服', status: statuses.a },
+        { ...instance, id: 'b', name: '乙服', status: statuses.b },
+      ]));
+    }
+    const match = /^\/api\/instances\/(a|b)\/restart$/.exec(String(url));
+    if (match && method === 'POST') {
+      statuses[match[1]] = 'stopped';
+      return new Response(JSON.stringify({ code: 'INSTANCE_STOP_PENDING', error: 'The instance is still stopping', errorI18n: { key: 'server.instance.stopPending' }, status: 'stopping', stillStopping: true }), { status: 202 });
+    }
+    return baseFetch(url, options);
+  }));
+  const user = userEvent.setup();
+  mount(<DashboardPage />);
+  for (const name of ['甲服', '乙服']) {
+    const row = (await screen.findByRole('link', { name })).closest('li, tr, [role="row"], .instance-row') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: '更多操作' }));
+    await user.click(screen.getByRole('menuitem', { name: '重启实例' }));
+    await user.click(within(screen.getByRole('dialog', { name: `重启实例「${name}」？` })).getByRole('button', { name: '确认重启' }));
+    await screen.findByText(`「${name}」停止耗时较长，重启没有继续，停止后请手动启动。`);
+  }
+  expect(screen.getByText('「甲服」停止耗时较长，重启没有继续，停止后请手动启动。')).toBeTruthy();
+});
+
+test('a restart from the instance list whose stop is still pending is not an error: the list says the restart did not go on, until the server is started', async () => {
+  const baseFetch = globalThis.fetch;
+  let status = 'running';
+  // Holds the list read that follows the restart, so the reply is handled while the page still has the list from before it.
+  let listGate: Promise<void> | null = null;
+  let openListGate = () => {};
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    const method = options?.method ?? 'GET';
+    if (url === '/api/instances' && method === 'GET') {
+      if (listGate) await listGate;
+      return new Response(JSON.stringify([{ ...instance, name: '测试服', status }]));
+    }
+    if (url === '/api/instances/test/restart' && method === 'POST') {
+      // The server answers once it stops waiting; here the save ends right after that, before the list is read again.
+      status = 'stopped';
+      listGate = new Promise((resolve) => { openListGate = () => { listGate = null; resolve(); }; });
+      return new Response(JSON.stringify({ code: 'INSTANCE_STOP_PENDING', error: 'The instance is still stopping', errorI18n: { key: 'server.instance.stopPending' }, status: 'stopping', stillStopping: true }), { status: 202 });
+    }
+    if (url === '/api/instances/test/start' && method === 'POST') {
+      status = 'running';
+      return new Response(JSON.stringify({ ...instance, name: '测试服', status }));
+    }
+    return baseFetch(url, options);
+  }));
+  const user = userEvent.setup();
+  mount(<DashboardPage />);
+  await user.click(await screen.findByRole('button', { name: '更多操作' }));
+  await user.click(screen.getByRole('menuitem', { name: '重启实例' }));
+  await user.click(within(screen.getByRole('dialog', { name: '重启实例「测试服」？' })).getByRole('button', { name: '确认重启' }));
+  const heldText = '「测试服」停止耗时较长，重启没有继续，停止后请手动启动。';
+  await waitFor(() => expect(listGate).not.toBeNull());
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+  act(() => openListGate());
+  const held = await screen.findByText(heldText);
+  expect(held.classList.contains('callout-danger')).toBe(false);
+  expect(screen.queryByRole('alert')).toBeNull();
+  await user.click(await screen.findByRole('button', { name: '启动', exact: true }));
+  await waitFor(() => expect(screen.queryByText(heldText)).toBeNull());
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
 test('instance settings: the instance can be deleted at the bottom of the page, not while it is not stopped; it can be deleted with unsaved changes too, returning to the instance list afterwards', async () => {
   const user = userEvent.setup();
   const baseFetch = globalThis.fetch;

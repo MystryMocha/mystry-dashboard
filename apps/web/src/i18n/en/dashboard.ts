@@ -63,6 +63,7 @@ export default {
   'dashboard.restart.title': 'Restart instance "{name}"?',
   'dashboard.restart.body': 'Restarting interrupts the current game process and disconnects all online players. Unsaved world data may be lost.',
   'dashboard.restart.confirm': 'Restart',
+  'dashboard.restart.held': '"{name}" took a while to stop, so the restart did not go on; start it once it has stopped.',
   'dashboard.forceStop.title': 'Force stop instance "{name}"?',
   'dashboard.forceStop.body': 'Force stopping ends the server process immediately. Unsaved world data may be lost or corrupted. Try a normal "Stop" first.',
   'dashboard.forceStop.confirm': 'Force Stop',

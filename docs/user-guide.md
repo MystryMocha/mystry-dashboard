@@ -142,8 +142,8 @@ Instance status and metrics refresh automatically every 5 seconds and pause whil
 **Button behavior**
 
 - **Start**: available only when the instance isn't "Running".
-- **Stop**: available only when the instance isn't "Stopped".
-- **Restart**: stops, then starts; the confirmation dialog warns about the interruption. Under "More Actions" on the Instances page it's available except while the instance is starting or stopping; at the top of the instance's page it appears only while the instance is running.
+- **Stop**: available only when the instance isn't "Stopped". A large world can take a while to save; the instance stays "Stopping" meanwhile, and after a minute its page says it is still saving and offers **Force Stop**.
+- **Restart**: stops, then starts; the confirmation dialog warns about the interruption. If the server is still saving when the panel stops waiting, it isn't started again; start it once it has stopped. Under "More Actions" on the Instances page it's available except while the instance is starting or stopping; at the top of the instance's page it appears only while the instance is running.
 - **Force Stop**: ends the process immediately and may corrupt the world; it asks for confirmation. Try a normal stop first. It's available only while the process is alive (starting, running or stopping), under "More Actions".
 - **Delete**: stop the instance first, then type its name to confirm. It deletes the panel's record and every file in that instance's folder, and can't be undone. Legacy external folders are never accessed or deleted. Besides "More Actions" on the Instances page, **Delete Instance** is also at the bottom of the instance's **Settings** tab.
 

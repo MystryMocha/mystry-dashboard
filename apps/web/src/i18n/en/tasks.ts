@@ -42,6 +42,6 @@ export default {
   'request.download.ticketExpiredRetry': 'The download link expired. Try again.',
   'request.download.ticketExpired': 'The download link expired.',
   'request.download.failed': "The file couldn't be downloaded.",
-  'request.stopPending': 'The server is still saving. Wait, or choose Force Stop.',
+  'request.stopStillPending': 'The server is still stopping. Please wait.',
   'request.taskFailed': 'The task failed.',
 } satisfies Record<string, string>;

@@ -601,20 +601,25 @@ export async function dismissDetachedProcess(instanceId: string): Promise<void> 
 
 export type InstanceAction = 'start' | 'stop' | 'restart';
 
-/** Starts, stops or restarts an instance; while the server is still saving, the error tells the user to wait or force stop. */
+/**
+ * Starts, stops or restarts an instance. A stop the server is still waiting on is not a failure:
+ * the instance stays "stopping" and `stopPending` is true, which for a restart also means the server will not be started again.
+ */
 export async function controlInstance(
   instanceId: string,
   action: InstanceAction,
   options?: { force?: boolean },
-): Promise<void> {
+): Promise<{ stopPending: boolean }> {
   const query = action === 'stop' && options?.force ? '?force=1' : '';
   const result = await api<InstanceInfo | InstanceStopPendingResult>(
     instanceApi(instanceId, `/${action}${query}`),
     { method: 'POST' },
   );
-  if (isInstanceStopPendingResult(result)) {
-    throw Object.assign(new Error(result.error || t('request.stopPending')), { messageI18n: result.errorI18n });
-  }
+  if (!isInstanceStopPendingResult(result)) return { stopPending: false };
+  // The same response also reports a force stop that has not finished and a leftover process that will not exit; those are still shown as errors.
+  // `stillStopping` tells callers the process is still exiting, unlike a refused or failed request.
+  if (result.errorI18n?.key === 'server.instance.stopPending') return { stopPending: true };
+  throw Object.assign(new Error(result.error || t('request.stopStillPending')), { messageI18n: result.errorI18n, stillStopping: true });
 }
 
 /** Cancels the restart the panel scheduled after a crash; the instance stays crashed until it is started. */

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useParams } from 'react-router-dom';
 import {
   Archive,
@@ -41,6 +41,7 @@ import { useToolbarTitle } from '../hooks/useToolbarTitle';
 import { useInstanceAction } from '../hooks/useInstanceAction';
 import { usePolling } from '../hooks/usePolling';
 import { useRestartCountdown } from '../hooks/useRestartCountdown';
+import { useSlowStop } from '../hooks/useSlowStop';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useI18n, type MessageKey } from '../i18n';
 import { instanceNameIssue, type Issue } from '../validation';
@@ -522,9 +523,39 @@ export function InstancePage() {
   const restartSeconds = useRestartCountdown(instance?.autoRestartState, () => void load());
   const busy = busyId !== null;
   const error = actionError || loadError;
+  const status = instance?.status;
+  const stopping = status === 'stopping';
+  const slowStop = useSlowStop(stopping ? id : null);
+  // Both are keyed by instance id: moving to another instance's page keeps this component mounted.
+  // The server does not go on with a restart whose stop is still pending, which usually ends well within the minute
+  // the slow stop notice waits, so that is said at once and until the server is started again.
+  const [restartHeldId, setRestartHeldId] = useState<string | null>(null);
+  // After a force stop the slow stop notice would only point back at the force stop that is already under way.
+  const [forceStopSentId, setForceStopSentId] = useState<string | null>(null);
+  const restartHeld = restartHeldId === id && (status === 'stopping' || status === 'stopped');
+  const forceStopSent = forceStopSentId === id && stopping;
+  // Compared with the loaded instance, not the route: just after moving to another instance the old one is still loaded.
+  const loadedId = instance?.id;
+  useEffect(() => {
+    if (!loadedId || !status) return;
+    if (status !== 'stopping' && status !== 'stopped') setRestartHeldId((current) => (current === loadedId ? null : current));
+    if (status !== 'stopping') setForceStopSentId((current) => (current === loadedId ? null : current));
+  }, [loadedId, status]);
 
   function act(action: InstanceAction, options?: { force?: boolean }) {
-    void run(id, () => controlInstance(id, action, options));
+    const force = action === 'stop' && !!options?.force;
+    setRestartHeldId(null);
+    setForceStopSentId(force ? id : null);
+    void run(id, async () => {
+      try {
+        const { stopPending } = await controlInstance(id, action, options);
+        if (action === 'restart' && stopPending) setRestartHeldId(id);
+      } catch (err) {
+        // A force stop that was refused or never arrived is not under way, so the slow stop notice may offer it again.
+        if (force && !(err as { stillStopping?: boolean }).stillStopping) setForceStopSentId(null);
+        throw err;
+      }
+    });
   }
 
   /** The user clicked "Accept and Start" in the notice: acceptance is recorded first, and on start the panel writes eula.txt based on it. */
@@ -685,6 +716,16 @@ export function InstancePage() {
       </header>
 
       {error && <p className="callout callout-danger" role="alert">{error}</p>}
+      {!orphan && (restartHeld || (slowStop && !forceStopSent)) && (
+        <div className="callout" role="status">
+          <p>{t(restartHeld ? 'instance.slowStop.restart' : 'instance.slowStop.saving')}</p>
+          {slowStop && !forceStopSent && (
+            <button className="btn" type="button" disabled={busy} onClick={() => setConfirmForceStop(true)}>
+              {t('action.forceStop')}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* The instance's pages use underlined text tabs rather than a capsule segmented control: segmented controls are reserved for "the same content in another view". */}
       {!instance.requiresMigration && (

@@ -249,8 +249,28 @@ export function DashboardPage() {
     void load();
   }
 
-  function act(id: string, action: InstanceAction, options?: { force?: boolean }) {
-    return run(id, () => controlInstance(id, action, options));
+  // The server does not go on with a restart whose stop is still pending; the list says so until the server is started again.
+  // Several can be held at once: a second restart can be sent while the first is still waiting on its stop.
+  const [restartHeldIds, setRestartHeldIds] = useState<readonly string[]>([]);
+  const restartHeldInstances = instances.filter(
+    (inst) => restartHeldIds.includes(inst.id) && (inst.status === 'stopping' || inst.status === 'stopped'),
+  );
+  const restartHeldShown = restartHeldInstances.length;
+  useEffect(() => {
+    if (loadState !== 'loaded' || restartHeldIds.length === restartHeldShown) return;
+    setRestartHeldIds((current) => current.filter((heldId) => instances.some(
+      (inst) => inst.id === heldId && (inst.status === 'stopping' || inst.status === 'stopped'),
+    )));
+  }, [restartHeldIds, restartHeldShown, instances, loadState]);
+
+  async function act(id: string, action: InstanceAction, options?: { force?: boolean }) {
+    setRestartHeldIds((current) => current.filter((heldId) => heldId !== id));
+    let stopPending = false;
+    await run(id, async () => {
+      ({ stopPending } = await controlInstance(id, action, options));
+    });
+    // Added only after run has read the list again: against the list from before the restart the effect above would drop it at once.
+    if (action === 'restart' && stopPending) setRestartHeldIds((current) => (current.includes(id) ? current : [...current, id]));
   }
 
   async function confirmRestart() {
@@ -364,6 +384,9 @@ export function DashboardPage() {
       <span className="visually-hidden" role="status">{metricsAnnouncement}</span>
 
       {actionError &&<p className="callout callout-danger" role="alert">{actionError}</p>}
+      {restartHeldInstances.map((inst) => (
+        <p key={inst.id} className="callout" role="status">{t('dashboard.restart.held', { name: inst.name })}</p>
+      ))}
       {loadError && (
         <p className="callout callout-danger" role="alert">
           {loadError}

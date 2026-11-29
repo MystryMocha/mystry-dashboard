@@ -179,7 +179,7 @@ When Java is not found, it returns `{ "available": false, "version": null, "majo
 | DELETE | `/api/instances/:id` | Deletes the instance record and the panel-managed instance directory; a legacy external directory is neither accessed nor deleted. By default the instance's backups under `BACKUP_DIR` are deleted as well; `?keepBackups=1` keeps them (they no longer appear in the panel afterwards). Returns **500** when the instance was deleted but deleting its backups failed |
 | POST | `/api/instances/:id/start` | Start |
 | POST | `/api/instances/:id/stop` | Stop; `?force=1` force-kills the process. When a normal stop times out and the instance is still stopping, returns **202** `{ code: "INSTANCE_STOP_PENDING", error, errorI18n }` |
-| POST | `/api/instances/:id/restart` | Restart |
+| POST | `/api/instances/:id/restart` | Restart. When the stop times out it returns the same **202** as `/stop` and does not start the instance again |
 | DELETE | `/api/instances/:id/pending-restart` | Drops the restart the panel scheduled after a crash and returns the `InstanceInfo`; also succeeds when none is waiting |
 | POST | `/api/instances/:id/detached-process/dismiss` | Clears `orphanProcess` when its `state` is `unknown` (the panel cannot tell whether the PID is still this server), after the user has checked it is another program; the run is closed and nothing is signalled. Returns **409** `server.instance.orphanDismissAlive` when the PID is confirmed to still be the server |
 | POST | `/api/instances/:id/command` | Body: `{ command: string }`; sends a console command |
