@@ -6,6 +6,10 @@ This file records notable changes to the project. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+
+- Interface: Reloading the panel, signing in and opening a page for the first time no longer show a loading placeholder first. The page appears as soon as it is ready, up to 0.3 seconds sooner; until then the current screen stays up.
+
 ## [0.3.0-preview.2] - 2026-12-02
 
 ### Added
