@@ -21,8 +21,8 @@ export function lazyPage(load: () => Promise<ComponentType>) {
   }
   const Lazy = lazy(() => preload().then((component) => ({ default: component })));
   function Page() {
-    // Chosen once per mount. React can finish a suspended render by replaying only Lazy, without rendering Page again
-    // (it does so in transitions); if Page later switched to the loaded component, the page would mount a second time.
+    // Chosen once per mount: a page that mounted through Lazy keeps it, because switching to the loaded component the
+    // next time Page renders would mount the page a second time.
     const [Loaded] = useState(() => loaded);
     return Loaded ? <Loaded /> : <Lazy />;
   }

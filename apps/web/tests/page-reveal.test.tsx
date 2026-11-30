@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -70,15 +71,21 @@ function watchScreen(container: HTMLElement) {
   return { seen, splashes, stop: () => observer.disconnect() };
 }
 
-/** Starts the panel at `path` with its modules loaded afresh, so no page's code is left over from an earlier test. */
+let stopWatching: (() => void) | undefined;
+
+/**
+ * Starts the panel at `path` with its modules loaded afresh, so no page's code is left over from an earlier test, and
+ * under StrictMode as in main.tsx.
+ */
 async function mountApp(path: string) {
   const [{ App }, { AuthProvider }, { createMemoryRouter, RouterProvider }] = await Promise.all([
     import('../src/App'), import('../src/auth'), import('react-router-dom'),
   ]);
   const container = document.body.appendChild(document.createElement('div'));
   const watch = watchScreen(container);
+  stopWatching = watch.stop;
   const router = createMemoryRouter([{ path: '*', element: <AuthProvider><App /></AuthProvider> }], { initialEntries: [path] });
-  render(<RouterProvider router={router} />, { container });
+  render(<StrictMode><RouterProvider router={router} /></StrictMode>, { container });
   return { container, watch };
 }
 
@@ -122,13 +129,17 @@ beforeEach(() => {
   }));
   vi.stubGlobal('WebSocket', class { close() {} });
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { stopWatching?.(); stopWatching = undefined; cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 test('a reload keeps the splash up until the page is ready, and a preloaded page opens without a placeholder', async () => {
   const user = userEvent.setup();
   localStorage.setItem('mystry_token', 'test-only');
   // Pages are preloaded one at a time, so the pages listed before the multiplayer page must be able to arrive.
   gates.home.release(); gates.deploy.release();
+  // jsdom has no requestIdleCallback; browsers do, so the preloading here goes through it.
+  const idle = vi.fn((callback: () => void) => window.setTimeout(callback, 0));
+  vi.stubGlobal('requestIdleCallback', idle);
+  vi.stubGlobal('cancelIdleCallback', (id: number) => window.clearTimeout(id));
   const { container, watch } = await mountApp('/settings');
 
   // The settings page's code is still loading: the splash stays up, without the shell.
@@ -141,6 +152,7 @@ test('a reload keeps the splash up until the page is ready, and a preloaded page
 
   // The multiplayer page's code loads in the background, so opening it does not wait.
   await preloaded(gates.multiplayer);
+  expect(idle).toHaveBeenCalled();
   await user.click(container.querySelector<HTMLAnchorElement>('.sidebar a[href="/multiplayer"]')!);
   await screen.findByRole('heading', { level: 1, name: 'Multiplayer' });
 
@@ -181,6 +193,22 @@ test('signing in opens the home page without a placeholder once its code has loa
   expect(watch.seen.filter((state) => state !== 'nothing on screen')).toEqual([]);
 });
 
+test('signing in after opening another page with an expired session opens the home page without a placeholder', async () => {
+  const user = userEvent.setup();
+  signedIn = false;
+  localStorage.setItem('mystry_token', 'expired');
+  const { watch } = await mountApp('/settings');
+  await user.type(await screen.findByLabelText('Username'), 'tester');
+  await user.type(screen.getByLabelText('Password'), 'correct-horse-battery');
+  // Signing in lands on the home page, so its code loads even though the settings page was opened.
+  await preloaded(gates.home);
+  await user.click(screen.getByRole('button', { name: 'Sign In' }));
+  await screen.findByRole('heading', { level: 1, name: 'Home' });
+
+  watch.stop();
+  expect(watch.seen.filter((state) => state !== 'nothing on screen')).toEqual([]);
+});
+
 test('a signed-out visitor gets the sign-in page without waiting for the page code', async () => {
   signedIn = false;
   await mountApp('/');
@@ -213,3 +241,16 @@ test('a page whose code does not arrive gets the shell and the placeholder after
   gates.settings.release();
   await screen.findByRole('heading', { level: 1, name: 'Panel Settings' }, { timeout: 3000 });
 }, 10_000);
+
+test('a page whose code failed to download tries again the next time it is needed', async () => {
+  const { lazyPage } = await import('../src/lazyPage');
+  function Loaded() { return null; }
+  const load = vi.fn<() => Promise<typeof Loaded>>()
+    .mockRejectedValueOnce(new Error('network down'))
+    .mockResolvedValueOnce(Loaded);
+  const page = lazyPage(load);
+  await expect(page.preload()).rejects.toThrow('network down');
+  await expect(page.preload()).resolves.toBe(Loaded);
+  await expect(page.preload()).resolves.toBe(Loaded);
+  expect(load).toHaveBeenCalledTimes(2);
+});

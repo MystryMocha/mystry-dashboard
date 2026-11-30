@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { matchRoutes, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { FolderDown, Globe, House, LayoutGrid, LogOut, Menu, MonitorSmartphone, PanelLeftClose, PanelLeftOpen, Rocket, Settings, Terminal, X } from 'lucide-react';
 import { useAuth } from './auth';
@@ -28,6 +28,7 @@ const PAGE_ROUTES = [
   { path: '/multiplayer', page: lazyPage(() => import('./pages/MultiplayerPage').then((m) => m.MultiplayerPage)) },
   { path: '/settings', page: lazyPage(() => import('./pages/SettingsPage').then((m) => m.SettingsPage)) },
 ];
+const HOME_PAGE = PAGE_ROUTES[0].page;
 
 /** How long the splash waits for the first page's code; after that a stalled download shows the shell and its placeholder. */
 const FIRST_PAGE_HOLD_MS = 2000;
@@ -35,18 +36,22 @@ const FIRST_PAGE_HOLD_MS = 2000;
 /**
  * The page being opened loads alongside the sign-in check, and a signed-in user's splash stays up until its code is
  * there, so the first screen does not show a placeholder. Once a signed-in user's first screen is up the other pages
- * load in the background, one at a time, so opening them later does not wait either. Returns whether the first page's
- * code is still on its way.
+ * load in the background, one at a time, so opening them later does not wait either. Returns whether the splash should
+ * still wait for the first page's code.
  */
-function usePreloadPages(signedIn: boolean): boolean {
+function usePreloadPages(signInChecked: boolean, signedIn: boolean): boolean {
   const { pathname } = useLocation();
   // The sign-in page, old bookmarks and unknown paths all end up on the home page.
-  const [first] = useState(() => matchRoutes(PAGE_ROUTES, pathname)?.[0]?.route.page ?? PAGE_ROUTES[0].page);
-  const [firstPending, setFirstPending] = useState(true);
+  const [first, setFirst] = useState(() => matchRoutes(PAGE_ROUTES, pathname)?.[0]?.route.page ?? HOME_PAGE);
+  // Signing in always lands on the home page, whichever page a signed-out visitor opened, so that is the page to wait for.
+  if (signInChecked && !signedIn && first !== HOME_PAGE) setFirst(HOME_PAGE);
+
+  // The wait ends for one page at a time, so switching to the home page starts a new wait.
+  const [waited, setWaited] = useState<typeof HOME_PAGE | null>(null);
   useEffect(() => {
     let live = true;
     const release = () => {
-      if (live) setFirstPending(false);
+      if (live) setWaited(first);
     };
     const timer = window.setTimeout(release, FIRST_PAGE_HOLD_MS);
     // A failed download is left to the page itself, which loads its code again when it renders.
@@ -56,6 +61,7 @@ function usePreloadPages(signedIn: boolean): boolean {
       window.clearTimeout(timer);
     };
   }, [first]);
+  const firstPending = waited !== first;
 
   const firstScreenUp = signedIn && !firstPending;
   useEffect(() => {
@@ -446,7 +452,24 @@ function RequireAuth({ holdSplash, children }: { holdSplash: boolean; children: 
 
 export function App() {
   const { user, loading, needsSetup } = useAuth();
-  const firstPagePending = usePreloadPages(!loading && !needsSetup && user !== null);
+  const firstPagePending = usePreloadPages(!loading, !needsSetup && user !== null);
+  // App renders again on every navigation, since usePreloadPages reads the location. Handing Routes the same elements
+  // lets React skip the open page, so it does not render again from the top.
+  const pageRoutes = useMemo(
+    () =>
+      PAGE_ROUTES.map(({ path, page: { Page } }) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <RequireAuth holdSplash={firstPagePending}>
+              <Page />
+            </RequireAuth>
+          }
+        />
+      )),
+    [firstPagePending],
+  );
 
   return (
     <>
@@ -464,17 +487,7 @@ export function App() {
             )
           }
         />
-        {PAGE_ROUTES.map(({ path, page: { Page } }) => (
-          <Route
-            key={path}
-            path={path}
-            element={
-              <RequireAuth holdSplash={firstPagePending}>
-                <Page />
-              </RequireAuth>
-            }
-          />
-        ))}
+        {pageRoutes}
         {/* The local environment page became part of the home page; old bookmarks land there. */}
         <Route path="/nodes" element={<Navigate to="/" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
