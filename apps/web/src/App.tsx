@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
+import { matchRoutes, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { FolderDown, Globe, House, LayoutGrid, LogOut, Menu, MonitorSmartphone, PanelLeftClose, PanelLeftOpen, Rocket, Settings, Terminal, X } from 'lucide-react';
 import { useAuth } from './auth';
 import { useI18n, type MessageKey } from './i18n';
@@ -16,27 +16,83 @@ import { LoginPage } from './pages/LoginPage';
 const RemoteAccessDialog = lazy(() =>
   import('./components/RemoteAccessDialog').then(({ RemoteAccessDialog }) => ({ default: RemoteAccessDialog })),
 );
-const HomePage = lazy(() =>
-  import('./pages/HomePage').then(({ HomePage }) => ({ default: HomePage })),
-);
-const DashboardPage = lazy(() =>
-  import('./pages/DashboardPage').then(({ DashboardPage }) => ({ default: DashboardPage })),
-);
-const InstancePage = lazy(() =>
-  import('./pages/InstancePage').then(({ InstancePage }) => ({ default: InstancePage })),
-);
-const DeployPage = lazy(() =>
-  import('./pages/DeployPage').then(({ DeployPage }) => ({ default: DeployPage })),
-);
-const ImportPage = lazy(() =>
-  import('./pages/ImportPage').then(({ ImportPage }) => ({ default: ImportPage })),
-);
-const MultiplayerPage = lazy(() =>
-  import('./pages/MultiplayerPage').then(({ MultiplayerPage }) => ({ default: MultiplayerPage })),
-);
-const SettingsPage = lazy(() =>
-  import('./pages/SettingsPage').then(({ SettingsPage }) => ({ default: SettingsPage })),
-);
+
+/**
+ * A page whose code loads on first use. Once the code is there the page renders it directly instead of through
+ * React.lazy, so it does not suspend: after React has shown a Suspense fallback it holds the real content back for at
+ * least 300 ms, even when the code arrives a few milliseconds later.
+ */
+function lazyPage(load: () => Promise<ComponentType>) {
+  let loaded: ComponentType | null = null;
+  let loading: Promise<ComponentType> | null = null;
+  function preload(): Promise<ComponentType> {
+    // A failed background download is not kept, so opening the page tries again.
+    loading ??= load().then(
+      (component) => (loaded = component),
+      (error: unknown) => {
+        loading = null;
+        throw error;
+      },
+    );
+    return loading;
+  }
+  const Lazy = lazy(() => preload().then((component) => ({ default: component })));
+  function Page() {
+    // Chosen once per mount: switching from Lazy to the loaded component would mount the page a second time.
+    const [Loaded] = useState(() => loaded);
+    return Loaded ? <Loaded /> : <Lazy />;
+  }
+  return { Page, preload };
+}
+
+/** The signed-in pages; both the routes and the preloading come from this list. */
+const PAGE_ROUTES = [
+  { path: '/', page: lazyPage(() => import('./pages/HomePage').then((m) => m.HomePage)) },
+  { path: '/instances', page: lazyPage(() => import('./pages/DashboardPage').then((m) => m.DashboardPage)) },
+  { path: '/instances/:id/*', page: lazyPage(() => import('./pages/InstancePage').then((m) => m.InstancePage)) },
+  { path: '/deploy', page: lazyPage(() => import('./pages/DeployPage').then((m) => m.DeployPage)) },
+  { path: '/import', page: lazyPage(() => import('./pages/ImportPage').then((m) => m.ImportPage)) },
+  { path: '/multiplayer', page: lazyPage(() => import('./pages/MultiplayerPage').then((m) => m.MultiplayerPage)) },
+  { path: '/settings', page: lazyPage(() => import('./pages/SettingsPage').then((m) => m.SettingsPage)) },
+];
+
+/**
+ * The page being opened loads alongside the sign-in check, and the splash stays up until its code is there, so the
+ * first screen never shows a placeholder. Once the first screen is up the other pages load in the background, so
+ * opening them later does not wait either. Returns whether the first page can render: its code is there, or it
+ * failed to load and the page reports that itself.
+ */
+function usePreloadPages(signInChecked: boolean): boolean {
+  const { pathname } = useLocation();
+  const [first] = useState(() => matchRoutes(PAGE_ROUTES, pathname)?.[0]?.route.page ?? null);
+  const [firstReady, setFirstReady] = useState(first === null);
+  useEffect(() => {
+    if (!first) return;
+    let live = true;
+    first.preload().catch(() => {}).finally(() => {
+      if (live) setFirstReady(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [first]);
+
+  const firstScreenUp = signInChecked && firstReady;
+  useEffect(() => {
+    if (!firstScreenUp) return;
+    const preloadAll = () => {
+      for (const { page } of PAGE_ROUTES) page.preload().catch(() => {});
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(preloadAll, { timeout: 500 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(preloadAll, 100);
+    return () => window.clearTimeout(timer);
+  }, [firstScreenUp]);
+
+  return firstReady;
+}
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
@@ -397,7 +453,16 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 
 export function App() {
   const { user, loading, needsSetup } = useAuth();
+  const firstPageReady = usePreloadPages(!loading);
 
+  if (!firstPageReady) {
+    return (
+      <>
+        <RouteAnnouncer />
+        <Splash />
+      </>
+    );
+  }
   return (
     <>
       <RouteAnnouncer />
@@ -414,64 +479,19 @@ export function App() {
             )
           }
         />
-        <Route
-          path="/"
-          element={
-            <RequireAuth>
-              <HomePage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/instances"
-          element={
-            <RequireAuth>
-              <DashboardPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/instances/:id/*"
-          element={
-            <RequireAuth>
-              <InstancePage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/deploy"
-          element={
-            <RequireAuth>
-              <DeployPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/import"
-          element={
-            <RequireAuth>
-              <ImportPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/multiplayer"
-          element={
-            <RequireAuth>
-              <MultiplayerPage />
-            </RequireAuth>
-          }
-        />
+        {PAGE_ROUTES.map(({ path, page: { Page } }) => (
+          <Route
+            key={path}
+            path={path}
+            element={
+              <RequireAuth>
+                <Page />
+              </RequireAuth>
+            }
+          />
+        ))}
         {/* The local environment page became part of the home page; old bookmarks land there. */}
         <Route path="/nodes" element={<Navigate to="/" replace />} />
-        <Route
-          path="/settings"
-          element={
-            <RequireAuth>
-              <SettingsPage />
-            </RequireAuth>
-          }
-        />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </>
