@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { AuthProvider } from './auth';
 import { App } from './App';
-import { ROUTER_FUTURE } from './router-future';
 import { useI18n, watchBrowserLocale } from './i18n';
 import { watchSystemAppearance } from './theme';
 import './styles.css';
@@ -59,6 +58,6 @@ const router = createBrowserRouter([
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <RouterProvider router={router} future={ROUTER_FUTURE} />
+    <RouterProvider router={router} />
   </StrictMode>,
 );

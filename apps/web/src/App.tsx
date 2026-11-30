@@ -109,6 +109,16 @@ function RouteAnnouncer() {
 const navClass = ({ isActive }: { isActive: boolean }) => `nav-item${isActive ? ' active' : ''}`;
 const tabClass = ({ isActive }: { isActive: boolean }) => `tab-bar-item${isActive ? ' active' : ''}`;
 
+function PageLoading() {
+  const { t } = useI18n();
+  return (
+    <div className="page-loading" role="status" aria-live="polite">
+      <span className="spinner" aria-hidden="true" />
+      {t('shell.loading.page')}
+    </div>
+  );
+}
+
 function Splash() {
   const { t } = useI18n();
   return (
@@ -378,7 +388,11 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
   const { user, loading, needsSetup } = useAuth();
   if (loading) return <Splash />;
   if (needsSetup || !user) return <Navigate to="/login" replace />;
-  return <Shell>{children}</Shell>;
+  return (
+    <Shell>
+      <Suspense fallback={<PageLoading />}>{children}</Suspense>
+    </Shell>
+  );
 }
 
 export function App() {
@@ -387,86 +401,79 @@ export function App() {
   return (
     <>
       <RouteAnnouncer />
-      {/* Already on screen (showing the splash) before the first page renders, so loading a page never mounts a new fallback. */}
-      <Suspense fallback={<Splash />}>
-        <Routes>
-          <Route
-            path="/login"
-            element={
-              loading ? (
-                <Splash />
-              ) : user && !needsSetup ? (
-                // Navigate alone renders nothing, and the screen would stay empty while the home page's code loads.
-                <>
-                  <Splash />
-                  <Navigate to="/" replace />
-                </>
-              ) : (
-                <LoginPage />
-              )
-            }
-          />
-          <Route
-            path="/"
-            element={
-              <RequireAuth>
-                <HomePage />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/instances"
-            element={
-              <RequireAuth>
-                <DashboardPage />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/instances/:id/*"
-            element={
-              <RequireAuth>
-                <InstancePage />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/deploy"
-            element={
-              <RequireAuth>
-                <DeployPage />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/import"
-            element={
-              <RequireAuth>
-                <ImportPage />
-              </RequireAuth>
-            }
-          />
-          <Route
-            path="/multiplayer"
-            element={
-              <RequireAuth>
-                <MultiplayerPage />
-              </RequireAuth>
-            }
-          />
-          {/* The local environment page became part of the home page; old bookmarks land there. */}
-          <Route path="/nodes" element={<Navigate to="/" replace />} />
-          <Route
-            path="/settings"
-            element={
-              <RequireAuth>
-                <SettingsPage />
-              </RequireAuth>
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            loading ? (
+              <Splash />
+            ) : user && !needsSetup ? (
+              <Navigate to="/" replace />
+            ) : (
+              <LoginPage />
+            )
+          }
+        />
+        <Route
+          path="/"
+          element={
+            <RequireAuth>
+              <HomePage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/instances"
+          element={
+            <RequireAuth>
+              <DashboardPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/instances/:id/*"
+          element={
+            <RequireAuth>
+              <InstancePage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/deploy"
+          element={
+            <RequireAuth>
+              <DeployPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/import"
+          element={
+            <RequireAuth>
+              <ImportPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/multiplayer"
+          element={
+            <RequireAuth>
+              <MultiplayerPage />
+            </RequireAuth>
+          }
+        />
+        {/* The local environment page became part of the home page; old bookmarks land there. */}
+        <Route path="/nodes" element={<Navigate to="/" replace />} />
+        <Route
+          path="/settings"
+          element={
+            <RequireAuth>
+              <SettingsPage />
+            </RequireAuth>
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
     </>
   );
 }

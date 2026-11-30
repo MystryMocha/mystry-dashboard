@@ -5,6 +5,7 @@ export default {
   // Browser tab title: page name first, brand name last; the page name of an instance page is "tab · instance name".
   'shell.docTitle': '{page} · Mystry Dashboard',
   'shell.docTitle.instance': '{tab} · {name}',
+  'shell.loading.page': 'Loading page…',
   'shell.nav.label': 'Main navigation',
   'shell.nav.open': 'Open navigation menu',
   'shell.nav.close': 'Close navigation menu',

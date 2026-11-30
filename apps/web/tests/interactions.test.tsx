@@ -25,7 +25,6 @@ import { qrMatrix } from '../src/components/QrCode';
 import { copyText } from '../src/clipboard';
 import { api, getToken } from '../src/api';
 import { App } from '../src/App';
-import { ROUTER_FUTURE } from '../src/router-future';
 import { AuthProvider } from '../src/auth';
 import { Terminal } from '@xterm/xterm';
 
@@ -64,7 +63,7 @@ vi.mock('@xterm/addon-fit', () => ({ FitAddon: class {
 
 function Location() { return <span data-testid="location">{useLocation().pathname}</span>; }
 function mount(element: React.ReactNode) {
-  return render(<MemoryRouter future={ROUTER_FUTURE}>{element}<Location /></MemoryRouter>);
+  return render(<MemoryRouter>{element}<Location /></MemoryRouter>);
 }
 const instance = { id: 'test', name: '很长的测试实例'.repeat(12), coreType: 'custom', status: 'stopped', jarFile: 'server.jar', jvmArgs: '-Xmx2G', nodeId: 'local' };
 const metricSample = { sampledAt: '2026-09-08T10:00:00Z', cpuPercent: 24, memory: { usedBytes: 8 * 1024 ** 3, totalBytes: 32 * 1024 ** 3 }, disk: { availableBytes: 186 * 1024 ** 3, totalBytes: 512 * 1024 ** 3 }, instances: { test: { cpuPercent: 8.2, memoryBytes: 2.4 * 1024 ** 3, state: 'ready' } }, warnings: [] };
@@ -267,8 +266,6 @@ test('clicking a navigation item with the menu open navigates and closes the men
   const sidebarDeploy = document.querySelector<HTMLAnchorElement>('.sidebar a.nav-item[href="/deploy"]');
   expect(sidebarDeploy).toBeTruthy();
   await user.click(sidebarDeploy!);
-  // The menu closes at the click; the location changes once the new page's code has loaded (navigation is a transition).
-  await screen.findByRole('heading', { level: 1, name: '一键部署' });
   expect(screen.getByTestId('location').textContent).toBe('/deploy');
   expect(document.querySelector('.sidebar-open')).toBeNull();
   expect(document.querySelector('main')?.hasAttribute('inert')).toBe(false);
@@ -294,8 +291,6 @@ test('desktop sidebar collapse toggles the icon rail, keeps tooltip labels and p
   expect(localStorage.getItem('mystry_sidebar_collapsed')).toBe('1');
 
   await user.click(document.querySelector<HTMLAnchorElement>('.sidebar a.nav-item[href="/deploy"]')!);
-  // The location changes once the new page's code has loaded (navigation is a transition).
-  await screen.findByRole('heading', { level: 1, name: '一键部署' });
   expect(screen.getByTestId('location').textContent).toBe('/deploy');
   expect(document.querySelector('.app-shell')?.classList.contains('is-sidebar-collapsed')).toBe(true);
   first.unmount();
