@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { matchRoutes, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { FolderDown, Globe, House, LayoutGrid, LogOut, Menu, MonitorSmartphone, PanelLeftClose, PanelLeftOpen, Rocket, Settings, Terminal, X } from 'lucide-react';
 import { useAuth } from './auth';
@@ -11,39 +11,12 @@ import { useDocumentTitle } from './hooks/useDocumentTitle';
 import { ToolbarTitleContext } from './hooks/useToolbarTitle';
 import { useRouteFocus } from './hooks/useRouteFocus';
 import { LoginPage } from './pages/LoginPage';
+import { lazyPage } from './lazyPage';
 
 // The dialog, together with the QR code library, is loaded only when opened and stays out of the initial bundle.
 const RemoteAccessDialog = lazy(() =>
   import('./components/RemoteAccessDialog').then(({ RemoteAccessDialog }) => ({ default: RemoteAccessDialog })),
 );
-
-/**
- * A page whose code loads on first use. Once the code is there the page renders it directly instead of through
- * React.lazy, so it does not suspend: after React has shown a Suspense fallback it holds the real content back for at
- * least 300 ms, even when the code arrives a few milliseconds later.
- */
-function lazyPage(load: () => Promise<ComponentType>) {
-  let loaded: ComponentType | null = null;
-  let loading: Promise<ComponentType> | null = null;
-  function preload(): Promise<ComponentType> {
-    // A failed background download is not kept, so opening the page tries again.
-    loading ??= load().then(
-      (component) => (loaded = component),
-      (error: unknown) => {
-        loading = null;
-        throw error;
-      },
-    );
-    return loading;
-  }
-  const Lazy = lazy(() => preload().then((component) => ({ default: component })));
-  function Page() {
-    // Chosen once per mount: switching from Lazy to the loaded component would mount the page a second time.
-    const [Loaded] = useState(() => loaded);
-    return Loaded ? <Loaded /> : <Lazy />;
-  }
-  return { Page, preload };
-}
 
 /** The signed-in pages; both the routes and the preloading come from this list. */
 const PAGE_ROUTES = [
@@ -56,42 +29,60 @@ const PAGE_ROUTES = [
   { path: '/settings', page: lazyPage(() => import('./pages/SettingsPage').then((m) => m.SettingsPage)) },
 ];
 
+/** How long the splash waits for the first page's code; after that a stalled download shows the shell and its placeholder. */
+const FIRST_PAGE_HOLD_MS = 2000;
+
 /**
- * The page being opened loads alongside the sign-in check, and the splash stays up until its code is there, so the
- * first screen never shows a placeholder. Once the first screen is up the other pages load in the background, so
- * opening them later does not wait either. Returns whether the first page can render: its code is there, or it
- * failed to load and the page reports that itself.
+ * The page being opened loads alongside the sign-in check, and a signed-in user's splash stays up until its code is
+ * there, so the first screen does not show a placeholder. Once a signed-in user's first screen is up the other pages
+ * load in the background, one at a time, so opening them later does not wait either. Returns whether the first page's
+ * code is still on its way.
  */
-function usePreloadPages(signInChecked: boolean): boolean {
+function usePreloadPages(signedIn: boolean): boolean {
   const { pathname } = useLocation();
-  const [first] = useState(() => matchRoutes(PAGE_ROUTES, pathname)?.[0]?.route.page ?? null);
-  const [firstReady, setFirstReady] = useState(first === null);
+  // The sign-in page, old bookmarks and unknown paths all end up on the home page.
+  const [first] = useState(() => matchRoutes(PAGE_ROUTES, pathname)?.[0]?.route.page ?? PAGE_ROUTES[0].page);
+  const [firstPending, setFirstPending] = useState(true);
   useEffect(() => {
-    if (!first) return;
     let live = true;
-    first.preload().catch(() => {}).finally(() => {
-      if (live) setFirstReady(true);
-    });
+    const release = () => {
+      if (live) setFirstPending(false);
+    };
+    const timer = window.setTimeout(release, FIRST_PAGE_HOLD_MS);
+    // A failed download is left to the page itself, which loads its code again when it renders.
+    first.preload().catch(() => {}).finally(release);
     return () => {
       live = false;
+      window.clearTimeout(timer);
     };
   }, [first]);
 
-  const firstScreenUp = signInChecked && firstReady;
+  const firstScreenUp = signedIn && !firstPending;
   useEffect(() => {
     if (!firstScreenUp) return;
-    const preloadAll = () => {
-      for (const { page } of PAGE_ROUTES) page.preload().catch(() => {});
+    let cancelled = false;
+    const preloadAll = async () => {
+      // One at a time, so the downloads leave room for the requests the open page makes.
+      for (const { page } of PAGE_ROUTES) {
+        if (cancelled) return;
+        await page.preload().catch(() => {});
+      }
     };
     if (typeof window.requestIdleCallback === 'function') {
-      const id = window.requestIdleCallback(preloadAll, { timeout: 500 });
-      return () => window.cancelIdleCallback(id);
+      const id = window.requestIdleCallback(() => void preloadAll(), { timeout: 500 });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback(id);
+      };
     }
-    const timer = window.setTimeout(preloadAll, 100);
-    return () => window.clearTimeout(timer);
+    const timer = window.setTimeout(() => void preloadAll(), 100);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [firstScreenUp]);
 
-  return firstReady;
+  return firstPending;
 }
 
 const FOCUSABLE =
@@ -440,10 +431,12 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function RequireAuth({ children }: { children: React.ReactNode }) {
+function RequireAuth({ holdSplash, children }: { holdSplash: boolean; children: React.ReactNode }) {
   const { user, loading, needsSetup } = useAuth();
   if (loading) return <Splash />;
   if (needsSetup || !user) return <Navigate to="/login" replace />;
+  // Returned from the same place as the splash above, so the splash stays on screen instead of starting over.
+  if (holdSplash) return <Splash />;
   return (
     <Shell>
       <Suspense fallback={<PageLoading />}>{children}</Suspense>
@@ -453,16 +446,8 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 
 export function App() {
   const { user, loading, needsSetup } = useAuth();
-  const firstPageReady = usePreloadPages(!loading);
+  const firstPagePending = usePreloadPages(!loading && !needsSetup && user !== null);
 
-  if (!firstPageReady) {
-    return (
-      <>
-        <RouteAnnouncer />
-        <Splash />
-      </>
-    );
-  }
   return (
     <>
       <RouteAnnouncer />
@@ -484,7 +469,7 @@ export function App() {
             key={path}
             path={path}
             element={
-              <RequireAuth>
+              <RequireAuth holdSplash={firstPagePending}>
                 <Page />
               </RequireAuth>
             }

@@ -8,7 +8,7 @@ This file records notable changes to the project. The format follows [Keep a Cha
 
 ### Changed
 
-- Interface: Reloading the panel, signing in and opening a page no longer wait up to 0.3 seconds after the page is ready. Once the first screen is up, the panel downloads its other pages in the background, so opening them later does not wait either.
+- Interface: Reloading the panel and signing in no longer wait up to 0.3 seconds after the page is ready. Once the first screen is up, the panel downloads its other pages in the background, and pages it has downloaded open without that wait.
 
 ## [0.3.0-preview.2] - 2026-12-02
 

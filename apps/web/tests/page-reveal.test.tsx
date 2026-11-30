@@ -1,41 +1,42 @@
 // @vitest-environment jsdom
-// Kept in its own file on purpose: a page's code, once loaded, stays loaded for the rest of the file.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import { App } from '../src/App';
-import { AuthProvider } from '../src/auth';
-import { resetRouteFocusForTests } from '../src/hooks/useRouteFocus';
+
+type Gate = { requested: boolean; done: boolean; release: () => void; load: (importOriginal: () => Promise<unknown>) => Promise<unknown> };
 
 /** Holds a page's code back until the test releases it, like a page chunk that is still downloading. */
-const gates = vi.hoisted(() => {
-  const gate = () => {
-    let release!: () => void;
-    const released = new Promise<void>((resolve) => { release = resolve; });
-    const state = {
-      requested: false,
-      done: false,
-      release: () => release(),
-      load: async (importOriginal: () => Promise<unknown>) => {
-        state.requested = true;
-        await released;
-        const page = await importOriginal();
-        state.done = true;
-        return page;
-      },
-    };
-    return state;
+function gate(): Gate {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => { release = resolve; });
+  const state: Gate = {
+    requested: false,
+    done: false,
+    release: () => release(),
+    load: async (importOriginal) => {
+      state.requested = true;
+      await released;
+      const page = await importOriginal();
+      state.done = true;
+      return page;
+    },
   };
-  return { home: gate(), settings: gate(), multiplayer: gate(), deploy: gate() };
-});
-vi.mock('../src/pages/HomePage', gates.home.load);
-vi.mock('../src/pages/SettingsPage', gates.settings.load);
-vi.mock('../src/pages/MultiplayerPage', gates.multiplayer.load);
-vi.mock('../src/pages/DeployPage', gates.deploy.load);
+  return state;
+}
+let gates: { home: Gate; settings: Gate; multiplayer: Gate; deploy: Gate };
 
-/** Waits until a released page's code has been loaded by the panel's own preload, not by a visit. */
-async function loadedInBackground(gate: { done: boolean; release: () => void }) {
+vi.mock('@xterm/xterm', () => ({ Terminal: class {
+  // ConsolePanel writes xterm's global screen reader strings before creating the terminal, so the mock class must have this static object.
+  static strings = { promptLabel: '', tooMuchOutput: '' };
+  options = { screenReaderMode: false };
+  loadAddon() {} open() {} dispose() {} clear() {} selectAll() {} write() {} writeln() {} reset() {}
+  getSelection() { return ''; }
+  clearSelection() {}
+} }));
+vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { fit() {} } }));
+
+/** Waits until a released page's code has been loaded by the panel's own preloading, not by a visit. */
+async function preloaded(gate: { done: boolean; release: () => void }) {
   gate.release();
   await waitFor(() => expect(gate.done).toBe(true), { timeout: 3000 });
   await new Promise((resolve) => setTimeout(resolve, 0));
@@ -49,9 +50,11 @@ let signedIn: boolean;
  * - content that Suspense hid (inline `display: none !important`) to show its fallback instead. Once React has shown a
  *   fallback it holds the real page back for at least 300 ms, even when the page's code is already there;
  * - the content area without the page's own heading, that is a loading placeholder inside the shell.
+ * It also collects each splash element, so a splash that starts over shows up as a second one.
  */
 function watchScreen(container: HTMLElement) {
   const seen: string[] = [];
+  const splashes = new Set<Element>();
   const observer = new MutationObserver(() => {
     if (!container.firstElementChild) seen.push('nothing on screen');
     const hidden = [...container.querySelectorAll<HTMLElement>('[style]')].find(
@@ -60,12 +63,18 @@ function watchScreen(container: HTMLElement) {
     if (hidden) seen.push(`hidden behind a fallback: ${hidden.className || hidden.tagName}`);
     const main = container.querySelector('main.content-container');
     if (main && !main.querySelector('h1')) seen.push(`content area without a heading: ${main.textContent}`);
+    const splash = container.querySelector('.splash');
+    if (splash) splashes.add(splash);
   });
   observer.observe(container, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['style', 'hidden'] });
-  return { seen, stop: () => observer.disconnect() };
+  return { seen, splashes, stop: () => observer.disconnect() };
 }
 
-function mountApp(path: string) {
+/** Starts the panel at `path` with its modules loaded afresh, so no page's code is left over from an earlier test. */
+async function mountApp(path: string) {
+  const [{ App }, { AuthProvider }, { createMemoryRouter, RouterProvider }] = await Promise.all([
+    import('../src/App'), import('../src/auth'), import('react-router-dom'),
+  ]);
   const container = document.body.appendChild(document.createElement('div'));
   const watch = watchScreen(container);
   const router = createMemoryRouter([{ path: '*', element: <AuthProvider><App /></AuthProvider> }], { initialEntries: [path] });
@@ -74,9 +83,15 @@ function mountApp(path: string) {
 }
 
 beforeEach(() => {
+  // vi.mock keeps a factory's result across vi.resetModules, so the gated pages are registered afresh for every test.
+  vi.resetModules();
+  gates = { home: gate(), settings: gate(), multiplayer: gate(), deploy: gate() };
+  vi.doMock('../src/pages/HomePage', (importOriginal) => gates.home.load(importOriginal));
+  vi.doMock('../src/pages/SettingsPage', (importOriginal) => gates.settings.load(importOriginal));
+  vi.doMock('../src/pages/MultiplayerPage', (importOriginal) => gates.multiplayer.load(importOriginal));
+  vi.doMock('../src/pages/DeployPage', (importOriginal) => gates.deploy.load(importOriginal));
   localStorage.clear(); sessionStorage.clear();
   document.documentElement.lang = 'en'; document.documentElement.dataset.localePreference = 'en';
-  resetRouteFocusForTests();
   signedIn = true;
   window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener() {}, removeEventListener() {} });
   // Route navigation constructs Node's own Request with jsdom's AbortSignal, which Node rejects unless stubbed.
@@ -112,7 +127,9 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 test('a reload keeps the splash up until the page is ready, and a preloaded page opens without a placeholder', async () => {
   const user = userEvent.setup();
   localStorage.setItem('mystry_token', 'test-only');
-  const { container, watch } = mountApp('/settings');
+  // Pages are preloaded one at a time, so the pages listed before the multiplayer page must be able to arrive.
+  gates.home.release(); gates.deploy.release();
+  const { container, watch } = await mountApp('/settings');
 
   // The settings page's code is still loading: the splash stays up, without the shell.
   await waitFor(() => expect(gates.settings.requested).toBe(true));
@@ -123,18 +140,20 @@ test('a reload keeps the splash up until the page is ready, and a preloaded page
   await screen.findByRole('heading', { level: 1, name: 'Panel Settings' });
 
   // The multiplayer page's code loads in the background, so opening it does not wait.
-  await loadedInBackground(gates.multiplayer);
+  await preloaded(gates.multiplayer);
   await user.click(container.querySelector<HTMLAnchorElement>('.sidebar a[href="/multiplayer"]')!);
   await screen.findByRole('heading', { level: 1, name: 'Multiplayer' });
 
   watch.stop();
   expect(watch.seen).toEqual([]);
+  // The sign-in check and the wait for the page's code share one splash.
+  expect(watch.splashes.size).toBe(1);
 });
 
 test('opening a page whose code has not arrived shows the placeholder in the content area until it does', async () => {
   const user = userEvent.setup();
   localStorage.setItem('mystry_token', 'test-only');
-  const { container } = mountApp('/settings');
+  const { container } = await mountApp('/settings');
   gates.settings.release();
   await screen.findByRole('heading', { level: 1, name: 'Panel Settings' });
 
@@ -147,13 +166,13 @@ test('opening a page whose code has not arrived shows the placeholder in the con
   await screen.findByRole('heading', { level: 1, name: 'Quick Deploy' }, { timeout: 3000 });
 });
 
-test('signing in opens the home page without a placeholder once its code has loaded in the background', async () => {
+test('signing in opens the home page without a placeholder once its code has loaded', async () => {
   const user = userEvent.setup();
   signedIn = false;
-  const { watch } = mountApp('/login');
+  const { watch } = await mountApp('/login');
   await user.type(await screen.findByLabelText('Username'), 'tester');
   await user.type(screen.getByLabelText('Password'), 'correct-horse-battery');
-  await loadedInBackground(gates.home);
+  await preloaded(gates.home);
   await user.click(screen.getByRole('button', { name: 'Sign In' }));
   await screen.findByRole('heading', { level: 1, name: 'Home' });
 
@@ -161,3 +180,36 @@ test('signing in opens the home page without a placeholder once its code has loa
   // The sign-in route redirects with <Navigate>, which renders nothing for one commit, as it always has.
   expect(watch.seen.filter((state) => state !== 'nothing on screen')).toEqual([]);
 });
+
+test('a signed-out visitor gets the sign-in page without waiting for the page code', async () => {
+  signedIn = false;
+  await mountApp('/');
+  await screen.findByLabelText('Username', undefined, { timeout: 1000 });
+  expect(gates.home.requested).toBe(true);
+  expect(gates.home.done).toBe(false);
+});
+
+test('reloading the sign-in page while signed in keeps the splash up until the home page is ready', async () => {
+  localStorage.setItem('mystry_token', 'test-only');
+  const { container, watch } = await mountApp('/login');
+  await waitFor(() => expect(gates.home.requested).toBe(true));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  expect(container.querySelector('.splash')).not.toBeNull();
+  expect(container.querySelector('.app-shell')).toBeNull();
+  gates.home.release();
+  await screen.findByRole('heading', { level: 1, name: 'Home' });
+
+  watch.stop();
+  // As above, the redirect from the sign-in route renders nothing for one commit.
+  expect(watch.seen.filter((state) => state !== 'nothing on screen')).toEqual([]);
+});
+
+test('a page whose code does not arrive gets the shell and the placeholder after a while', async () => {
+  localStorage.setItem('mystry_token', 'test-only');
+  const { container } = await mountApp('/settings');
+  await waitFor(() => expect(container.querySelector('.app-shell')).not.toBeNull(), { timeout: 4000 });
+  expect(container.querySelector('.splash')).toBeNull();
+  expect(container.querySelector('main.content-container')!.textContent).toContain('Loading page');
+  gates.settings.release();
+  await screen.findByRole('heading', { level: 1, name: 'Panel Settings' }, { timeout: 3000 });
+}, 10_000);
