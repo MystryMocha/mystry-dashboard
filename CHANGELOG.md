@@ -25,6 +25,7 @@ This file records notable changes to the project. The format follows [Keep a Cha
 ### Security
 
 - Files: Requests that are not signed in are refused before their body is read.
+- Console: Server output can no longer clear the console or switch it to another screen.
 
 ## [0.3.0-preview.1] - 2026-11-28
 
