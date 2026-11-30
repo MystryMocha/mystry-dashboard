@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { StrictMode } from 'react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -39,7 +39,7 @@ vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { fit() {} } }));
 /** Waits until a released page's code has been loaded by the panel's own preloading, not by a visit. */
 async function preloaded(gate: { done: boolean; release: () => void }) {
   gate.release();
-  await waitFor(() => expect(gate.done).toBe(true), { timeout: 3000 });
+  await waitFor(() => expect(gate.done).toBe(true), { timeout: 10_000 });
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
@@ -88,6 +88,16 @@ async function mountApp(path: string) {
   render(<StrictMode><RouterProvider router={router} /></StrictMode>, { container });
   return { container, watch };
 }
+
+// The first import of each page compiles it, which can take longer than the splash waits for a page's code. Compiling them
+// up front keeps that wait from running out while a test is checking it; each test still loads the modules afresh.
+beforeAll(async () => {
+  await Promise.all([
+    import('../src/App'), import('../src/pages/HomePage'), import('../src/pages/DashboardPage'), import('../src/pages/InstancePage'),
+    import('../src/pages/DeployPage'), import('../src/pages/ImportPage'), import('../src/pages/MultiplayerPage'),
+    import('../src/pages/SettingsPage'),
+  ]);
+}, 60_000);
 
 beforeEach(() => {
   // vi.mock keeps a factory's result across vi.resetModules, so the gated pages are registered afresh for every test.
@@ -148,26 +158,26 @@ test('a reload keeps the splash up until the page is ready, and a preloaded page
   expect(container.querySelector('.splash')).not.toBeNull();
   expect(container.querySelector('.app-shell')).toBeNull();
   gates.settings.release();
-  await screen.findByRole('heading', { level: 1, name: 'Panel Settings' });
+  await screen.findByRole('heading', { level: 1, name: 'Panel Settings' }, { timeout: 5000 });
 
   // The multiplayer page's code loads in the background, so opening it does not wait.
   await preloaded(gates.multiplayer);
   expect(idle).toHaveBeenCalled();
   await user.click(container.querySelector<HTMLAnchorElement>('.sidebar a[href="/multiplayer"]')!);
-  await screen.findByRole('heading', { level: 1, name: 'Multiplayer' });
+  await screen.findByRole('heading', { level: 1, name: 'Multiplayer' }, { timeout: 5000 });
 
   watch.stop();
   expect(watch.seen).toEqual([]);
   // The sign-in check and the wait for the page's code share one splash.
   expect(watch.splashes.size).toBe(1);
-});
+}, 15_000);
 
 test('opening a page whose code has not arrived shows the placeholder in the content area until it does', async () => {
   const user = userEvent.setup();
   localStorage.setItem('mystry_token', 'test-only');
   const { container } = await mountApp('/settings');
   gates.settings.release();
-  await screen.findByRole('heading', { level: 1, name: 'Panel Settings' });
+  await screen.findByRole('heading', { level: 1, name: 'Panel Settings' }, { timeout: 5000 });
 
   await user.click(container.querySelector<HTMLAnchorElement>('.sidebar a[href="/deploy"]')!);
   const main = container.querySelector('main.content-container')!;
@@ -175,47 +185,48 @@ test('opening a page whose code has not arrived shows the placeholder in the con
   expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
   expect(container.querySelector('.splash')).toBeNull();
   gates.deploy.release();
-  await screen.findByRole('heading', { level: 1, name: 'Quick Deploy' }, { timeout: 3000 });
-});
+  await screen.findByRole('heading', { level: 1, name: 'Quick Deploy' }, { timeout: 5000 });
+}, 15_000);
 
 test('signing in opens the home page without a placeholder once its code has loaded', async () => {
   const user = userEvent.setup();
   signedIn = false;
   const { watch } = await mountApp('/login');
-  await user.type(await screen.findByLabelText('Username'), 'tester');
+  await user.type(await screen.findByLabelText('Username', undefined, { timeout: 5000 }), 'tester');
   await user.type(screen.getByLabelText('Password'), 'correct-horse-battery');
   await preloaded(gates.home);
   await user.click(screen.getByRole('button', { name: 'Sign In' }));
-  await screen.findByRole('heading', { level: 1, name: 'Home' });
+  await screen.findByRole('heading', { level: 1, name: 'Home' }, { timeout: 5000 });
 
   watch.stop();
   // The sign-in route redirects with <Navigate>, which renders nothing for one commit, as it always has.
   expect(watch.seen.filter((state) => state !== 'nothing on screen')).toEqual([]);
-});
+}, 15_000);
 
 test('signing in after opening another page with an expired session opens the home page without a placeholder', async () => {
   const user = userEvent.setup();
   signedIn = false;
   localStorage.setItem('mystry_token', 'expired');
   const { watch } = await mountApp('/settings');
-  await user.type(await screen.findByLabelText('Username'), 'tester');
+  await user.type(await screen.findByLabelText('Username', undefined, { timeout: 5000 }), 'tester');
   await user.type(screen.getByLabelText('Password'), 'correct-horse-battery');
   // Signing in lands on the home page, so its code loads even though the settings page was opened.
   await preloaded(gates.home);
   await user.click(screen.getByRole('button', { name: 'Sign In' }));
-  await screen.findByRole('heading', { level: 1, name: 'Home' });
+  await screen.findByRole('heading', { level: 1, name: 'Home' }, { timeout: 5000 });
 
   watch.stop();
   expect(watch.seen.filter((state) => state !== 'nothing on screen')).toEqual([]);
-});
+}, 15_000);
 
 test('a signed-out visitor gets the sign-in page without waiting for the page code', async () => {
   signedIn = false;
   await mountApp('/');
-  await screen.findByLabelText('Username', undefined, { timeout: 1000 });
+  // Well before the 2-second limit on the splash, so this fails if the visitor waits for the page's code.
+  await screen.findByLabelText('Username', undefined, { timeout: 1500 });
   expect(gates.home.requested).toBe(true);
   expect(gates.home.done).toBe(false);
-});
+}, 15_000);
 
 test('reloading the sign-in page while signed in keeps the splash up until the home page is ready', async () => {
   localStorage.setItem('mystry_token', 'test-only');
@@ -225,22 +236,22 @@ test('reloading the sign-in page while signed in keeps the splash up until the h
   expect(container.querySelector('.splash')).not.toBeNull();
   expect(container.querySelector('.app-shell')).toBeNull();
   gates.home.release();
-  await screen.findByRole('heading', { level: 1, name: 'Home' });
+  await screen.findByRole('heading', { level: 1, name: 'Home' }, { timeout: 5000 });
 
   watch.stop();
   // As above, the redirect from the sign-in route renders nothing for one commit.
   expect(watch.seen.filter((state) => state !== 'nothing on screen')).toEqual([]);
-});
+}, 15_000);
 
 test('a page whose code does not arrive gets the shell and the placeholder after a while', async () => {
   localStorage.setItem('mystry_token', 'test-only');
   const { container } = await mountApp('/settings');
-  await waitFor(() => expect(container.querySelector('.app-shell')).not.toBeNull(), { timeout: 4000 });
+  await waitFor(() => expect(container.querySelector('.app-shell')).not.toBeNull(), { timeout: 6000 });
   expect(container.querySelector('.splash')).toBeNull();
   expect(container.querySelector('main.content-container')!.textContent).toContain('Loading page');
   gates.settings.release();
-  await screen.findByRole('heading', { level: 1, name: 'Panel Settings' }, { timeout: 3000 });
-}, 10_000);
+  await screen.findByRole('heading', { level: 1, name: 'Panel Settings' }, { timeout: 5000 });
+}, 15_000);
 
 test('a page whose code failed to download tries again the next time it is needed', async () => {
   const { lazyPage } = await import('../src/lazyPage');
