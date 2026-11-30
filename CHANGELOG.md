@@ -8,7 +8,7 @@ This file records notable changes to the project. The format follows [Keep a Cha
 
 ### Changed
 
-- Interface: Reloading the panel, signing in and opening a page for the first time no longer show **Loading page…** in the content area first. The page appears as soon as it is ready, up to 0.3 seconds sooner.
+- Interface: Reloading the panel, signing in and opening a page no longer wait up to 0.3 seconds after the page is ready. Once the first screen is up, the panel downloads its other pages in the background, so opening them later does not wait either.
 
 ## [0.3.0-preview.2] - 2026-12-02
 
