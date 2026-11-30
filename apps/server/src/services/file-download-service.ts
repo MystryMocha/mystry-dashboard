@@ -51,6 +51,12 @@ export function reserveDownload(
 }
 
 /**
+ * Route options for a download that a ticket can open. Fastify would answer HEAD by running the GET handler, which starts the
+ * stream and uses up the ticket; download managers and link previews send HEAD first, and the browser's download then fails.
+ */
+export const DOWNLOAD_ROUTE_OPTIONS = { exposeHeadRoute: false } as const;
+
+/**
  * Streams a download, signed in or with a ticket. A ticket brings the slot it reserved; a signed-in request takes one here.
  * `open` throws when the file cannot be served; a full panel answers 429, and any other failure goes to `sendError`.
  */

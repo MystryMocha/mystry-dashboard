@@ -21,7 +21,7 @@ import {
   writeTextFile,
 } from '../services/file-service.js';
 import { cancelReservedDownloadTicket, getDownloadTicketStatus } from '../services/download-ticket-service.js';
-import { reserveDownload, streamDownload } from '../services/file-download-service.js';
+import { DOWNLOAD_ROUTE_OPTIONS, reserveDownload, streamDownload } from '../services/file-download-service.js';
 import { changeInstanceFiles, deleteInstancePath } from '../services/instance-file-changes.js';
 import { getInstance } from '../services/instance-service.js';
 import { processManager } from '../services/process-manager.js';
@@ -256,7 +256,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
 
   app.get<{ Params: { id: string }; Querystring: { path: string; ticket?: string } }>(
     '/api/instances/:id/files/download',
-    { attachValidation: true, schema: { querystring: fileDownloadQuerySchema } },
+    { ...DOWNLOAD_ROUTE_OPTIONS, attachValidation: true, schema: { querystring: fileDownloadQuerySchema } },
     async (req, reply) => {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.path');
       return streamDownload(reply, req.query, {

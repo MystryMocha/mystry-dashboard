@@ -17,7 +17,7 @@ import {
   startRestoreTask,
 } from '../services/backup-service.js';
 import { getBackupSchedule, noteInstanceFilesChanged, saveBackupSchedule } from '../services/backup-schedule-service.js';
-import { reserveDownload, streamDownload } from '../services/file-download-service.js';
+import { DOWNLOAD_ROUTE_OPTIONS, reserveDownload, streamDownload } from '../services/file-download-service.js';
 import { getInstance } from '../services/instance-service.js';
 import { assertStillSignedIn, requireSignInOrDownloadTicket } from '../http-auth.js';
 import { sendRouteError } from '../http-errors.js';
@@ -135,7 +135,7 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
 
   app.get<{ Params: { id: string; backupId: string }; Querystring: { ticket?: string } }>(
     '/api/instances/:id/backups/:backupId/download',
-    { attachValidation: true, schema: { querystring: backupDownloadQuerySchema } },
+    { ...DOWNLOAD_ROUTE_OPTIONS, attachValidation: true, schema: { querystring: backupDownloadQuerySchema } },
     async (req, reply) => {
       if (req.validationError) return reply.code(400).send(panelErrorBody('server.backups.invalidParams'));
       return streamDownload(reply, req.query, {

@@ -19,6 +19,7 @@ This file records notable changes to the project. The format follows [Keep a Cha
 - Files: After `MAX_TEXT_FILE_BYTES` was changed in `panel.env`, the file list still offered **Edit** only up to the default 1 MiB.
 - Files: When an upload or rename finished after you had opened another folder, the list showed the previous folder's contents under the new path.
 - Files: Clicking the folder you were already in emptied the list and left it loading.
+- Files: When a download manager or a link preview had first asked a file or backup download link for its headers only, the download itself failed with "The download link is invalid or has expired".
 - Interface: A request that was too large was answered with an English message whatever the language.
 - Instances: Spaces at the start or end of a name were saved with it when you deployed a server or renamed an instance.
 - Instances: Stopping a server that took a while to save showed a red error on the instance page and in the server list, as if the stop had failed. The server now stays **Stopping** without an error; if it takes much longer, the instance page says it is still saving and offers **Force Stop**. When such a stop holds up a restart, the server is not started again, as before, but the instance page and the server list now say so at once.

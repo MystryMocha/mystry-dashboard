@@ -82,6 +82,12 @@ test('backup endpoints end to end', async (t) => {
   });
   assert.equal(ticketResponse.statusCode, 200);
   const { ticket } = ticketResponse.json<FileDownloadTicketResult>();
+  // Download managers and link previews send HEAD before the download. It is refused and leaves the ticket for the download.
+  const head = await app.inject({
+    method: 'HEAD',
+    url: `/api/instances/${id}/backups/${backup.id}/download?ticket=${encodeURIComponent(ticket)}`,
+  });
+  assert.equal(head.statusCode, 404);
   const download = await app.inject({
     method: 'GET',
     url: `/api/instances/${id}/backups/${backup.id}/download?ticket=${encodeURIComponent(ticket)}`,

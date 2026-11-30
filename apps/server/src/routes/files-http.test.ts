@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import type { FileDownloadTicketResult } from '@mystry/shared';
 
 process.env.JWT_SECRET = 'a'.repeat(64);
 process.env.SETUP_TOKEN = 'b'.repeat(64);
@@ -77,6 +78,20 @@ test('file endpoints over HTTP', async (t) => {
     const signedIn = await app.inject({ method: 'GET', url: `/api/instances/${id}/files/download?path=download.txt`, headers: authorization });
     assert.equal(signedIn.statusCode, 200);
     assert.equal(signedIn.body, 'download');
+
+    // Download managers and link previews send HEAD before the download. It is refused, and the ticket still opens the file.
+    const issued = await app.inject({
+      method: 'POST',
+      url: `/api/instances/${id}/files/download-ticket`,
+      headers: authorization,
+      payload: { path: 'download.txt' },
+    });
+    assert.equal(issued.statusCode, 200, issued.body);
+    const ticketUrl = `/api/instances/${id}/files/download?path=download.txt&ticket=${encodeURIComponent(issued.json<FileDownloadTicketResult>().ticket)}`;
+    assert.equal((await app.inject({ method: 'HEAD', url: ticketUrl })).statusCode, 404);
+    const afterHead = await app.inject({ method: 'GET', url: ticketUrl });
+    assert.equal(afterHead.statusCode, 200, afterHead.body);
+    assert.equal(afterHead.body, 'download');
   });
 
   await t.test('a text file within the size limit can be saved however much its content grows as JSON', async () => {

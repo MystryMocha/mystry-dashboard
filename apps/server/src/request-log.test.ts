@@ -58,7 +58,7 @@ test('download tickets stay out of the log, however the request spells them', as
     tickets.push(ticket);
     return ticket;
   };
-  const send = async (method: 'GET' | 'DELETE', url: string, expected: number, signedIn = true) => {
+  const send = async (method: 'GET' | 'DELETE' | 'HEAD', url: string, expected: number, signedIn = true) => {
     const res = await app.inject({ method, url, ...(signedIn ? { headers: authorization } : {}) });
     assert.equal(res.statusCode, expected, `${method} ${url}: ${res.body}`);
   };
@@ -77,6 +77,10 @@ test('download tickets stay out of the log, however the request spells them', as
   await send('GET', `/api/instances//files/download-ticket/${await issue()}/status`, 404);
   // A request that matches no route. Without a web build, Fastify's own 404 handler also puts the URL in its message.
   await send('GET', `${ticketBase}/${await issue()}/status/extra`, 404);
+  // A download route does not answer HEAD, and the ticket still opens the download afterwards, so that 404 must not log it.
+  const headUrl = `/api/instances/${id}/files/download?path=server.properties&ticket=${await issue()}`;
+  await send('HEAD', headUrl, 404, false);
+  await send('GET', headUrl, 200, false);
   // The requests below are sent over a real connection, because injected requests drop `#` and reject some characters.
   await app.listen({ host: '127.0.0.1', port: 0 });
   const rawGet = (requestPath: string, headers: http.OutgoingHttpHeaders = {}) =>
