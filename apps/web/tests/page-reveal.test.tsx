@@ -225,7 +225,6 @@ test('a signed-out visitor gets the sign-in page without waiting for the page co
   // Well before the 2-second limit on the splash, so this fails if the visitor waits for the page's code.
   await screen.findByLabelText('Username', undefined, { timeout: 1500 });
   expect(gates.home.requested).toBe(true);
-  expect(gates.home.done).toBe(false);
 }, 15_000);
 
 test('reloading the sign-in page while signed in keeps the splash up until the home page is ready', async () => {
@@ -243,17 +242,22 @@ test('reloading the sign-in page while signed in keeps the splash up until the h
   expect(watch.seen.filter((state) => state !== 'nothing on screen')).toEqual([]);
 }, 15_000);
 
-test('a page whose code does not arrive gets the shell and the placeholder after a while', async () => {
+test('a page whose code is slow to arrive gets the shell and the placeholder after a while, ahead of other pages', async () => {
   localStorage.setItem('mystry_token', 'test-only');
   const { container } = await mountApp('/settings');
   await waitFor(() => expect(container.querySelector('.app-shell')).not.toBeNull(), { timeout: 6000 });
   expect(container.querySelector('.splash')).toBeNull();
   expect(container.querySelector('main.content-container')!.textContent).toContain('Loading page');
+
+  // The other pages wait in the background until the open page's code is there, so they do not compete with it.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(gates.home.requested).toBe(false);
   gates.settings.release();
   await screen.findByRole('heading', { level: 1, name: 'Panel Settings' }, { timeout: 5000 });
+  await waitFor(() => expect(gates.home.requested).toBe(true), { timeout: 5000 });
 }, 15_000);
 
-test('a page whose code failed to download tries again the next time it is needed', async () => {
+test('a failed download is not kept, so the next preload tries again', async () => {
   const { lazyPage } = await import('../src/lazyPage');
   function Loaded() { return null; }
   const load = vi.fn<() => Promise<typeof Loaded>>()

@@ -9,7 +9,8 @@ export function lazyPage(load: () => Promise<ComponentType>) {
   let loaded: ComponentType | null = null;
   let loading: Promise<ComponentType> | null = null;
   function preload(): Promise<ComponentType> {
-    // A failed download is not kept, so opening the page tries again.
+    // A failed download is not kept, so the next preload, or the page's first render, tries again. Once the page has
+    // rendered through Lazy, React keeps that render's failure.
     loading ??= load().then(
       (component) => (loaded = component),
       (error: unknown) => {

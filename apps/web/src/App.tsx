@@ -28,7 +28,7 @@ const PAGE_ROUTES = [
   { path: '/multiplayer', page: lazyPage(() => import('./pages/MultiplayerPage').then((m) => m.MultiplayerPage)) },
   { path: '/settings', page: lazyPage(() => import('./pages/SettingsPage').then((m) => m.SettingsPage)) },
 ];
-const HOME_PAGE = PAGE_ROUTES[0].page;
+const HOME_PAGE = PAGE_ROUTES.find((route) => route.path === '/')!.page;
 
 /** How long the splash waits for the first page's code; after that a stalled download shows the shell and its placeholder. */
 const FIRST_PAGE_HOLD_MS = 2000;
@@ -54,7 +54,7 @@ function usePreloadPages(signInChecked: boolean, signedIn: boolean): boolean {
       if (live) setWaited(first);
     };
     const timer = window.setTimeout(release, FIRST_PAGE_HOLD_MS);
-    // A failed download is left to the page itself, which loads its code again when it renders.
+    // A failed download also ends the wait; the page then tries the download again when it renders.
     first.preload().catch(() => {}).finally(release);
     return () => {
       live = false;
@@ -68,7 +68,9 @@ function usePreloadPages(signInChecked: boolean, signedIn: boolean): boolean {
     if (!firstScreenUp) return;
     let cancelled = false;
     const preloadAll = async () => {
-      // One at a time, so the downloads leave room for the requests the open page makes.
+      // Only after the first page's own code, even when the splash stopped waiting for it, and then one at a time, so
+      // the downloads leave room for what the open page needs.
+      await first.preload().catch(() => {});
       for (const { page } of PAGE_ROUTES) {
         if (cancelled) return;
         await page.preload().catch(() => {});
@@ -86,7 +88,7 @@ function usePreloadPages(signInChecked: boolean, signedIn: boolean): boolean {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [firstScreenUp]);
+  }, [firstScreenUp, first]);
 
   return firstPending;
 }
