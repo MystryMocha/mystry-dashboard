@@ -3,6 +3,7 @@ import { getDb, type UserRow } from '../db.js';
 import { nowIso } from '../utils/path.js';
 import { PanelError } from '../utils/errors.js';
 import { hashPassword, verifyPassword } from './password-hash.js';
+import { isWithinSessionDuration } from './session-duration-service.js';
 import { revokeUserSessions } from './session-revocation-service.js';
 
 const USERNAME_MIN_LENGTH = 2;
@@ -125,6 +126,24 @@ export function isTokenVersionCurrent(userId: string, tokenVersion: unknown): bo
   if (!row) return false;
   const version = tokenVersion === undefined ? 0 : tokenVersion;
   return typeof version === 'number' && version === Number(row.token_version);
+}
+
+/**
+ * Whether a sign-in token whose signature has been verified still stands. Sign-in checks it on every request; a change that reads
+ * its body inside the handler, such as an upload, checks it again before the change takes effect, since the session may end
+ * while the body arrives.
+ */
+export function isSignInCurrent(
+  user: { id: string; tv?: unknown; iat?: unknown; exp?: unknown },
+  now = Date.now(),
+): boolean {
+  // Signature verification also rejects an expired token, but only at the moment it runs. Same boundary as that check: the token
+  // still stands during the millisecond of exp itself.
+  if (typeof user.exp === 'number' && user.exp * 1000 < now) return false;
+  // A valid signature is not enough: after a password change or reset the token version has changed, and old tokens must be rejected before they expire too.
+  if (!isTokenVersionCurrent(user.id, user.tv)) return false;
+  // After the session duration is shortened, tokens that have timed out by their issue time (including ones issued as "never expire" without exp) must be rejected too.
+  return isWithinSessionDuration(user.iat, now);
 }
 
 export function getUserById(id: string): { id: string; username: string } | null {

@@ -8,6 +8,7 @@ import {
   type FrpRuntimeInfo,
   type InstanceTunnelInput,
 } from '@mystry/shared';
+import { assertStillSignedIn } from '../http-auth.js';
 import { sendRouteError } from '../http-errors.js';
 import { panelErrorBody } from '../utils/errors.js';
 import { switchToStreamingUploadTimeout } from '../utils/request-timeout.js';
@@ -69,7 +70,7 @@ export async function frpRoutes(app: FastifyInstance): Promise<void> {
       const file = await req.file({ limits: { fileSize: FRPC_ARCHIVE_BYTE_LIMIT } });
       if (!file) return reply.code(400).send(panelErrorBody('server.frp.uploadMissing'));
       temp = await streamToUploadTemp(file.file, 'frp-runtime', { maxBytes: FRPC_ARCHIVE_BYTE_LIMIT });
-      await installFrpcFromArchive(temp);
+      await installFrpcFromArchive(temp, { beforeCommit: () => assertStillSignedIn(req) });
       await syncEnabledTunnels();
       return runtimeInfo();
     } catch (err) {

@@ -5,6 +5,7 @@ import {
   type InstanceLanInput,
   type LanRuntimeInfo,
 } from '@mystry/shared';
+import { assertStillSignedIn } from '../http-auth.js';
 import { sendRouteError } from '../http-errors.js';
 import { panelErrorBody } from '../utils/errors.js';
 import { switchToStreamingUploadTimeout } from '../utils/request-timeout.js';
@@ -66,7 +67,7 @@ export async function lanRoutes(app: FastifyInstance): Promise<void> {
       const file = await req.file({ limits: { fileSize: LAN_ARCHIVE_BYTE_LIMIT } });
       if (!file) return reply.code(400).send(panelErrorBody('server.lan.uploadMissing'));
       temp = await streamToUploadTemp(file.file, 'lan-runtime', { maxBytes: LAN_ARCHIVE_BYTE_LIMIT });
-      await installLanFromArchive(temp);
+      await installLanFromArchive(temp, { beforeCommit: () => assertStillSignedIn(req) });
       await syncEnabledLans();
       return await runtimeInfo();
     } catch (err) {

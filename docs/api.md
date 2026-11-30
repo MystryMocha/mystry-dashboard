@@ -96,6 +96,7 @@ The session duration is stored in `panel_settings` and set on the "Panel Setting
 A successful password change (`POST /api/auth/password`) or local password reset (`POST /api/launcher/reset-password`) increments the version, so:
 
 - All previously issued JWTs return 401 on their next request. The password change response carries a new token, so the session making the change can continue; a password reset issues no token, and every session must sign in again.
+- The check runs once the request body has been read, so a request still sending its body when its token is invalidated or expires also returns 401 and takes no effect. An upload reads its file only after that point, so file, backup, frp and EasyTier uploads check again right before the upload is saved or installed.
 - Unused console tickets issued by old tokens, and download tickets that have not opened a stream, are voided at the same time; the download ticket status becomes `failed`.
 - Open console WebSockets are closed with close code **4401**, and the client must request a new ticket with a currently valid token.
 - Downloads already transferring are not interrupted; they passed authorization when the stream opened.

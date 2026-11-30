@@ -103,10 +103,12 @@ export async function ensureLanInstalled(): Promise<void> {
 
 /**
  * Installs from an archive uploaded by the user. Only the pinned official digest is accepted, so it does not matter which mirror the file came from;
- * the caller is responsible for deleting source.
+ * the caller is responsible for deleting source. `beforeCommit` runs once any install already under way has finished, and again
+ * after the archive is verified and extracted, right before the program files are written; if it throws, nothing is installed.
  */
-export async function installLanFromArchive(source: string): Promise<void> {
+export async function installLanFromArchive(source: string, options: { beforeCommit?: () => void } = {}): Promise<void> {
   if (installing) await installing.catch(() => undefined);
+  options.beforeCommit?.();
   if (lanInstalled()) return;
   installing = installLan(
     async (_asset, destination) => {
@@ -114,6 +116,7 @@ export async function installLanFromArchive(source: string): Promise<void> {
       forceSecureSensitiveFile(destination);
     },
     'server.lan.uploadMismatch',
+    options.beforeCommit,
   ).finally(() => {
     installing = null;
   });
@@ -123,6 +126,7 @@ export async function installLanFromArchive(source: string): Promise<void> {
 async function installLan(
   acquire: (asset: LanAsset, destination: string) => Promise<void>,
   mismatchKey: 'server.lan.checksumMismatch' | 'server.lan.uploadMismatch',
+  beforeCommit?: () => void,
 ): Promise<void> {
   const asset = resolveLanAsset(process.platform, process.arch);
   const dir = lanRuntimeDir();
@@ -137,10 +141,16 @@ async function installLan(
     if (digest !== asset.sha256) throw new PanelError(mismatchKey);
     const wanted = [asset.coreName, asset.cliName, ...asset.extraNames];
     const members = listMembers(archivePath, wanted);
+    // Every file is read before any is written, so nothing is awaited between the check below and the marker: when it refuses,
+    // no file has been written yet, and when it passes, no other request runs before the last one is written.
+    const extracted = new Map<string, Buffer>();
     for (const name of wanted) {
       const member = members.get(name);
       if (!member) throw new PanelError('server.lan.extractFailed');
-      const bytes = await extractMember(archivePath, member);
+      extracted.set(name, await extractMember(archivePath, member));
+    }
+    beforeCommit?.();
+    for (const [name, bytes] of extracted) {
       const destination = path.join(dir, name);
       const temp = `${destination}.partial`;
       fs.writeFileSync(temp, bytes, { mode: 0o700 });

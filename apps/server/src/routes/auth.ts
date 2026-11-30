@@ -15,18 +15,13 @@ import {
 import {
   changePassword,
   getUserById,
-  isTokenVersionCurrent,
+  isSignInCurrent,
   needsSetup,
   setupAdmin,
   verifyLogin,
   type SessionUser,
 } from '../services/auth-service.js';
-import {
-  getSessionDuration,
-  isWithinSessionDuration,
-  sessionExpiresIn,
-  setSessionDuration,
-} from '../services/session-duration-service.js';
+import { getSessionDuration, sessionExpiresIn, setSessionDuration } from '../services/session-duration-service.js';
 import { config } from '../config.js';
 import { errorBody, panelErrorBody, PanelError } from '../utils/errors.js';
 import { createLoginFailureLimiter, createRateLimitHook, tokenMatches } from '../services/security-service.js';
@@ -34,8 +29,9 @@ import { createLoginFailureLimiter, createRateLimitHook, tokenMatches } from '..
 /**
  * tv is the token version at issue time; tokens issued by 0.2.0-preview.3 and earlier lack this field and are treated as 0.
  * iat is the issue time (seconds), written automatically by @fastify/jwt and used to check against the current session duration.
+ * exp is the expiry (seconds); it is absent for "never expire".
  */
-export type JwtUser = { id: string; username: string; tv?: number; iat?: number };
+export type JwtUser = { id: string; username: string; tv?: number; iat?: number; exp?: number };
 
 declare module '@fastify/jwt' {
   interface FastifyJWT {
@@ -195,12 +191,7 @@ export function registerAuthHooks(app: FastifyInstance): void {
     } catch {
       return reply.code(401).send(panelErrorBody('server.common.unauthorized'));
     }
-    // A valid signature is not enough: after a password change or reset the token version has changed, and old tokens must be rejected before they expire too.
-    if (!isTokenVersionCurrent(req.user.id, req.user.tv)) {
-      return reply.code(401).send(panelErrorBody('server.common.unauthorized'));
-    }
-    // After the session duration is shortened, tokens that have timed out by their issue time (including ones issued as "never expire" without exp) must be rejected too.
-    if (!isWithinSessionDuration(req.user.iat)) {
+    if (!isSignInCurrent(req.user)) {
       return reply.code(401).send(panelErrorBody('server.common.unauthorized'));
     }
   });

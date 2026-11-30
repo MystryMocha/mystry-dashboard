@@ -30,7 +30,7 @@ import {
   writeServerProperties,
   readServerProperties,
 } from '../services/config-service.js';
-import { requireSignInOrDownloadTicket } from '../http-auth.js';
+import { assertStillSignedIn, requireSignInOrDownloadTicket } from '../http-auth.js';
 import { sendRouteError } from '../http-errors.js';
 import { errorBody, isPanelError, PanelError, panelErrorBody } from '../utils/errors.js';
 import { switchToStreamingUploadTimeout } from '../utils/request-timeout.js';
@@ -286,7 +286,12 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
             req.query.path || '',
             file.filename,
             file.file,
-            { beforeCommit: assertNotRestoring },
+            {
+              beforeCommit: () => {
+                assertStillSignedIn(req);
+                assertNotRestoring();
+              },
+            },
           );
         });
         return { path: saved };

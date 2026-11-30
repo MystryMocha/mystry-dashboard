@@ -896,8 +896,16 @@ export async function moveBackupArchiveIntoPlace(source: string, target: string)
   }
 }
 
-/** Saves an uploaded backup file: it appears in the list only after full verification passes. */
-export async function saveUploadedBackup(instanceId: string, input: Readable): Promise<BackupInfo> {
+/**
+ * Saves an uploaded backup file: it appears in the list only after full verification passes. `beforeCommit` runs once the file
+ * has arrived, passed verification and been moved into place, right before the record that lists it is written; if it throws,
+ * the archive is removed and nothing is saved.
+ */
+export async function saveUploadedBackup(
+  instanceId: string,
+  input: Readable,
+  options: { beforeCommit?: () => void } = {},
+): Promise<BackupInfo> {
   requireManagedInstance(instanceId);
   // Stage directly inside the instance backup directory with the .tmp-*.tar.gz naming convention so BACKUP_DIR on another
   // volume finishes with a same-volume rename (no multi-gigabyte copy) and interrupted uploads are cleaned up at startup.
@@ -940,9 +948,17 @@ export async function saveUploadedBackup(instanceId: string, input: Readable): P
       sha256: verified.archiveSha256,
     };
     try {
+      // Only the record makes the backup visible, and the move above awaits, so the check sits here, with nothing awaited
+      // between it and the record.
+      options.beforeCommit?.();
       writeBackupMeta(dir, info);
     } catch (error) {
-      fs.rmSync(archiveFile(dir, backupId), { force: true });
+      // The reason the save failed is what the caller needs; a failed cleanup must not replace it.
+      try {
+        fs.rmSync(archiveFile(dir, backupId), { force: true });
+      } catch (cleanupError) {
+        console.warn(`上传的备份未保存，但未能删除已移入的归档，需手动清理：${archiveFile(dir, backupId)}`, cleanupError);
+      }
       throw error;
     }
     return info;

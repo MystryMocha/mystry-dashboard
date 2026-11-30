@@ -93,10 +93,12 @@ export async function ensureFrpcInstalled(): Promise<void> {
 
 /**
  * Installs from an archive uploaded by the user. Only the pinned official digest is accepted, so it does not matter which mirror the file came from;
- * the caller is responsible for deleting source.
+ * the caller is responsible for deleting source. `beforeCommit` runs once any install already under way has finished, and again
+ * after the archive is verified and extracted, right before the program is written; if it throws, nothing is installed.
  */
-export async function installFrpcFromArchive(source: string): Promise<void> {
+export async function installFrpcFromArchive(source: string, options: { beforeCommit?: () => void } = {}): Promise<void> {
   if (installing) await installing.catch(() => undefined);
+  options.beforeCommit?.();
   if (frpcInstalled()) return;
   installing = installFrpc(
     async (_asset, destination) => {
@@ -104,6 +106,7 @@ export async function installFrpcFromArchive(source: string): Promise<void> {
       forceSecureSensitiveFile(destination);
     },
     'server.frp.uploadMismatch',
+    options.beforeCommit,
   ).finally(() => {
     installing = null;
   });
@@ -113,6 +116,7 @@ export async function installFrpcFromArchive(source: string): Promise<void> {
 async function installFrpc(
   acquire: (asset: FrpcAsset, destination: string) => Promise<void>,
   mismatchKey: 'server.frp.checksumMismatch' | 'server.frp.uploadMismatch',
+  beforeCommit?: () => void,
 ): Promise<void> {
   const asset = resolveFrpcAsset(process.platform, process.arch);
   const dir = frpcRuntimeDir();
@@ -127,6 +131,8 @@ async function installFrpc(
     const digest = createHash('sha256').update(fs.readFileSync(archivePath)).digest('hex');
     if (digest !== asset.sha256) throw new PanelError(mismatchKey);
     const bytes = await extractMember(archivePath, asset.member);
+    // Nothing is awaited from here on, so the program and its marker are written under the outcome of this check.
+    beforeCommit?.();
     const tempBinary = `${binaryPath}.partial`;
     fs.writeFileSync(tempBinary, bytes, { mode: 0o700 });
     if (process.platform !== 'win32') fs.chmodSync(tempBinary, 0o700);

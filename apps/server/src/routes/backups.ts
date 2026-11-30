@@ -19,7 +19,7 @@ import {
 import { getBackupSchedule, noteInstanceFilesChanged, saveBackupSchedule } from '../services/backup-schedule-service.js';
 import { reserveDownload, streamDownload } from '../services/file-download-service.js';
 import { getInstance } from '../services/instance-service.js';
-import { requireSignInOrDownloadTicket } from '../http-auth.js';
+import { assertStillSignedIn, requireSignInOrDownloadTicket } from '../http-auth.js';
 import { sendRouteError } from '../http-errors.js';
 import { panelErrorBody } from '../utils/errors.js';
 import { switchToStreamingUploadTimeout } from '../utils/request-timeout.js';
@@ -62,7 +62,7 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
       switchToStreamingUploadTimeout(req, reply);
       const file = await req.file({ limits: { fileSize: config.maxBackupUploadBytes } });
       if (!file) return reply.code(400).send(panelErrorBody('server.backups.upload.missing'));
-      return await saveUploadedBackup(req.params.id, file.file);
+      return await saveUploadedBackup(req.params.id, file.file, { beforeCommit: () => assertStillSignedIn(req) });
     } catch (err) {
       return sendRouteError(reply, err);
     }
