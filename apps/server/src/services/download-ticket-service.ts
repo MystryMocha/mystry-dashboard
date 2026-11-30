@@ -8,10 +8,15 @@ import {
 } from '@mystry/shared';
 import { config } from '../config.js';
 
+/**
+ * What a ticket opens: a file in an instance by its relative path, or one of its backups by ID. The kind is part of it because
+ * a file and a backup can carry the same name.
+ */
+export type DownloadTicketTarget = { instanceId: string; kind: 'file' | 'backup'; name: string };
+
 type DownloadTicketRecord = {
   userId: string;
-  instanceId: string;
-  path: string;
+  target: DownloadTicketTarget;
   expiresAt: number;
   status: FileDownloadTicketStatus;
   releaseSlot: () => void;
@@ -107,8 +112,7 @@ function pruneExpired(now = Date.now()): void {
 /** Issued by POST: pre-claims a download slot and enters the reserved state. */
 export function reserveDownloadTicket(
   userId: string,
-  instanceId: string,
-  relativePath: string,
+  target: DownloadTicketTarget,
   releaseSlot: () => void,
 ): FileDownloadTicketResult {
   const now = Date.now();
@@ -116,8 +120,8 @@ export function reserveDownloadTicket(
   const ticket = randomBytes(32).toString('base64url');
   const record: DownloadTicketRecord = {
     userId,
-    instanceId,
-    path: relativePath,
+    // Only these fields: the route passes its request callbacks along with them, and a ticket must not keep those alive.
+    target: { instanceId: target.instanceId, kind: target.kind, name: target.name },
     expiresAt: now + config.fileDownloadTicketTtlSeconds * 1000,
     status: 'reserved',
     releaseSlot,
@@ -148,16 +152,14 @@ export function getDownloadTicketStatus(
 /** Before GET opens the stream: reserved → streaming. */
 export function beginDownloadStream(
   ticket: string,
-  instanceId: string,
-  relativePath: string,
+  target: DownloadTicketTarget,
 ): { userId: string } | null {
   const now = Date.now();
   pruneExpired(now);
   const value = tickets.get(ticket);
   if (!value) return null;
-  if (value.instanceId !== instanceId || value.path !== relativePath) {
-    return null;
-  }
+  const issued = value.target;
+  if (issued.instanceId !== target.instanceId || issued.kind !== target.kind || issued.name !== target.name) return null;
   if (value.status !== 'reserved') return null;
   clearReservedExpiry(value);
   value.status = 'streaming';
@@ -172,7 +174,7 @@ export function cancelReservedDownloadTicket(
 ): CancelReservedDownloadTicketResult {
   pruneExpired();
   const value = tickets.get(ticket);
-  if (!value || value.userId !== userId || value.instanceId !== instanceId) return 'not_found';
+  if (!value || value.userId !== userId || value.target.instanceId !== instanceId) return 'not_found';
   if (value.status === 'streaming') return 'streaming';
   if (value.status !== 'reserved') return 'not_found';
 

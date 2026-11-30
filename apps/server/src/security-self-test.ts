@@ -627,22 +627,24 @@ async function main(): Promise<void> {
       reserveDownloadTicket,
     } = await import('./services/download-ticket-service.js');
     const noRelease = () => {};
-    const downloadTicket = reserveDownloadTicket('user', 'instance', 'logs/latest.log', noRelease);
+    const downloadTicket = reserveDownloadTicket('user', { instanceId: 'instance', kind: 'file', name: 'logs/latest.log' }, noRelease);
     assert.equal(
-      beginDownloadStream(downloadTicket.ticket, 'instance', 'logs/latest.log')?.userId,
+      beginDownloadStream(downloadTicket.ticket, { instanceId: 'instance', kind: 'file', name: 'logs/latest.log' })?.userId,
       'user',
     );
-    assert.equal(beginDownloadStream(downloadTicket.ticket, 'instance', 'logs/latest.log'), null);
+    assert.equal(beginDownloadStream(downloadTicket.ticket, { instanceId: 'instance', kind: 'file', name: 'logs/latest.log' }), null);
     completeDownloadStream(downloadTicket.ticket);
-    assert.equal(beginDownloadStream(downloadTicket.ticket, 'instance', 'logs/latest.log'), null);
-    const mismatched = reserveDownloadTicket('user', 'instance', 'server.properties', noRelease);
-    assert.equal(beginDownloadStream(mismatched.ticket, 'instance', 'eula.txt'), null);
-    assert.equal(beginDownloadStream(mismatched.ticket, 'other-instance', 'server.properties'), null);
+    assert.equal(beginDownloadStream(downloadTicket.ticket, { instanceId: 'instance', kind: 'file', name: 'logs/latest.log' }), null);
+    const mismatched = reserveDownloadTicket('user', { instanceId: 'instance', kind: 'file', name: 'server.properties' }, noRelease);
+    assert.equal(beginDownloadStream(mismatched.ticket, { instanceId: 'instance', kind: 'file', name: 'eula.txt' }), null);
+    assert.equal(beginDownloadStream(mismatched.ticket, { instanceId: 'other-instance', kind: 'file', name: 'server.properties' }), null);
+    // A backup can carry the same name as a file, so the kind must match as well.
+    assert.equal(beginDownloadStream(mismatched.ticket, { instanceId: 'instance', kind: 'backup', name: 'server.properties' }), null);
     // After the stream fails to open the ticket is void, and browser polling gets the failure reason
-    const failing = reserveDownloadTicket('user', 'instance', 'ops.txt', noRelease);
-    assert.ok(beginDownloadStream(failing.ticket, 'instance', 'ops.txt'));
+    const failing = reserveDownloadTicket('user', { instanceId: 'instance', kind: 'file', name: 'ops.txt' }, noRelease);
+    assert.ok(beginDownloadStream(failing.ticket, { instanceId: 'instance', kind: 'file', name: 'ops.txt' }));
     failDownloadStream(failing.ticket, { key: 'server.files.download.openFailed' });
-    assert.equal(beginDownloadStream(failing.ticket, 'instance', 'ops.txt'), null);
+    assert.equal(beginDownloadStream(failing.ticket, { instanceId: 'instance', kind: 'file', name: 'ops.txt' }), null);
     assert.deepEqual(getDownloadTicketStatus(failing.ticket, 'user'), {
       status: 'failed',
       error: "Couldn't open the file.",

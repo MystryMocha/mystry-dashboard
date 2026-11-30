@@ -19,14 +19,14 @@ test('a ticket is consumed once and replays are rejected (in-memory service)', a
   } = await import('../services/download-ticket-service.js');
   resetDownloadTicketsForTests();
   let released = 0;
-  const issued = reserveDownloadTicket('user-1', 'inst-1', 'logs/latest.log', () => {
+  const issued = reserveDownloadTicket('user-1', { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' }, () => {
     released += 1;
   });
-  assert.equal(beginDownloadStream(issued.ticket, 'inst-1', 'logs/latest.log')?.userId, 'user-1');
-  assert.equal(beginDownloadStream(issued.ticket, 'inst-1', 'logs/latest.log'), null);
+  assert.equal(beginDownloadStream(issued.ticket, { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' })?.userId, 'user-1');
+  assert.equal(beginDownloadStream(issued.ticket, { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' }), null);
   completeDownloadStream(issued.ticket);
   assert.equal(released, 1);
-  assert.equal(beginDownloadStream(issued.ticket, 'inst-1', 'logs/latest.log'), null);
+  assert.equal(beginDownloadStream(issued.ticket, { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' }), null);
   assert.deepEqual(getDownloadTicketStatus(issued.ticket, 'user-1'), { status: 'consumed' });
   assert.equal(getDownloadTicketStatus(issued.ticket, 'user-2'), null);
 });
@@ -42,7 +42,7 @@ test('POST issuing should pre-claim a concurrent download slot', async () => {
   const releases: Array<() => void> = [];
   for (let index = 0; index < config.maxConcurrentFileDownloads; index += 1) {
     releases.push(acquireFileDownloadSlot());
-    reserveDownloadTicket('user-1', 'inst-1', `file-${index}.txt`, releases[index]!);
+    reserveDownloadTicket('user-1', { instanceId: 'inst-1', kind: 'file', name: `file-${index}.txt` }, releases[index]!);
   }
   assert.throws(() => acquireFileDownloadSlot(), FileDownloadCapacityError);
   for (const release of releases) release();
@@ -57,7 +57,7 @@ test('a failure to open the stream on GET should be reported to the SPA through 
   } = await import('../services/download-ticket-service.js');
   resetDownloadTicketsForTests();
   let released = false;
-  const issued = reserveDownloadTicket('user-1', 'inst-1', 'missing.txt', () => {
+  const issued = reserveDownloadTicket('user-1', { instanceId: 'inst-1', kind: 'file', name: 'missing.txt' }, () => {
     released = true;
   });
   failDownloadStream(issued.ticket, { key: 'server.files.fileNotFound' });
@@ -68,7 +68,7 @@ test('a failure to open the stream on GET should be reported to the SPA through 
   assert.equal(status?.error, 'File not found.');
 
   // Raw error text from Node.js streams is kept as is, without a message key.
-  const raw = reserveDownloadTicket('user-1', 'inst-1', 'raw.txt', () => {});
+  const raw = reserveDownloadTicket('user-1', { instanceId: 'inst-1', kind: 'file', name: 'raw.txt' }, () => {});
   failDownloadStream(raw.ticket, 'EACCES: permission denied');
   assert.deepEqual(getDownloadTicketStatus(raw.ticket, 'user-1'), {
     status: 'failed',
@@ -85,8 +85,8 @@ test('after a download completes the status query returns consumed rather than 4
     getDownloadTicketStatus,
   } = await import('../services/download-ticket-service.js');
   resetDownloadTicketsForTests();
-  const issued = reserveDownloadTicket('user-1', 'inst-1', 'logs/latest.log', () => {});
-  assert.equal(beginDownloadStream(issued.ticket, 'inst-1', 'logs/latest.log')?.userId, 'user-1');
+  const issued = reserveDownloadTicket('user-1', { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' }, () => {});
+  assert.equal(beginDownloadStream(issued.ticket, { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' })?.userId, 'user-1');
   completeDownloadStream(issued.ticket);
   const status = getDownloadTicketStatus(issued.ticket, 'user-1');
   assert.equal(status?.status, 'consumed');
@@ -104,7 +104,7 @@ test('after the consumed tombstone expires the status query falls back to null',
       getDownloadTicketStatus,
     } = await import('../services/download-ticket-service.js');
     resetDownloadTicketsForTests();
-    const issued = reserveDownloadTicket('user-1', 'inst-1', 'logs/latest.log', () => {});
+    const issued = reserveDownloadTicket('user-1', { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' }, () => {});
     completeDownloadStream(issued.ticket);
     assert.equal(getDownloadTicketStatus(issued.ticket, 'user-1')?.status, 'consumed');
     mock.timers.tick(61_000);
@@ -126,7 +126,7 @@ test('a reserved ticket is released automatically on expiry and keeps the expire
     const { config } = await import('../config.js');
     resetDownloadTicketsForTests();
     let released = 0;
-    const issued = reserveDownloadTicket('user-1', 'inst-1', 'logs/latest.log', () => {
+    const issued = reserveDownloadTicket('user-1', { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' }, () => {
       released += 1;
     });
 
@@ -155,10 +155,10 @@ test('a streaming ticket is not reclaimed by the issue TTL and is released only 
     const { config } = await import('../config.js');
     resetDownloadTicketsForTests();
     let released = 0;
-    const issued = reserveDownloadTicket('user-1', 'inst-1', 'logs/latest.log', () => {
+    const issued = reserveDownloadTicket('user-1', { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' }, () => {
       released += 1;
     });
-    assert.equal(beginDownloadStream(issued.ticket, 'inst-1', 'logs/latest.log')?.userId, 'user-1');
+    assert.equal(beginDownloadStream(issued.ticket, { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' })?.userId, 'user-1');
 
     mock.timers.tick(config.fileDownloadTicketTtlSeconds * 1000 + 1);
 
@@ -188,8 +188,8 @@ test('a streaming failure can still be queried for its reason after the issue TT
     } = await import('../services/download-ticket-service.js');
     const { config } = await import('../config.js');
     resetDownloadTicketsForTests();
-    const issued = reserveDownloadTicket('user-1', 'inst-1', 'logs/latest.log', () => {});
-    assert.equal(beginDownloadStream(issued.ticket, 'inst-1', 'logs/latest.log')?.userId, 'user-1');
+    const issued = reserveDownloadTicket('user-1', { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' }, () => {});
+    assert.equal(beginDownloadStream(issued.ticket, { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' })?.userId, 'user-1');
 
     mock.timers.tick(config.fileDownloadTicketTtlSeconds * 1000 + 1);
     failDownloadStream(issued.ticket, { key: 'server.files.download.idleTimeout' });
@@ -228,7 +228,7 @@ test('the owning user cancelling a reserved ticket should release the slot immed
   } = await import('../services/download-ticket-service.js');
   resetDownloadTicketsForTests();
   let released = 0;
-  const issued = reserveDownloadTicket('user-1', 'inst-1', 'logs/latest.log', () => {
+  const issued = reserveDownloadTicket('user-1', { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' }, () => {
     released += 1;
   });
 
@@ -247,7 +247,7 @@ test('cancelling a ticket across users or instances should be rejected without r
   } = await import('../services/download-ticket-service.js');
   resetDownloadTicketsForTests();
   let released = 0;
-  const issued = reserveDownloadTicket('user-1', 'inst-1', 'logs/latest.log', () => {
+  const issued = reserveDownloadTicket('user-1', { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' }, () => {
     released += 1;
   });
 
@@ -268,10 +268,10 @@ test('cancelling a streaming ticket should be a no-op, still released by the str
   } = await import('../services/download-ticket-service.js');
   resetDownloadTicketsForTests();
   let released = 0;
-  const issued = reserveDownloadTicket('user-1', 'inst-1', 'logs/latest.log', () => {
+  const issued = reserveDownloadTicket('user-1', { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' }, () => {
     released += 1;
   });
-  assert.equal(beginDownloadStream(issued.ticket, 'inst-1', 'logs/latest.log')?.userId, 'user-1');
+  assert.equal(beginDownloadStream(issued.ticket, { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' })?.userId, 'user-1');
 
   assert.equal(cancelReservedDownloadTicket(issued.ticket, 'user-1', 'inst-1'), 'streaming');
   assert.equal(released, 0);
@@ -288,7 +288,7 @@ test('the cancel route mapping does not depend on the instance record, so a dele
   const { cancelDownloadTicketRoute } = await import('./files.js');
   resetDownloadTicketsForTests();
   let released = 0;
-  const issued = reserveDownloadTicket('user-1', 'deleted-inst', 'logs/latest.log', () => {
+  const issued = reserveDownloadTicket('user-1', { instanceId: 'deleted-inst', kind: 'file', name: 'logs/latest.log' }, () => {
     released += 1;
   });
 

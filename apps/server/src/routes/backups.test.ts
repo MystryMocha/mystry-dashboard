@@ -96,6 +96,35 @@ test('backup endpoints end to end', async (t) => {
   assert.equal(replay.statusCode, 401);
   const noTicket = await app.inject({ method: 'GET', url: `/api/instances/${id}/backups/${backup.id}/download` });
   assert.equal(noTicket.statusCode, 401);
+
+  // A ticket is bound to the kind of download it was issued for, not only to a name: a file named like a backup must not unlock
+  // that backup, nor the backup's ticket that file. Both a file named after the backup ID and one at the path backups used to be
+  // keyed by are tried.
+  const issue = async (url: string, payload?: object) => {
+    const res = await app.inject({ method: 'POST', url, headers: authorization, ...(payload ? { payload } : {}) });
+    assert.equal(res.statusCode, 200, res.body);
+    return res.json<FileDownloadTicketResult>().ticket;
+  };
+  for (const lookalikePath of [backup.id, `@backup/${backup.id}`]) {
+    const lookalike = path.join(defaultInstanceDir(id), lookalikePath);
+    fs.mkdirSync(path.dirname(lookalike), { recursive: true });
+    fs.writeFileSync(lookalike, 'not a backup');
+    const fileUrl = `/api/instances/${id}/files/download?path=${encodeURIComponent(lookalikePath)}`;
+    const backupUrl = `/api/instances/${id}/backups/${backup.id}/download?`;
+    // One ticket at a time, each ending with its own download, so a panel set to a single download slot runs this too.
+    const fileTicket = await issue(`/api/instances/${id}/files/download-ticket`, { path: lookalikePath });
+    const fileTicketOnBackup = await app.inject({ method: 'GET', url: `${backupUrl}ticket=${encodeURIComponent(fileTicket)}` });
+    assert.equal(fileTicketOnBackup.statusCode, 401, `a file ticket for ${lookalikePath} opened a backup`);
+    const fileByOwnTicket = await app.inject({ method: 'GET', url: `${fileUrl}&ticket=${encodeURIComponent(fileTicket)}` });
+    assert.equal(fileByOwnTicket.body, 'not a backup');
+    const backupTicket = await issue(`/api/instances/${id}/backups/${backup.id}/download-ticket`);
+    const backupTicketOnFile = await app.inject({ method: 'GET', url: `${fileUrl}&ticket=${encodeURIComponent(backupTicket)}` });
+    assert.equal(backupTicketOnFile.statusCode, 401, `a backup ticket opened the file ${lookalikePath}`);
+    const backupByOwnTicket = await app.inject({ method: 'GET', url: `${backupUrl}ticket=${encodeURIComponent(backupTicket)}` });
+    assert.equal(backupByOwnTicket.rawPayload.length, backup.sizeBytes);
+    fs.rmSync(lookalike);
+  }
+  fs.rmSync(path.join(defaultInstanceDir(id), '@backup'), { recursive: true });
   // Sign-in is checked before the body is read, as for the file routes: a request that is not signed in gets no body parsed.
   const unauthenticatedBadBody = await app.inject({
     method: 'POST',

@@ -27,6 +27,7 @@ This file records notable changes to the project. The format follows [Keep a Cha
 
 - Sign-in: Requests to files and backups that are not signed in are refused before their body is read; one-time download links created by the panel are not affected.
 - Sign-in: When the sign-in ends while a request is still being sent, for example after a password change, a save, a settings change, or an upload of a file, a backup, or the frp or EasyTier program no longer takes effect.
+- Files: A one-time download link now opens only the file or backup it was created for.
 - Console: Server output can no longer clear the console or switch it to another screen.
 
 ## [0.3.0-preview.1] - 2026-11-28

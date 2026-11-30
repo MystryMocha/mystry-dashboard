@@ -24,11 +24,6 @@ import { sendRouteError } from '../http-errors.js';
 import { panelErrorBody } from '../utils/errors.js';
 import { switchToStreamingUploadTimeout } from '../utils/request-timeout.js';
 
-/** Backup downloads reuse file download tickets, told apart by a pseudo path so they are not confused with real file paths inside an instance. */
-function backupTicketPath(backupId: string): string {
-  return `@backup/${backupId}`;
-}
-
 function requireInstance(reply: FastifyReply, id: string): boolean {
   if (getInstance(id)) return true;
   void reply.code(404).send(panelErrorBody('server.files.instanceNotFound'));
@@ -130,7 +125,8 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
       if (!requireInstance(reply, req.params.id)) return reply;
       return reserveDownload(reply, req.user.id, {
         instanceId: req.params.id,
-        ticketPath: backupTicketPath(req.params.backupId),
+        kind: 'backup',
+        name: req.params.backupId,
         check: () => getBackup(req.params.id, req.params.backupId),
         sendError: (err) => sendRouteError(reply, err),
       });
@@ -144,7 +140,8 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
       if (req.validationError) return reply.code(400).send(panelErrorBody('server.backups.invalidParams'));
       return streamDownload(reply, req.query, {
         instanceId: req.params.id,
-        ticketPath: backupTicketPath(req.params.backupId),
+        kind: 'backup',
+        name: req.params.backupId,
         open: () => {
           const { info, archive: abs } = getBackupWithArchive(req.params.id, req.params.backupId);
           // The file name keeps the instance name (including Chinese characters), replacing only characters the OS does not allow; Content-Disposition has a separate ASCII fallback.

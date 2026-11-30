@@ -115,7 +115,7 @@ test('old tokens, tickets and console connections are invalidated immediately af
   // A ticket issued by the old sign-in that has not been used yet.
   const userId = 'legacy-admin';
   const pendingConsoleTicket = issueConsoleTicket(userId, instanceId).ticket;
-  const reservedDownload = reserveDownloadTicket(userId, instanceId, 'server.properties', () => {}).ticket;
+  const reservedDownload = reserveDownloadTicket(userId, { instanceId, kind: 'file', name: 'server.properties' }, () => {}).ticket;
 
   // A failed password change must not invalidate any token.
   const wrongCurrent = await app.inject({

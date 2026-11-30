@@ -11,6 +11,7 @@ import {
   failDownloadStream,
   reserveDownloadTicket,
   type DownloadTicketFailure,
+  type DownloadTicketTarget,
 } from './download-ticket-service.js';
 import { acquireFileDownloadSlot, isFileDownloadCapacityError } from './file-service.js';
 
@@ -22,9 +23,6 @@ export function downloadTicketOf(query: unknown): string | null {
   const ticket = (query as { ticket?: unknown } | undefined)?.ticket;
   return typeof ticket === 'string' && ticket.length > 0 ? ticket : null;
 }
-
-/** What a download serves. `ticketPath` is what the ticket was issued for; it need not be a real path. */
-type DownloadTarget = { instanceId: string; ticketPath: string };
 
 /** A full panel answers 429 wherever a download slot is taken; any other failure is the route's to report. */
 function sendDownloadError(reply: FastifyReply, err: unknown, sendError: (err: unknown) => FastifyReply): FastifyReply {
@@ -39,13 +37,13 @@ function sendDownloadError(reply: FastifyReply, err: unknown, sendError: (err: u
 export function reserveDownload(
   reply: FastifyReply,
   userId: string,
-  target: DownloadTarget & { check: () => void; sendError: (err: unknown) => FastifyReply },
+  target: DownloadTicketTarget & { check: () => void; sendError: (err: unknown) => FastifyReply },
 ): FileDownloadTicketResult | FastifyReply {
   let releaseDownload: (() => void) | null = null;
   try {
     target.check();
     releaseDownload = acquireFileDownloadSlot();
-    return reserveDownloadTicket(userId, target.instanceId, target.ticketPath, releaseDownload);
+    return reserveDownloadTicket(userId, target, releaseDownload);
   } catch (err) {
     releaseDownload?.();
     return sendDownloadError(reply, err, target.sendError);
@@ -59,14 +57,14 @@ export function reserveDownload(
 export async function streamDownload(
   reply: FastifyReply,
   query: unknown,
-  target: DownloadTarget & {
+  target: DownloadTicketTarget & {
     open: () => { abs: string; downloadName: string };
     sendError: (err: unknown) => FastifyReply;
   },
 ): Promise<FastifyReply> {
   const ticket = downloadTicketOf(query);
   const ticketRef = { value: ticket };
-  if (ticket !== null && !beginDownloadStream(ticket, target.instanceId, target.ticketPath)) {
+  if (ticket !== null && !beginDownloadStream(ticket, target)) {
     return reply.code(401).send(panelErrorBody('server.files.download.linkExpired'));
   }
   let releaseDownload: (() => void) | null = null;

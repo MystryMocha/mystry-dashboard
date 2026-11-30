@@ -227,7 +227,8 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
       if (!getInstance(req.params.id)) return reply.code(404).send(panelErrorBody('server.files.instanceNotFound'));
       return reserveDownload(reply, req.user.id, {
         instanceId: req.params.id,
-        ticketPath: req.body.path,
+        kind: 'file',
+        name: req.body.path,
         check: () => getAbsoluteFilePath(req.params.id, req.body.path),
         sendError: (err) => reply.code(400).send(fileOpenErrorBody(err)),
       });
@@ -260,7 +261,8 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.path');
       return streamDownload(reply, req.query, {
         instanceId: req.params.id,
-        ticketPath: req.query.path,
+        kind: 'file',
+        name: req.query.path,
         open: () => {
           const abs = getAbsoluteFilePath(req.params.id, req.query.path);
           return { abs, downloadName: path.basename(abs) };
