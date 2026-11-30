@@ -205,7 +205,7 @@ test('a streaming failure can still be queried for its reason after the issue TT
 });
 
 test('a close before the stream opens should end the wait and remove the listener', async () => {
-  const { waitForDownloadStreamOpen } = await import('./files.js');
+  const { waitForDownloadStreamOpen } = await import('../services/file-download-service.js');
   const stream = new EventEmitter();
   const opening = waitForDownloadStreamOpen(stream);
 

@@ -163,7 +163,7 @@ test('a backup or restore task that fails before its worker is called does not l
 test('a file delete is refused for the whole of a restore, and is not blocked by a backup', async () => {
   const { id, dir } = await setup();
   const { processManager } = await import('./process-manager.js');
-  const { deleteInstancePath } = await import('../routes/files.js');
+  const { deleteInstancePath } = await import('./instance-file-changes.js');
 
   const endRestore = processManager.beginMaintenance(id, 'server.backups.busyRestoring');
   try {
@@ -189,7 +189,7 @@ test('a file delete still removing entries holds the instance lock: the restore 
   const { id, dir } = await setup();
   const { processManager } = await import('./process-manager.js');
   const { startBackupTask, startRestoreTask } = await import('./backup-service.js');
-  const { deleteInstancePath } = await import('../routes/files.js');
+  const { deleteInstancePath } = await import('./instance-file-changes.js');
   const backup = await waitForTask(await startBackupTask(id));
   assert.equal(backup.status, 'completed', backup.error);
   const world = path.join(dir, 'world');
@@ -242,7 +242,7 @@ test('a file delete that was waiting for the instance lock is refused once a res
   const { id, dir } = await setup();
   const { processManager } = await import('./process-manager.js');
   const { startBackupTask, startRestoreTask } = await import('./backup-service.js');
-  const { deleteInstancePath } = await import('../routes/files.js');
+  const { deleteInstancePath } = await import('./instance-file-changes.js');
   const backup = await waitForTask(await startBackupTask(id));
   assert.equal(backup.status, 'completed', backup.error);
   fs.writeFileSync(path.join(dir, 'world', 'level.dat'), 'level-v2');
@@ -1167,7 +1167,7 @@ test('a due backup waits for a server that is starting instead of being skipped 
 test('a scheduled backup is not skipped after files were changed through the panel while the server stayed stopped', async () => {
   const { id } = await setup();
   const { noteInstanceFilesChanged } = await import('./backup-schedule-service.js');
-  const { deleteInstancePath } = await import('../routes/files.js');
+  const { deleteInstancePath } = await import('./instance-file-changes.js');
   const s = await scheduling();
   s.enable(id, '04:00', '2026-06-01T10:00:00Z');
   await s.checkAt('2026-06-02T04:00:00Z');

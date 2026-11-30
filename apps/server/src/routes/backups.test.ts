@@ -96,6 +96,14 @@ test('backup endpoints end to end', async (t) => {
   assert.equal(replay.statusCode, 401);
   const noTicket = await app.inject({ method: 'GET', url: `/api/instances/${id}/backups/${backup.id}/download` });
   assert.equal(noTicket.statusCode, 401);
+  // Sign-in is checked before the body is read, as for the file routes: a request that is not signed in gets no body parsed.
+  const unauthenticatedBadBody = await app.inject({
+    method: 'POST',
+    url: `/api/instances/${id}/backups/${backup.id}/restore`,
+    headers: { 'content-type': 'application/json' },
+    payload: '{not json',
+  });
+  assert.equal(unauthenticatedBadBody.statusCode, 401, unauthenticatedBadBody.body);
 
   const uploadBody = multipart('copy.tar.gz', download.rawPayload);
   const uploaded = await app.inject({

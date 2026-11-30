@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import {
   backupDownloadQuerySchema,
   restoreBackupBodySchema,
@@ -17,25 +17,16 @@ import {
   startRestoreTask,
 } from '../services/backup-service.js';
 import { getBackupSchedule, noteInstanceFilesChanged, saveBackupSchedule } from '../services/backup-schedule-service.js';
-import {
-  beginDownloadStream,
-  failDownloadStream,
-  reserveDownloadTicket,
-} from '../services/download-ticket-service.js';
-import { acquireFileDownloadSlot, isFileDownloadCapacityError } from '../services/file-service.js';
+import { reserveDownload, streamDownload } from '../services/file-download-service.js';
 import { getInstance } from '../services/instance-service.js';
+import { requireSignInOrDownloadTicket } from '../http-auth.js';
 import { sendRouteError } from '../http-errors.js';
-import { errorBody, errorMessage, panelErrorBody, toPanelMessage } from '../utils/errors.js';
+import { panelErrorBody } from '../utils/errors.js';
 import { switchToStreamingUploadTimeout } from '../utils/request-timeout.js';
-import { sendFileStream } from './files.js';
 
 /** Backup downloads reuse file download tickets, told apart by a pseudo path so they are not confused with real file paths inside an instance. */
 function backupTicketPath(backupId: string): string {
   return `@backup/${backupId}`;
-}
-
-function isBackupDownloadRoute(req: FastifyRequest): boolean {
-  return req.routeOptions.url === '/api/instances/:id/backups/:backupId/download';
 }
 
 function requireInstance(reply: FastifyReply, id: string): boolean {
@@ -45,14 +36,7 @@ function requireInstance(reply: FastifyReply, id: string): boolean {
 }
 
 export async function backupRoutes(app: FastifyInstance): Promise<void> {
-  // Downloads can use a one-time ticket instead of the JWT (native browser navigation cannot send Authorization)
-  app.addHook('preHandler', async (req: FastifyRequest, reply: FastifyReply) => {
-    if (isBackupDownloadRoute(req)) {
-      const ticket = (req.query as { ticket?: string }).ticket;
-      if (typeof ticket === 'string' && ticket.length > 0) return;
-    }
-    return app.authenticate(req, reply);
-  });
+  requireSignInOrDownloadTicket(app, '/api/instances/:id/backups/:backupId/download');
 
   app.get<{ Params: { id: string } }>('/api/instances/:id/backups', async (req, reply) => {
     if (!requireInstance(reply, req.params.id)) return reply;
@@ -144,21 +128,12 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
     '/api/instances/:id/backups/:backupId/download-ticket',
     async (req, reply) => {
       if (!requireInstance(reply, req.params.id)) return reply;
-      let releaseDownload: (() => void) | null = null;
-      try {
-        getBackup(req.params.id, req.params.backupId);
-        releaseDownload = acquireFileDownloadSlot();
-        return reserveDownloadTicket(
-          req.user.id,
-          req.params.id,
-          backupTicketPath(req.params.backupId),
-          releaseDownload,
-        );
-      } catch (err) {
-        releaseDownload?.();
-        if (isFileDownloadCapacityError(err)) return reply.code(429).send(errorBody(err));
-        return sendRouteError(reply, err);
-      }
+      return reserveDownload(reply, req.user.id, {
+        instanceId: req.params.id,
+        ticketPath: backupTicketPath(req.params.backupId),
+        check: () => getBackup(req.params.id, req.params.backupId),
+        sendError: (err) => sendRouteError(reply, err),
+      });
     },
   );
 
@@ -167,36 +142,17 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
     { attachValidation: true, schema: { querystring: backupDownloadQuerySchema } },
     async (req, reply) => {
       if (req.validationError) return reply.code(400).send(panelErrorBody('server.backups.invalidParams'));
-      const ticketParam = req.query.ticket;
-      const hasTicket = typeof ticketParam === 'string' && ticketParam.length > 0;
-      const ticketRef = { value: hasTicket ? ticketParam : null };
-      if (hasTicket) {
-        const began = beginDownloadStream(ticketParam, req.params.id, backupTicketPath(req.params.backupId));
-        if (!began) return reply.code(401).send(panelErrorBody('server.files.download.linkExpired'));
-      }
-      let releaseDownload: (() => void) | null = null;
-      try {
-        const { info, archive: abs } = getBackupWithArchive(req.params.id, req.params.backupId);
-        if (!hasTicket) releaseDownload = acquireFileDownloadSlot();
-        // The file name keeps the instance name (including Chinese characters), replacing only characters the OS does not allow; Content-Disposition has a separate ASCII fallback.
-        const safeName = info.instanceName.replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').trim();
-        const downloadName = `${safeName || info.instanceId}-${info.id}.tar.gz`;
-        return await sendFileStream(reply, abs, downloadName, ticketRef, releaseDownload);
-      } catch (err) {
-        if (ticketRef.value) {
-          failDownloadStream(
-            ticketRef.value,
-            err instanceof Error
-              ? toPanelMessage(err) ?? errorMessage(err)
-              : { key: 'server.files.download.openFailed' },
-          );
-          ticketRef.value = null;
-        }
-        releaseDownload?.();
-        if (isFileDownloadCapacityError(err)) return reply.code(429).send(errorBody(err));
-        if (reply.raw.destroyed) return reply;
-        return sendRouteError(reply, err);
-      }
+      return streamDownload(reply, req.query, {
+        instanceId: req.params.id,
+        ticketPath: backupTicketPath(req.params.backupId),
+        open: () => {
+          const { info, archive: abs } = getBackupWithArchive(req.params.id, req.params.backupId);
+          // The file name keeps the instance name (including Chinese characters), replacing only characters the OS does not allow; Content-Disposition has a separate ASCII fallback.
+          const safeName = info.instanceName.replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_').trim();
+          return { abs, downloadName: `${safeName || info.instanceId}-${info.id}.tar.gz` };
+        },
+        sendError: (err) => sendRouteError(reply, err),
+      });
     },
   );
 }
