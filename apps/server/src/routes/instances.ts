@@ -79,11 +79,8 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
     if (req.validationError) {
       return reply.code(400).send(panelErrorBody('server.instance.invalidParams'));
     }
-    if (!req.body?.name?.trim()) {
-      return reply.code(400).send(panelErrorBody('server.instance.nameRequired'));
-    }
     try {
-      return createInstance({ ...req.body, name: req.body.name.trim() });
+      return createInstance(req.body);
     } catch (err) {
       return sendRouteError(reply, err);
     }

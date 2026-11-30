@@ -15,7 +15,7 @@ import {
   assertSafeInstanceRoot,
   resolveSafePath,
 } from '../utils/path.js';
-import { commitStagedInstance } from './instance-service.js';
+import { commitStagedInstance, normalizeInstanceName } from './instance-service.js';
 import { normalizeAndAssertJvmArgs } from './jvm-validation-service.js';
 import { detectJvmConfigFile, jvmConfigFileFingerprint } from './jvm-detection-service.js';
 import { eulaFileFingerprint, hasAcceptedEula } from './eula-detection.js';
@@ -486,7 +486,7 @@ export async function runServerFolderImport(
       taskId,
       instanceId,
       {
-        name: input.name.trim(),
+        name: input.name,
         coreType: resolveImportedCoreType(input.coreType, copiedLaunchTarget.coreType),
         mcVersion: input.mcVersion?.trim() || copiedLaunchTarget.mcVersion || undefined,
         jarFile: copiedLaunchTarget.value,
@@ -517,6 +517,7 @@ export async function importExistingServerDirectory(input: ImportExistingServerI
   const { sourceId, ...settings } = input;
   const taskInput: ServerFolderImportInput = {
     ...settings,
+    name: normalizeInstanceName(input.name),
     jvmArgs: normalizeAndAssertJvmArgs(input.jvmArgs ?? '-Xms1G -Xmx2G', {
       coreType: input.coreType,
       javaRuntimeId: input.javaRuntimeId,

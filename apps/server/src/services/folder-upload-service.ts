@@ -27,6 +27,7 @@ import {
   precheckServerFolder,
   runServerFolderImport,
 } from './existing-server-import-service.js';
+import { normalizeInstanceName } from './instance-service.js';
 import { normalizeAndAssertJvmArgs } from './jvm-validation-service.js';
 import { runBackgroundTask } from './task-service.js';
 import { STAGING_MARKER_FILE } from './task-staging-service.js';
@@ -407,6 +408,7 @@ export async function confirmFolderUpload(
   const session = findOwnedSession(id, userId, now);
   if (session.state !== 'ready') throw httpError('server.imports.folder.busy', 409);
   if (!session.info.check?.ready) throw httpError('server.imports.folder.notReady', 409);
+  const name = normalizeInstanceName(input.name);
   const jvmArgs = normalizeAndAssertJvmArgs(input.jvmArgs ?? '-Xms1G -Xmx2G', {
     coreType: input.coreType,
     javaRuntimeId: input.javaRuntimeId,
@@ -417,7 +419,7 @@ export async function confirmFolderUpload(
   try {
     const task = await runBackgroundTask('import', { key: 'server.imports.folder.task.queued' }, async (taskId, signal, report) => {
       try {
-        return await runServerFolderImport(taskId, signal, report, { ...input, jvmArgs }, {
+        return await runServerFolderImport(taskId, signal, report, { ...input, name, jvmArgs }, {
           transfer: 'move',
           resolveRoot: () => dir,
         });

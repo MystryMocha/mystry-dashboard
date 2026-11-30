@@ -44,7 +44,10 @@ function mountInstancePage(tab: 'config' | 'settings', status: 'running' | 'stop
     const method = options?.method ?? 'GET';
     if (method !== 'GET') {
       calls.push(`${method} ${url} ${options?.body ?? ''}`.trim());
-      return json({});
+      if (method !== 'PATCH') return json({});
+      // Answers like the server: the saved instance, with the name trimmed.
+      const body = JSON.parse(String(options?.body)) as Record<string, unknown>;
+      return json({ ...instance, ...body, ...(typeof body.name === 'string' ? { name: body.name.trim() } : {}) });
     }
     if (url === '/api/instances/test') return json(instance);
     if (String(url).includes('/config/server.properties')) return json(fileProps);

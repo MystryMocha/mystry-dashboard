@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { DeployCoreInput } from '@mystry/shared';
 import { nanoid } from 'nanoid';
 import { config } from '../config.js';
-import { commitStagedInstance } from './instance-service.js';
+import { commitStagedInstance, normalizeInstanceName } from './instance-service.js';
 import { detectJarFile, findModLoaderArgsFile } from './server-launch-detect.js';
 import { resolveSafePath } from '../utils/path.js';
 import { recordTaskStaging, runBackgroundTask } from './task-service.js';
@@ -28,6 +28,7 @@ import {
 export async function deployCore(input: DeployCoreInput) {
   input = {
     ...input,
+    name: normalizeInstanceName(input.name),
     jvmArgs: normalizeAndAssertJvmArgs(input.jvmArgs ?? '-Xms1G -Xmx2G', {
       coreType: input.coreType,
       javaRuntimeId: input.javaRuntimeId,

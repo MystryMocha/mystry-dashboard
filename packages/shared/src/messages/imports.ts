@@ -1,7 +1,6 @@
 /** User-facing server messages: ZIP import, import precheck and local folder import. Values are English templates with `{name}` placeholders; the Web string tables translate other languages by key. */
 export const IMPORTS_MESSAGES = {
   'server.imports.existing.invalidParams': 'The existing server import request has unsupported fields or an invalid format.',
-  'server.imports.nameRequired': "Instance name can't be empty.",
   'server.imports.zip.singleFileOnly': 'ZIP preview accepts only one archive file.',
   'server.imports.zip.oneArchiveOnly': 'You can upload only one ZIP archive.',
   'server.imports.zip.tooLarge': 'The uploaded file exceeds the size limit.',

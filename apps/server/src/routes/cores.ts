@@ -129,8 +129,8 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
     if (req.validationError) {
       return reply.code(400).send(panelErrorBody('server.deploy.invalidParams'));
     }
-    // The schema already guarantees the fields are present; this only rejects whitespace-only names and empty version numbers.
-    if (!req.body.name.trim() || !req.body.mcVersion) {
+    // The schema already guarantees the fields are present; this only rejects an empty version number. The name is checked by deployCore.
+    if (!req.body.mcVersion) {
       return reply.code(400).send(panelErrorBody('server.deploy.missingParams'));
     }
     try {
@@ -170,14 +170,8 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
       if (req.validationError) {
         return reply.code(400).send(panelErrorBody('server.imports.existing.invalidParams'));
       }
-      if (!req.body.name.trim()) {
-        return reply.code(400).send(panelErrorBody('server.imports.nameRequired'));
-      }
       try {
-        return await importExistingServerDirectory({
-          ...req.body,
-          name: req.body.name.trim(),
-        });
+        return await importExistingServerDirectory(req.body);
       } catch (err) {
         return sendRouteError(reply, err);
       }
@@ -241,14 +235,11 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
     '/api/import/previews/:id/confirm',
     { attachValidation: true, schema: { body: confirmZipImportBodySchema } },
     async (req, reply) => {
-      if (req.validationError || !req.body.name.trim()) {
+      if (req.validationError) {
         return reply.code(400).send(panelErrorBody('server.imports.zip.invalidConfirmParams'));
       }
       try {
-        return await confirmImportPreview(req.params.id, req.user.id, {
-          ...req.body,
-          name: req.body.name.trim(),
-        });
+        return await confirmImportPreview(req.params.id, req.user.id, req.body);
       } catch (error) {
         return sendRouteError(reply, error);
       }
@@ -322,14 +313,8 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
       if (req.validationError) {
         return reply.code(400).send(panelErrorBody('server.imports.folder.invalidParams'));
       }
-      if (!req.body.name.trim()) {
-        return reply.code(400).send(panelErrorBody('server.imports.nameRequired'));
-      }
       try {
-        return await confirmFolderUpload(req.params.id, req.user.id, {
-          ...req.body,
-          name: req.body.name.trim(),
-        });
+        return await confirmFolderUpload(req.params.id, req.user.id, req.body);
       } catch (error) {
         return sendRouteError(reply, error);
       }

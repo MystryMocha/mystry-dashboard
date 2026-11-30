@@ -185,6 +185,8 @@ Java 状态响应的确切结构：
 | POST | `/api/instances/:id/command` | Body：`{ command: string }`，发送控制台命令 |
 | GET | `/api/instances/:id/local-network` | 直连地址 `InstanceLocalNetwork`：`{ port, addresses, publicIpv4, publicIpv6, publicHost, serverIpBlocked, serverIpIsUnboundPublicHost, panelPort, platform }`。只读，不开放端口，也不修改配置 |
 
+所有设置实例名称的请求（创建、改名、部署和三种导入）都会去掉名称首尾的空格再保存。去掉后为空的名称返回 **400** `server.instance.nameRequired`；部署和导入在排入任务之前就返回该错误。
+
 `InstanceInfo.startIssue` 在最近一次启动失败且原因可识别时给出 `{ kind, requiredJava }`，否则为 `null`：`kind` 为 `eula`（尚未同意 Minecraft EULA）、`java-too-new` 或 `java-too-old`（所用 Java 过新或过旧；`requiredJava` 为所需主版本，无法判断时为 `null`）。这三种由面板按固定句式从该次进程的控制台输出中识别，仅存于内存；再次启动、删除实例或面板重启后清空。`kind` 也可为 `java-unavailable`（`requiredJava` 恒为 `null`）：实例 `javaRuntimeId` 指向的运行时在注册表中已标为不可用或已不存在。该项无需启动即可给出，每次读取实例时依据注册表实时计算，优先于上述三种；改选 Java 或重新扫描找回该运行时后消失。服务端打印 `Done (` 之后的退出不归因于 Java 版本。进程自行以退出码 0 结束（未同意 EULA、游戏内执行 `stop`）时状态为 `stopped`，非 0 才为 `crashed`。
 
 `InstanceInfo.ready` 表示本次运行中服务端已打印标志启动完成的 `Done (` 行，玩家可以进服；状态为 `running` 但世界仍在加载时为 `false`，正在停止或未运行时亦为 `false`。该字段同样仅存于内存。

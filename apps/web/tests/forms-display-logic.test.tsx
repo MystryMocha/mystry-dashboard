@@ -81,8 +81,10 @@ function mountSettings(instance: Record<string, unknown>) {
   };
   vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
     if (options?.method === 'PATCH') {
-      patches.push(JSON.parse(String(options.body)) as Record<string, unknown>);
-      return json({});
+      const body = JSON.parse(String(options.body)) as Record<string, unknown>;
+      patches.push(body);
+      // Answers like the server: the saved instance, with the name trimmed.
+      return json({ ...full, ...body, ...(typeof body.name === 'string' ? { name: body.name.trim() } : {}) });
     }
     if (url === '/api/instances/test') return json(full);
     if (String(url).startsWith('/api/system/java-runtimes')) return json({ runtimes: [], installable: [] });
@@ -110,6 +112,20 @@ test('instance settings: an invalid Java is not displayed as "System default" in
   await user.click(screen.getByRole('button', { name: '保存设置' }));
   await waitFor(() => expect(patches).toHaveLength(1));
   expect(patches[0]).toEqual({ name: '测试服2' });
+});
+
+test('instance settings: after a rename the field shows the name as the server stored it, without leftover changes', async () => {
+  const user = userEvent.setup();
+  const patches = mountSettings({});
+
+  const name = await screen.findByRole('textbox', { name: '名称' }) as HTMLInputElement;
+  await user.clear(name);
+  await user.type(name, '  新名字  ');
+  await user.click(screen.getByRole('button', { name: '保存设置' }));
+  await waitFor(() => expect(patches).toHaveLength(1));
+  await waitFor(() => expect(name.value).toBe('新名字'));
+  // The save bar shows only while something is unsaved.
+  expect(screen.queryByRole('button', { name: '保存设置' })).toBeNull();
 });
 
 function remoteStatus(interfaces: RemoteAccessStatus['interfaces']): RemoteAccessStatus {

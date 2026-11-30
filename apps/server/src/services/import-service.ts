@@ -3,7 +3,7 @@ import path from 'node:path';
 import { nanoid } from 'nanoid';
 import type { CoreType } from '@mystry/shared';
 import { config } from '../config.js';
-import { commitStagedInstance } from './instance-service.js';
+import { commitStagedInstance, normalizeInstanceName } from './instance-service.js';
 import { detectServerLaunchTarget, resolveImportedCoreType } from './server-launch-detect.js';
 import { recordTaskStaging, runBackgroundTask } from './task-service.js';
 import {
@@ -56,6 +56,7 @@ export async function importZipPackage(options: {
   const zipPath = assertUploadPath(options.zipPath);
   options = {
     ...options,
+    name: normalizeInstanceName(options.name),
     jvmArgs: normalizeAndAssertJvmArgs(options.jvmArgs ?? '-Xms1G -Xmx2G', {
       coreType: options.coreType,
       javaRuntimeId: options.javaRuntimeId,

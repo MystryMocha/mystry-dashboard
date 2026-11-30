@@ -246,12 +246,14 @@ function SettingsTab({
     savedNotice.clear();
     try {
       // Only changed items are submitted: an untouched Java that is no longer valid, or a jar that is a launch marker recognized by the panel, must not block saving other settings.
-      await api(instanceApi(instance.id), {
+      const saved = await api<InstanceInfo>(instanceApi(instance.id), {
         method: 'PATCH',
         json: Object.fromEntries(changed.map((key) => [key, draft[key]])),
       });
       setError('');
-      setOriginalSettings(draft);
+      // The server trims the name; taking its value keeps the field and the saved baseline equal to what was stored.
+      setName(saved.name);
+      setOriginalSettings({ ...draft, name: saved.name });
       feedback.reset();
       // A name change takes effect immediately; the jar, Java, JVM arguments and EULA are read only at start, so a running instance has to restart.
       savedNotice.show(changed.some((key) => key !== 'name'));

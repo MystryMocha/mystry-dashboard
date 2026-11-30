@@ -163,6 +163,19 @@ test('browser folder upload endpoints', async (t) => {
     assert.equal(ready.check?.eulaAccepted, undefined);
     assert.equal((await get(upload.id)).json<FolderUploadInfo>().state, 'ready');
 
+    // An empty name is refused before the task starts, and the upload stays ready for another try.
+    for (const name of ['', '   ']) {
+      const refused = await app.inject({
+        method: 'POST',
+        url: `/api/import/folder-uploads/${upload.id}/confirm`,
+        headers: authorization,
+        payload: { name },
+      });
+      assert.equal(refused.statusCode, 400, refused.body);
+      assert.equal(refused.json<{ code: string }>().code, 'server.instance.nameRequired', JSON.stringify(name));
+    }
+    assert.equal((await get(upload.id)).json<FolderUploadInfo>().state, 'ready');
+
     const confirmed = await app.inject({
       method: 'POST',
       url: `/api/import/folder-uploads/${upload.id}/confirm`,

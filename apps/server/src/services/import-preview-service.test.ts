@@ -141,6 +141,15 @@ test('ZIP import preview enforces the owner, capacity, expiry, restart and confi
       fileName: 'confirm.zip',
       zipPath: writePreviewZip('confirm.zip'),
     });
+    // An empty name is refused before the task starts, and the preview stays available for another try.
+    const { PanelError } = await import('../utils/errors.js');
+    for (const name of ['', '   ']) {
+      await assert.rejects(
+        () => previewService.confirmImportPreview(preview.id, 'confirm', { name }),
+        (error: unknown) => error instanceof PanelError && error.messageKey === 'server.instance.nameRequired',
+      );
+    }
+    assert.equal(previewService.getImportPreview(preview.id, 'confirm').id, preview.id);
     const task = await previewService.confirmImportPreview(preview.id, 'confirm', {
       name: '确认导入',
       coreType: 'custom',

@@ -126,10 +126,21 @@ export function getInstanceRow(id: string): InstanceRow | null {
   return row ?? null;
 }
 
-type PreparedInstanceInput = { nodeId: string; jvmArgs: string };
+/**
+ * The rule for every instance name that is written: surrounding spaces are dropped and nothing may be left. Deploy and
+ * import call it again before queueing their task, so a bad name is refused before anything is downloaded or copied.
+ */
+export function normalizeInstanceName(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) throw new PanelError('server.instance.nameRequired');
+  return trimmed;
+}
 
-/** Input validation shared by creating and registering instances: node, Java runtime and JVM arguments. */
+type PreparedInstanceInput = { name: string; nodeId: string; jvmArgs: string };
+
+/** Input validation shared by creating and registering instances: name, node, Java runtime and JVM arguments. */
 function prepareInstanceInput(input: CreateInstanceInput): PreparedInstanceInput {
+  const name = normalizeInstanceName(input.name);
   const nodeId = input.nodeId?.trim() || LOCAL_NODE_ID;
   if (!nodeExists(nodeId)) {
     throw new PanelError('server.instance.selectedNodeNotFound');
@@ -142,7 +153,7 @@ function prepareInstanceInput(input: CreateInstanceInput): PreparedInstanceInput
     coreType: input.coreType ?? 'custom',
     javaRuntimeId: input.javaRuntimeId,
   });
-  return { nodeId, jvmArgs };
+  return { name, nodeId, jvmArgs };
 }
 
 function insertInstanceRow(
@@ -160,7 +171,7 @@ function insertInstanceRow(
     )
     .run(
       id,
-      input.name,
+      prepared.name,
       input.coreType ?? 'custom',
       input.mcVersion ?? null,
       input.jarFile ?? 'server.jar',
@@ -288,6 +299,7 @@ export function commitStagedInstance(
 export function updateInstance(id: string, input: UpdateInstanceInput): InstanceInfo {
   const existing = getInstanceRow(id);
   if (!existing) throw new PanelError('server.instance.notFound');
+  const name = input.name === undefined ? existing.name : normalizeInstanceName(input.name);
   assertValidJavaRuntime(input.javaRuntimeId);
   const normalizedJvmArgs = normalizeAndAssertJvmArgs(input.jvmArgs ?? existing.jvm_args, {
     coreType: existing.core_type as InstanceInfo['coreType'],
@@ -322,7 +334,7 @@ export function updateInstance(id: string, input: UpdateInstanceInput): Instance
       WHERE id = ?`,
     )
     .run(
-      input.name ?? existing.name,
+      name,
       input.jarFile ?? existing.jar_file,
       'java',
       jvmArgs,

@@ -52,12 +52,18 @@ export const installJavaBodySchema = {
   },
 } as const;
 
+/**
+ * Instance name in every request that sets one. Emptiness is checked by the server after trimming, so a name of
+ * nothing and a name of spaces get the same error.
+ */
+const instanceNameSchema = { type: 'string', maxLength: 128 } as const;
+
 export const createInstanceBodySchema = {
   type: 'object',
   additionalProperties: false,
   required: ['name'],
   properties: {
-    name: { type: 'string', minLength: 1, maxLength: 128 },
+    name: instanceNameSchema,
     jarFile: { type: 'string', maxLength: 1024 },
     jvmArgs: { type: 'string', maxLength: 8192 },
     coreType: { type: 'string', enum: [...CORE_TYPE_ENUM] },
@@ -72,7 +78,7 @@ export const updateInstanceBodySchema = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    name: { type: 'string', minLength: 1, maxLength: 128 },
+    name: instanceNameSchema,
     jarFile: { type: 'string', maxLength: 1024 },
     jvmArgs: { type: 'string', maxLength: 8192 },
     acceptEula: { type: 'boolean' },
@@ -85,7 +91,7 @@ export const deployCoreBodySchema = {
   additionalProperties: false,
   required: ['name', 'coreType', 'mcVersion'],
   properties: {
-    name: { type: 'string', minLength: 1, maxLength: 128 },
+    name: instanceNameSchema,
     coreType: { type: 'string', enum: [...DEPLOYABLE_CORE_TYPE_ENUM] },
     mcVersion: { type: 'string', maxLength: 64 },
     build: { type: 'integer' },
@@ -132,7 +138,7 @@ export const importExistingServerBodySchema = {
   additionalProperties: false,
   required: ['name', 'sourceId'],
   properties: {
-    name: { type: 'string', minLength: 1, maxLength: 128 },
+    name: instanceNameSchema,
     sourceId: { type: 'string', minLength: 1, maxLength: 255 },
     coreType: { type: 'string', enum: [...CORE_TYPE_ENUM] },
     mcVersion: { type: 'string', maxLength: 64 },
@@ -147,7 +153,7 @@ export const confirmZipImportBodySchema = {
   additionalProperties: false,
   required: ['name'],
   properties: {
-    name: { type: 'string', minLength: 1, maxLength: 128 },
+    name: instanceNameSchema,
     coreType: { type: 'string', enum: [...CORE_TYPE_ENUM] },
     mcVersion: { type: 'string', maxLength: 64 },
     jvmArgs: { type: 'string', maxLength: 8192 },

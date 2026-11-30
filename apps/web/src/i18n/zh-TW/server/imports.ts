@@ -3,7 +3,6 @@ import type { IMPORTS_MESSAGES } from '@mystry/shared';
 /** 服务端消息（imports）的繁體中文翻译；英文模板在 packages/shared/src/messages/imports.ts。 */
 export default {
   'server.imports.existing.invalidParams': '既有伺服器匯入參數包含不支援的欄位或格式不正確',
-  'server.imports.nameRequired': '實例名稱不能空白',
   'server.imports.zip.singleFileOnly': 'ZIP 預覽只接受一個安裝包檔案',
   'server.imports.zip.oneArchiveOnly': '只能上傳一個 ZIP 安裝包',
   'server.imports.zip.tooLarge': '上傳的檔案超過大小限制',
