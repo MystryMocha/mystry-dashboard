@@ -61,6 +61,7 @@ import { attachFrpLifecycle, shutdownFrp } from './services/frp-manager.js';
 import { attachLanLifecycle, shutdownLan } from './services/lan-manager.js';
 import { isLocalRequest } from './utils/request-origin.js';
 import { attachRequestTimeoutHook } from './utils/request-timeout.js';
+import { redactLogLine } from './utils/log-redaction.js';
 import {
   initRemoteAccess,
   shutdownRemoteAccess,
@@ -70,6 +71,8 @@ export type BuildAppOptions = LauncherRouteOptions & {
   isShuttingDown?: () => boolean;
   /** Tests only: skips the data directory lock (must not be used on the production path) */
   skipDataLock?: boolean;
+  /** Tests only: receives the log lines that would otherwise go to standard output. */
+  logStream?: { write(line: string): void };
 };
 
 let activePanelDataLock: PanelDataLock | null = null;
@@ -112,13 +115,14 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
   const app = Fastify({
     logger: {
+      ...(options.logStream ? { stream: options.logStream } : {}),
+      // Tickets and tokens must not end up in logs; the URL below is redacted with the rest of the line.
+      hooks: { streamWrite: redactLogLine },
       serializers: {
         req(request) {
-          // ticket/token query parameters must not end up in logs (download tickets, console tickets, setup tokens, etc.).
-          const url = request.url.replace(/([?&](?:ticket|token)=)[^&]*/gi, '$1[redacted]');
           return {
             method: request.method,
-            url,
+            url: request.url,
             hostname: request.hostname,
             remoteAddress: request.ip,
             remotePort: request.socket?.remotePort,
