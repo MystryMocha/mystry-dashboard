@@ -117,13 +117,16 @@ test('after the consumed tombstone expires the status query falls back to null',
 test('a reserved ticket is released automatically on expiry and keeps the expired status', async () => {
   const { mock } = test;
   mock.timers.enable({ now: 1_000_000, apis: ['Date', 'setTimeout'] });
+  const { config } = await import('../config.js');
+  const ttlSeconds = config.fileDownloadTicketTtlSeconds;
+  // One tick runs a single timer step, so the lifetime must fit in one, whatever the configuration says.
+  config.fileDownloadTicketTtlSeconds = 60;
   try {
     const {
       resetDownloadTicketsForTests,
       reserveDownloadTicket,
       getDownloadTicketStatus,
     } = await import('../services/download-ticket-service.js');
-    const { config } = await import('../config.js');
     resetDownloadTicketsForTests();
     let released = 0;
     const issued = reserveDownloadTicket('user-1', { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' }, () => {
@@ -135,6 +138,119 @@ test('a reserved ticket is released automatically on expiry and keeps the expire
     assert.equal(released, 1);
     assert.equal(getDownloadTicketStatus(issued.ticket, 'user-1')?.status, 'expired');
   } finally {
+    config.fileDownloadTicketTtlSeconds = ttlSeconds;
+    const { resetDownloadTicketsForTests } = await import('../services/download-ticket-service.js');
+    resetDownloadTicketsForTests();
+    mock.timers.reset();
+  }
+});
+
+test('a reserved ticket expires when its timer fires even if the system clock is set back while it is issued or afterwards', async () => {
+  const { mock } = test;
+  // Only the timer is faked here: the wall clock moves on its own, as when the time is changed or synced. It goes back an
+  // hour on every read, so no two reads agree.
+  mock.timers.enable({ apis: ['setTimeout'] });
+  let wallClock = 50_000_000;
+  mock.method(Date, 'now', () => (wallClock -= 3_600_000));
+  const { config } = await import('../config.js');
+  const ttlSeconds = config.fileDownloadTicketTtlSeconds;
+  // The clock moves by an hour below, so the lifetime must be shorter than that whatever the configuration says.
+  config.fileDownloadTicketTtlSeconds = 60;
+  try {
+    const {
+      resetDownloadTicketsForTests,
+      reserveDownloadTicket,
+      getDownloadTicketStatus,
+    } = await import('../services/download-ticket-service.js');
+    resetDownloadTicketsForTests();
+    let released = 0;
+    const issued = reserveDownloadTicket('user-1', { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' }, () => {
+      released += 1;
+    });
+
+    mock.timers.tick(config.fileDownloadTicketTtlSeconds * 1000);
+
+    // Checked before the status query, which would otherwise get a chance to release it.
+    assert.equal(released, 1, 'the download slot is still held');
+    assert.equal(getDownloadTicketStatus(issued.ticket, 'user-1')?.status, 'expired');
+  } finally {
+    config.fileDownloadTicketTtlSeconds = ttlSeconds;
+    const { resetDownloadTicketsForTests } = await import('../services/download-ticket-service.js');
+    resetDownloadTicketsForTests();
+    mock.restoreAll();
+    mock.timers.reset();
+  }
+});
+
+test('a reserved ticket keeps its whole lifetime when the system clock jumps forward', async () => {
+  const { mock } = test;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  let wallClock = 5_000_000;
+  mock.method(Date, 'now', () => wallClock);
+  const { config } = await import('../config.js');
+  const ttlSeconds = config.fileDownloadTicketTtlSeconds;
+  // The clock moves by an hour below, so the lifetime must be shorter than that whatever the configuration says.
+  config.fileDownloadTicketTtlSeconds = 60;
+  try {
+    const {
+      resetDownloadTicketsForTests,
+      reserveDownloadTicket,
+      getDownloadTicketStatus,
+    } = await import('../services/download-ticket-service.js');
+    resetDownloadTicketsForTests();
+    let released = 0;
+    const issued = reserveDownloadTicket('user-1', { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' }, () => {
+      released += 1;
+    });
+
+    wallClock += 3_600_000;
+    assert.equal(getDownloadTicketStatus(issued.ticket, 'user-1')?.status, 'reserved', 'the ticket ended early');
+    assert.equal(released, 0);
+
+    mock.timers.tick(config.fileDownloadTicketTtlSeconds * 1000);
+    assert.equal(released, 1, 'the download slot is still held');
+    assert.equal(getDownloadTicketStatus(issued.ticket, 'user-1')?.status, 'expired');
+  } finally {
+    config.fileDownloadTicketTtlSeconds = ttlSeconds;
+    const { resetDownloadTicketsForTests } = await import('../services/download-ticket-service.js');
+    resetDownloadTicketsForTests();
+    mock.restoreAll();
+    mock.timers.reset();
+  }
+});
+
+test('a reserved ticket that lives longer than one timer can wait expires on time, not at once', async () => {
+  const { mock } = test;
+  mock.timers.enable({ now: 1_000_000, apis: ['Date', 'setTimeout'] });
+  const { config } = await import('../config.js');
+  const ttlSeconds = config.fileDownloadTicketTtlSeconds;
+  // setTimeout fires after 1 ms when asked to wait more than 2^31 - 1 ms, about 24.8 days.
+  config.fileDownloadTicketTtlSeconds = 30 * 24 * 60 * 60;
+  try {
+    const {
+      resetDownloadTicketsForTests,
+      reserveDownloadTicket,
+      getDownloadTicketStatus,
+    } = await import('../services/download-ticket-service.js');
+    resetDownloadTicketsForTests();
+    let released = 0;
+    const issued = reserveDownloadTicket('user-1', { instanceId: 'inst-1', kind: 'file', name: 'logs/latest.log' }, () => {
+      released += 1;
+    });
+
+    // Ticked in parts: a mocked timer that a callback starts counts from the end of the tick that ran the callback.
+    const longestDelayMs = 2 ** 31 - 1;
+    mock.timers.tick(longestDelayMs);
+    assert.equal(released, 0, 'the ticket ended early');
+    assert.equal(getDownloadTicketStatus(issued.ticket, 'user-1')?.status, 'reserved');
+    mock.timers.tick(config.fileDownloadTicketTtlSeconds * 1000 - longestDelayMs - 1);
+    assert.equal(released, 0, 'the ticket ended early');
+
+    mock.timers.tick(1);
+    assert.equal(released, 1, 'the download slot is still held');
+    assert.equal(getDownloadTicketStatus(issued.ticket, 'user-1')?.status, 'expired');
+  } finally {
+    config.fileDownloadTicketTtlSeconds = ttlSeconds;
     const { resetDownloadTicketsForTests } = await import('../services/download-ticket-service.js');
     resetDownloadTicketsForTests();
     mock.timers.reset();

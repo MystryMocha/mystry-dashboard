@@ -17,7 +17,6 @@ export type DownloadTicketTarget = { instanceId: string; kind: 'file' | 'backup'
 type DownloadTicketRecord = {
   userId: string;
   target: DownloadTicketTarget;
-  expiresAt: number;
   status: FileDownloadTicketStatus;
   releaseSlot: () => void;
   expiresTimer: NodeJS.Timeout | null;
@@ -42,6 +41,9 @@ export type DownloadTicketFailure = PanelMessage | string;
  */
 const endedTickets = new Map<string, EndedTicket>();
 const ENDED_TOMBSTONE_MS = 60_000;
+
+/** setTimeout fires after 1 ms when asked to wait longer than this, so a longer ticket lifetime is waited out in steps. */
+const MAX_TIMER_DELAY_MS = 2 ** 31 - 1;
 
 export type CancelReservedDownloadTicketResult = 'cancelled' | 'streaming' | 'not_found';
 
@@ -83,27 +85,28 @@ function endTicket(
   });
 }
 
-function expireReservedTicket(ticket: string, record: DownloadTicketRecord, now = Date.now()): void {
-  if (tickets.get(ticket) !== record || record.status !== 'reserved' || record.expiresAt > now) return;
-  endTicket(ticket, record, 'expired', { key: 'server.files.download.ticketExpired' }, now);
+function expireReservedTicket(ticket: string, record: DownloadTicketRecord): void {
+  if (tickets.get(ticket) !== record || record.status !== 'reserved') return;
+  endTicket(ticket, record, 'expired', { key: 'server.files.download.ticketExpired' });
 }
 
-function scheduleReservedExpiry(ticket: string, record: DownloadTicketRecord): void {
+/**
+ * Ends a reserved ticket once `delayMs` has passed; nothing else expires a reserved ticket. Timers do not follow the system clock,
+ * so the ticket keeps its whole lifetime however the clock is changed meanwhile. Checking Date.now() instead would keep the ticket,
+ * and its download slot, after the clock was set back, and end it early after the clock jumped forward.
+ */
+function scheduleReservedExpiry(ticket: string, record: DownloadTicketRecord, delayMs: number): void {
   clearReservedExpiry(record);
-  const delay = Math.max(0, record.expiresAt - Date.now());
+  const step = Math.min(delayMs, MAX_TIMER_DELAY_MS);
   record.expiresTimer = setTimeout(() => {
     record.expiresTimer = null;
-    expireReservedTicket(ticket, record);
-  }, delay);
+    if (delayMs > step) scheduleReservedExpiry(ticket, record, delayMs - step);
+    else expireReservedTicket(ticket, record);
+  }, step);
   record.expiresTimer.unref?.();
 }
 
 function pruneExpired(now = Date.now()): void {
-  for (const [ticket, value] of tickets) {
-    if (value.status === 'reserved' && value.expiresAt <= now) {
-      expireReservedTicket(ticket, value, now);
-    }
-  }
   for (const [ticket, value] of endedTickets) {
     if (value.expiresAt <= now) endedTickets.delete(ticket);
   }
@@ -115,20 +118,18 @@ export function reserveDownloadTicket(
   target: DownloadTicketTarget,
   releaseSlot: () => void,
 ): FileDownloadTicketResult {
-  const now = Date.now();
-  pruneExpired(now);
+  pruneExpired();
   const ticket = randomBytes(32).toString('base64url');
   const record: DownloadTicketRecord = {
     userId,
     // Only these fields: the route passes its request callbacks along with them, and a ticket must not keep those alive.
     target: { instanceId: target.instanceId, kind: target.kind, name: target.name },
-    expiresAt: now + config.fileDownloadTicketTtlSeconds * 1000,
     status: 'reserved',
     releaseSlot,
     expiresTimer: null,
   };
   tickets.set(ticket, record);
-  scheduleReservedExpiry(ticket, record);
+  scheduleReservedExpiry(ticket, record, config.fileDownloadTicketTtlSeconds * 1000);
   return { ticket, expiresIn: config.fileDownloadTicketTtlSeconds };
 }
 
