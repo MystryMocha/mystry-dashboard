@@ -33,7 +33,7 @@ const PAGE_ROUTES = [
 ];
 const HOME_PAGE = PAGE_ROUTES.find((route) => route.path === HOME_PATH)!.page;
 
-/** How long the splash waits for the first page's code; after that a stalled download shows the shell and its placeholder. */
+/** How long the splash waits in all for the first page's code; after that a stalled download shows the shell and its placeholder. */
 const FIRST_PAGE_HOLD_MS = 2000;
 
 /**
@@ -44,29 +44,35 @@ const FIRST_PAGE_HOLD_MS = 2000;
  */
 function usePreloadPages(signInChecked: boolean, signedIn: boolean): boolean {
   const { pathname } = useLocation();
-  // The sign-in page, old bookmarks and unknown paths all end up on the home page.
-  const [first, setFirst] = useState(() => matchRoutes(PAGE_ROUTES, pathname)?.[0]?.route.page ?? HOME_PAGE);
-  // Signing in always lands on the home page, whichever page a signed-out visitor opened, so that is the page to wait for.
-  if (signInChecked && !signedIn && first !== HOME_PAGE) setFirst(HOME_PAGE);
-
-  // The wait ends for one page at a time, so switching to the home page starts a new wait.
+  // Signing in always lands on the home page, so that is the page a signed-out visitor will see first.
+  const open =
+    signInChecked && !signedIn ? HOME_PAGE : (matchRoutes(PAGE_ROUTES, pathname)?.[0]?.route.page ?? HOME_PAGE);
+  const [first, setFirst] = useState(open);
+  // The page whose code has arrived or failed, which ends the wait if it is still the first page.
   const [waited, setWaited] = useState<typeof HOME_PAGE | null>(null);
+  const [timeUp, setTimeUp] = useState(false);
+  const firstPending = !timeUp && waited !== first;
+  const firstScreenUp = signedIn && !firstPending;
+  // Until the first screen is up, the page to wait for is the one open now, so going back while the splash waits loads
+  // that page instead.
+  if (!firstScreenUp && first !== open) setFirst(open);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setTimeUp(true), FIRST_PAGE_HOLD_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
   useEffect(() => {
     let live = true;
     const release = () => {
       if (live) setWaited(first);
     };
-    const timer = window.setTimeout(release, FIRST_PAGE_HOLD_MS);
     // A failed download also ends the wait; the page then tries the download again when it renders.
     first.preload().catch(() => {}).finally(release);
     return () => {
       live = false;
-      window.clearTimeout(timer);
     };
   }, [first]);
-  const firstPending = waited !== first;
 
-  const firstScreenUp = signedIn && !firstPending;
   useEffect(() => {
     if (!firstScreenUp) return;
     let cancelled = false;

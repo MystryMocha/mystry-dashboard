@@ -3,7 +3,7 @@ import { StrictMode } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 type Gate = { requested: boolean; done: boolean; release: () => void; load: (importOriginal: () => Promise<unknown>) => Promise<unknown> };
@@ -76,19 +76,22 @@ function watchScreen(container: HTMLElement) {
 let stopWatching: (() => void) | undefined;
 
 /**
- * Starts the panel at `path` with its modules loaded afresh, so no page's code is left over from an earlier test, and
- * under StrictMode as in main.tsx.
+ * Starts the panel at `path`, with `history` as the entries before it, with its modules loaded afresh, so no page's
+ * code is left over from an earlier test, and under StrictMode as in main.tsx.
  */
-async function mountApp(path: string) {
+async function mountApp(path: string, history: string[] = []) {
   const [{ App }, { AuthProvider }, { createMemoryRouter, RouterProvider }] = await Promise.all([
     import('../src/App'), import('../src/auth'), import('react-router-dom'),
   ]);
   const container = document.body.appendChild(document.createElement('div'));
   const watch = watchScreen(container);
   stopWatching = watch.stop;
-  const router = createMemoryRouter([{ path: '*', element: <AuthProvider><App /></AuthProvider> }], { initialEntries: [path] });
+  const router = createMemoryRouter([{ path: '*', element: <AuthProvider><App /></AuthProvider> }], {
+    initialEntries: [...history, path],
+    initialIndex: history.length,
+  });
   render(<StrictMode><RouterProvider router={router} /></StrictMode>, { container });
-  return { container, watch };
+  return { container, watch, goBack: () => act(() => router.navigate(-1)) };
 }
 
 // The first import of each page compiles it, which can take longer than the splash waits for a page's code. Compiling them
@@ -257,6 +260,31 @@ test('a page whose code is slow to arrive gets the shell and the placeholder aft
   gates.settings.release();
   await screen.findByRole('heading', { level: 1, name: 'Panel Settings' }, { timeout: 5000 });
   await waitFor(() => expect(gates.home.requested).toBe(true), { timeout: 5000 });
+}, 15_000);
+
+test('going back while the splash waits loads the page now open and waits for it instead', async () => {
+  localStorage.setItem('mystry_token', 'test-only');
+  const { watch, goBack } = await mountApp('/settings', ['/deploy']);
+  await waitFor(() => expect(gates.settings.requested).toBe(true));
+  await goBack();
+  // Well before the 2-second limit on the splash, so this fails if the splash still waits for the settings page.
+  await waitFor(() => expect(gates.deploy.requested).toBe(true), { timeout: 1000 });
+  gates.deploy.release();
+  await screen.findByRole('heading', { level: 1, name: 'Quick Deploy' }, { timeout: 5000 });
+
+  watch.stop();
+  expect(watch.seen).toEqual([]);
+  expect(watch.splashes.size).toBe(1);
+}, 15_000);
+
+test('the splash waits 2 seconds at most in all, however the page changes meanwhile', async () => {
+  localStorage.setItem('mystry_token', 'test-only');
+  const { container, goBack } = await mountApp('/settings', ['/deploy']);
+  await new Promise((resolve) => setTimeout(resolve, 1200));
+  await goBack();
+  // A fresh wait for the page now open would hold the splash for another 2 seconds.
+  await waitFor(() => expect(container.querySelector('.app-shell')).not.toBeNull(), { timeout: 1500 });
+  expect(container.querySelector('main.content-container')!.textContent).toContain('Loading page');
 }, 15_000);
 
 test('stylesheets load with the entry, not with a page', () => {
