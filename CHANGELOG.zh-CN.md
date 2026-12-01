@@ -15,6 +15,7 @@
 
 ### Changed
 
+- 【发布】发布文件改用新的密钥签名，指纹为 `3E947305E1CA203BFD64C9B61902E04C4BD128C9`；验证 `SHA256SUMS.asc` 前，请先导入本次发布附带的 `mystry-release-signing-key.asc`。
 - 【便携版】便携包不再附带服务端编译后的测试和安全自检，它们运行时用不到。
 
 ### Fixed

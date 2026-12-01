@@ -15,6 +15,7 @@ This file records notable changes to the project. The format follows [Keep a Cha
 
 ### Changed
 
+- Releases: Release files are signed with a new key. Its fingerprint is `3E947305E1CA203BFD64C9B61902E04C4BD128C9`; import `mystry-release-signing-key.asc` from this release before verifying `SHA256SUMS.asc`.
 - Portable: The package no longer includes the server's compiled tests and the security self-test, which are not used at runtime.
 
 ### Fixed
