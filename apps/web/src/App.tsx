@@ -80,10 +80,9 @@ function usePreloadPages(signInChecked: boolean, signedIn: boolean): boolean {
     if (!firstScreenUp) return;
     let cancelled = false;
     const preloadAll = async () => {
-      // Only after the first page's own code, even when the splash stopped waiting for it, and then one at a time, so
-      // the downloads leave room for what the open page needs.
-      await first.preload().catch(() => {});
-      for (const { page } of PAGE_ROUTES) {
+      // The first page's own code first, even when the splash stopped waiting for it, and then the others one at a time,
+      // so the downloads leave room for what the open page needs.
+      for (const page of new Set([first, ...PAGE_ROUTES.map((route) => route.page)])) {
         if (cancelled) return;
         await Promise.race([
           page.preload().catch(() => {}),

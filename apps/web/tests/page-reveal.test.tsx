@@ -322,6 +322,14 @@ test('a background download that stalls holds up the ones after it only for a wh
   await waitFor(() => expect(gates.deploy.requested).toBe(true), { timeout: 10_000 });
 }, 20_000);
 
+test('a first page whose download stalls holds up the background downloads only for a while', async () => {
+  localStorage.setItem('mystry_token', 'test-only');
+  // The settings page's download never finishes; the user may well have moved on to another page meanwhile.
+  const { container } = await mountApp('/settings');
+  await waitFor(() => expect(container.querySelector('.app-shell')).not.toBeNull(), { timeout: 6000 });
+  await waitFor(() => expect(gates.home.requested).toBe(true), { timeout: 10_000 });
+}, 25_000);
+
 test('stylesheets load with the entry, not with a page', () => {
   // Vite's preloader marks a page's stylesheet as loaded before it is, so when a failed download is tried again the
   // stylesheet is skipped and the page opens without it.
