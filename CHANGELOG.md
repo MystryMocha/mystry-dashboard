@@ -8,7 +8,7 @@ This file records notable changes to the project. The format follows [Keep a Cha
 
 ### Changed
 
-- Interface: Reloading the panel, signing in and opening a page usually no longer show **Loading page…** before the page appears; after a reload the splash stays up in its place.
+- Interface: Reloading the panel, signing in and opening a page usually no longer show **Loading page…** before the page appears; after a reload the splash stays up briefly in its place.
 
 ## [0.3.0-preview.2] - 2026-12-02
 
