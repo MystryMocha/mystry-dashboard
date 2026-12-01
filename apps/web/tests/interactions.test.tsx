@@ -28,11 +28,14 @@ import { App } from '../src/App';
 import { AuthProvider } from '../src/auth';
 import { Terminal } from '@xterm/xterm';
 
-const terminal = vi.hoisted(() => ({ text: '', written: '', clearSelection: vi.fn(), created: [] as boolean[], srChanges: [] as boolean[], current: null as null | { options: { screenReaderMode: boolean } } }));
+const terminal = vi.hoisted(() => ({ written: '', created: [] as boolean[], scrollback: [] as unknown[], fits: 0, fitColumns: 80, srChanges: [] as boolean[], current: null as null | { cols: number; options: { screenReaderMode: boolean } } }));
 vi.mock('@xterm/xterm', () => ({ Terminal: class {
   static strings = { promptLabel: '', tooMuchOutput: '' };
   options: { screenReaderMode: boolean };
-  constructor(options: { screenReaderMode?: boolean } = {}) {
+  cols = 80;
+  rows = 24;
+  buffer = { active: { length: 0, baseY: 0, cursorY: 0, viewportY: 0, getLine: () => undefined } };
+  constructor(options: { screenReaderMode?: boolean; scrollback?: number } = {}) {
     // Same as xterm: the screen reader layer is rebuilt only when the value really changes, and each change is recorded here.
     let screenReaderMode = Boolean(options.screenReaderMode);
     this.options = {
@@ -40,16 +43,23 @@ vi.mock('@xterm/xterm', () => ({ Terminal: class {
       set screenReaderMode(value: boolean) { if (value !== screenReaderMode) { screenReaderMode = value; terminal.srChanges.push(value); } },
     };
     terminal.created.push(screenReaderMode);
+    terminal.scrollback.push(options.scrollback);
     terminal.current = this;
   }
-  loadAddon() {} open() {} dispose() {} clear() {} selectAll() {}
-  write(data: string, callback?: () => void) { terminal.written += data; callback?.(); }
-  writeln(data: string) { terminal.written += `${data}\n`; }
-  reset() { terminal.written = ''; }
-  getSelection() { return terminal.text; }
-  clearSelection = terminal.clearSelection;
+  loadAddon() {} open() {} dispose() {} scrollToBottom() {}
+  write(data: string, callback?: () => void) {
+    if (data === '\x1bc') terminal.written = '';
+    else terminal.written += data;
+    callback?.();
+  }
 } }));
-vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { fit() {} } }));
+vi.mock('@xterm/addon-fit', () => ({ FitAddon: class {
+  fit() {
+    terminal.fits += 1;
+    if (terminal.current) terminal.current.cols = terminal.fitColumns;
+  }
+  proposeDimensions() { return { cols: terminal.fitColumns, rows: 24 }; }
+} }));
 
 function Location() { return <span data-testid="location">{useLocation().pathname}</span>; }
 function mount(element: React.ReactNode) {
@@ -100,7 +110,7 @@ beforeEach(() => {
   localStorage.clear(); sessionStorage.clear();
   // This regression group looks up elements by the Chinese text, with the UI language fixed to zh-CN; for language switching and English text see i18n.test.tsx.
   document.documentElement.lang = 'zh-CN'; document.documentElement.dataset.localePreference = 'zh-CN';
-  requests = []; terminal.text = ''; terminal.written = ''; terminal.created = []; terminal.srChanges = []; terminal.current = null;
+  requests = []; terminal.written = ''; terminal.created = []; terminal.scrollback = []; terminal.fits = 0; terminal.fitColumns = 80; terminal.srChanges = []; terminal.current = null;
   window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener() {}, removeEventListener() {} });
   // jsdom does not implement the native modal layer; this stub only verifies open state and the app's focus restoration logic.
   HTMLDialogElement.prototype.showModal = function () { this.open = true; this.querySelector<HTMLElement>('button')?.focus(); };
@@ -866,11 +876,14 @@ test('the panel settings page explains why when runtime info cannot be read, and
 });
 
 test('copy log gives feedback for an empty log, denied permission, a missing API and success', async () => {
+  const sockets: Array<{ onmessage?: (ev: { data: string }) => void }> = [];
+  vi.stubGlobal('WebSocket', class { constructor() { sockets.push(this); } close() {} });
   const user = userEvent.setup();
   mount(<ConsolePanel instanceId="test" />);
   await user.click(screen.getByRole('button', { name: '复制日志' }));
   expect(screen.getByRole('status').textContent).toContain('暂无可复制');
-  terminal.text = '测试日志';
+  await waitFor(() => expect(sockets[0]?.onmessage).toBeTypeOf('function'));
+  act(() => sockets[0].onmessage?.({ data: JSON.stringify({ type: 'history', data: '\x1b[92m测试日志\x1b[0m' }) }));
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) } });
   await user.click(screen.getByRole('button', { name: '复制日志' }));
   await waitFor(() => expect(screen.getByRole('status').textContent).toContain('请手动选择日志并复制'));
@@ -882,6 +895,51 @@ test('copy log gives feedback for an empty log, denied permission, a missing API
   await user.click(screen.getByRole('button', { name: '复制日志' }));
   await waitFor(() => expect(screen.getByRole('status').textContent).toBe('日志已复制。'));
   expect(writeText).toHaveBeenCalledWith('测试日志');
+});
+
+test('the console coalesces sidebar resizing, refits on window resize and keeps ten thousand lines to scroll back', () => {
+  vi.useFakeTimers();
+  const observers: Array<{ callback: () => void; targets: Element[]; disconnected: boolean }> = [];
+  vi.stubGlobal('ResizeObserver', class {
+    private readonly record: (typeof observers)[number];
+    constructor(callback: () => void) { this.record = { callback, targets: [], disconnected: false }; observers.push(this.record); }
+    observe(target: Element) { this.record.targets.push(target); }
+    disconnect() { this.record.disconnected = true; }
+  });
+  const view = mount(<ConsolePanel instanceId="test" />);
+  expect(terminal.scrollback).toEqual([10000]);
+  expect(observers).toHaveLength(1);
+  expect(observers[0].targets).toEqual([view.container.querySelector('.console-output')]);
+
+  // A sidebar transition produces repeated container resize notifications without a window resize.
+  const before = terminal.fits;
+  act(() => {
+    for (let frame = 0; frame < 12; frame++) {
+      terminal.fitColumns++;
+      observers[0].callback();
+      vi.advanceTimersByTime(16);
+    }
+  });
+  expect(terminal.fits).toBe(before);
+  act(() => vi.advanceTimersByTime(100));
+  expect(terminal.fits).toBe(before + 1);
+  // Browser zoom changes the size of a character without changing the box when the box is at its maximum: only the window reports it.
+  act(() => {
+    terminal.fitColumns = 72;
+    window.dispatchEvent(new Event('resize'));
+    vi.advanceTimersByTime(100);
+  });
+  expect(terminal.fits).toBe(before + 2);
+
+  act(() => {
+    terminal.fitColumns = 70;
+    observers[0].callback();
+  });
+  view.unmount();
+  expect(observers[0].disconnected).toBe(true);
+  window.dispatchEvent(new Event('resize'));
+  vi.advanceTimersByTime(100);
+  expect(terminal.fits).toBe(before + 2);
 });
 
 test('after a console reconnect the history snapshot replaces the old log, without duplicated output', async () => {

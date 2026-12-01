@@ -22,6 +22,8 @@ This file records notable changes to the project. The format follows [Keep a Cha
 - Files: When a download manager or a link preview had first asked a file or backup download link for its headers only, the download itself failed with "The download link is invalid or has expired".
 - Files: A download link that has not been opened now expires a fixed time after it was issued, whatever happens to the system clock. Before, after the clock was set back, for example by a time sync, such links could make new file and backup downloads fail because downloads were busy. After it was set forward, a link could expire before it was opened.
 - Interface: A request that was too large was answered with an English message whatever the language.
+- Console: After the sidebar was collapsed or expanded, the console kept its old width until the browser window was resized. It now follows its own size and keeps your place in the log.
+- Console: Only the most recent part of a long log could be scrolled back to or copied with **Copy Log**. The console now keeps about ten times as much, and **Copy Log** also copies lines that wrapping pushed out of view.
 - Instances: Spaces at the start or end of a name were saved with it when you deployed a server or renamed an instance.
 - Instances: Stopping a server that took a while to save showed a red error on the instance page and in the server list, as if the stop had failed. The server now stays **Stopping** without an error; if it takes much longer, the instance page says it is still saving and offers **Force Stop**. When such a stop holds up a restart, the server is not started again, as before, but the instance page and the server list now say so at once.
 

@@ -19,7 +19,10 @@ import {
   colorizeConsoleStream,
   createConsoleColorizeState,
   flushConsoleColorize,
+  previewConsoleColorize,
+  resetConsoleColorizeStyle,
 } from '../console-colorize';
+import { CONSOLE_SCROLLBACK_ROWS, createConsoleOutput, type ConsoleOutput } from '../console-output';
 import { t as translateNow, tm as translateMessageNow, tp as translatePluralNow, useI18n, type MessageKey } from '../i18n';
 
 type Props = {
@@ -48,7 +51,6 @@ const PROCESS_EXITED_RE = /^(?:\[Panel\] Process exited \(exit code (.*?), signa
 
 // Screen reader mode is a personal preference per browser; when reading or writing it fails (private mode, etc.) it is treated as off.
 const SCREEN_READER_KEY = 'mystry_console_screen_reader';
-
 // Close codes the client recovers from by itself, with the reason shown while it reconnects. After a revoked session the
 // reconnect asks for a new ticket: a tab whose token was reissued carries on, any other gets a 401 and is sent to sign in.
 const RETRYABLE_CLOSE_REASONS: Record<number, MessageKey> = {
@@ -124,6 +126,7 @@ export function ConsolePanel({ instanceId, canSend = true, detached = false, not
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
+  const outputRef = useRef<ConsoleOutput | null>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const historyRef = useRef<string[]>([]);
   const historyIndexRef = useRef(-1);
@@ -139,6 +142,7 @@ export function ConsolePanel({ instanceId, canSend = true, detached = false, not
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyRequestRef = useRef(0);
   const reconnectRef = useRef<(() => void) | null>(null);
+  const clearRef = useRef<(() => void) | null>(null);
   // Read through a ref so a new callback does not rebuild the terminal and drop the WebSocket.
   const onStatusChangeRef = useRef(onStatusChange);
   onStatusChangeRef.current = onStatusChange;
@@ -163,6 +167,7 @@ export function ConsolePanel({ instanceId, canSend = true, detached = false, not
       fontFamily: "'SF Mono', ui-monospace, Menlo, 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace",
       fontSize: 13,
       lineHeight: 1.25,
+      scrollback: CONSOLE_SCROLLBACK_ROWS,
       // The terminal area is always dark, with colors taken from the dark variants of Apple's system colors.
       theme: {
         background: '#161618',
@@ -200,14 +205,14 @@ export function ConsolePanel({ instanceId, canSend = true, detached = false, not
     let retryAttempt = 0;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
+    const output = createConsoleOutput(term, fit, containerRef.current, () => resetScreenReaderAnnouncements(term));
+    outputRef.current = output;
 
-    const writeColored = (chunk: string, flush = false) => {
+    const writeColored = (chunk: string, isSnapshot = false) => {
       const colored = colorizeConsoleStream(localizePanelLines(chunk), colorState);
-      if (colored) term.write(colored);
-      if (flush) {
-        const rest = flushConsoleColorize(colorState);
-        if (rest) term.write(rest);
-      }
+      // Show the line a snapshot ends on, but keep it pending: the rest of it arrives as live output.
+      if (isSnapshot) output.writeSnapshot(colored, previewConsoleColorize(colorState));
+      else output.write(colored);
     };
 
     // The terminal connection side effect is rebuilt only with the instance; notices written to the terminal use the module-level t(), taking strings in the UI language at write time,
@@ -215,11 +220,15 @@ export function ConsolePanel({ instanceId, canSend = true, detached = false, not
     const panelPrefix = () => translateNow('console.prefix.panel');
 
     const writeSystemLine = (line: string) => {
-      const rest = flushConsoleColorize(colorState);
-      if (rest) term.write(rest);
-      term.write('\r\n');
-      term.writeln(colorizeConsoleLine(line));
+      output.write(`${flushConsoleColorize(colorState)}\r\n${colorizeConsoleLine(line, colorState)}\r\n`);
     };
+
+    // Clearing resets the console, which turns off the style earlier lines left on.
+    const clearOutput = () => {
+      output.clear();
+      resetConsoleColorizeStyle(colorState);
+    };
+    clearRef.current = clearOutput;
 
     const scheduleReconnect = (reason: string) => {
       if (disposed) return;
@@ -267,14 +276,12 @@ export function ConsolePanel({ instanceId, canSend = true, detached = false, not
               const reconnected = retryAttempt > 0;
               retryAttempt = 0;
               // A history frame is the full snapshot buffered by the server: clear the terminal and any unfinished half line first, then write it whole, so logs are not duplicated after a reconnect.
-              term.reset();
+              clearOutput();
               colorState.pending = '';
               writeColored(msg.data, true);
               // write is parsed asynchronously: the callback of an empty write fires after the history is parsed and before later writes are parsed,
               // so the history is not read out, while the "reconnected" notice right after it is still announced.
-              term.write('', () => {
-                if (!disposed) resetScreenReaderAnnouncements(term);
-              });
+              output.afterWrites(() => resetScreenReaderAnnouncements(term));
               if (reconnected) {
                 writeSystemLine(translateNow('console.system.reconnected', { prefix: panelPrefix() }));
               }
@@ -330,19 +337,18 @@ export function ConsolePanel({ instanceId, canSend = true, detached = false, not
     setReconnectStopped(false);
     void connect();
 
-    const onResize = () => fit.fit();
-    window.addEventListener('resize', onResize);
-
     return () => {
       disposed = true;
       reconnectRef.current = null;
+      clearRef.current = null;
       ticketController?.abort();
       if (retryTimer) clearTimeout(retryTimer);
-      window.removeEventListener('resize', onResize);
+      output.dispose();
       flushConsoleColorize(colorState);
       ws?.close();
       term.dispose();
       termRef.current = null;
+      outputRef.current = null;
       wsRef.current = null;
       setConnected(false);
       setReconnectStopped(false);
@@ -415,18 +421,16 @@ export function ConsolePanel({ instanceId, canSend = true, detached = false, not
   }
 
   function clearScreen() {
-    termRef.current?.clear();
+    clearRef.current?.();
   }
 
   async function copyAll() {
     const requestId = ++copyRequestRef.current;
     if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-    const term = termRef.current;
     let message = t('console.copy.empty');
     try {
-      term?.selectAll();
-      const text = term?.getSelection() ?? '';
-      term?.clearSelection();
+      // Read synchronously so the clipboard is written while the click still counts as user activation.
+      const text = outputRef.current?.getText() ?? '';
       if (text.trim()) {
         message = await copyText(text) ? t('console.copy.done') : t('console.copy.failed');
       }

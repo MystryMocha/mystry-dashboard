@@ -323,6 +323,8 @@ The top shows the instance name, core, version and status, along with the action
 ### Console
 
 - Shows the server's output in real time.
+- When the console changes width, it stays at the latest output if you were at the bottom and keeps your place as closely as possible if you were reading earlier lines.
+- **Copy Log** copies recent output even if wrapped lines push some of it out of view. Widening the console can bring those lines back. **Clear Screen** also empties what **Copy Log** copies.
 - **Type a command + Enter** sends it to the server (the same as the in-game console). "Common Commands" below sends `list`, `save-all` and others with one click. Each command you send appears in the log in bold white, such as `> list`, followed by the server's reply.
 - After the connection drops or you refresh the page, it reconnects automatically and shows the recent output history first.
 - The length of a single command and the number of commands you can send per minute are limited, and the page tells you when you go over; see [Configuration](configuration.md).

@@ -69,6 +69,30 @@ test('colors by log level after stripping controls', () => {
   expect(colorizeConsoleLine('\x1b[K[12:00:00 INFO]: Done')).toBe('\x1b[92m[12:00:00 INFO]: Done\x1b[0m');
 });
 
+test('a log line keeps its level color after the columns a tab skipped', async () => {
+  const output = colorizeConsoleStream('\x1b[44;4mPRE\n[INFO] \tB\bC\n', createConsoleColorizeState());
+  const term = await writeToTerminal(output);
+  const line = term.buffer.active.getLine(1)!;
+  expect(line.translateToString(true)).toBe('[INFO]  C');
+  // Bright green
+  expect([line.getCell(0)!.getFgColor(), line.getCell(8)!.getFgColor()]).toEqual([10, 10]);
+  term.dispose();
+});
+
+test('an underline style xterm reads the same is written back the same, however it is spelled', () => {
+  // Every change of style in a rewritten line writes the whole style again.
+  const rewrite = (underline: string) => {
+    const state = createConsoleColorizeState();
+    colorizeConsoleStream(`\x1b[${underline}mPRE\n`, state);
+    return colorizeConsoleStream('AB\r\x1b[31mC\x1b[32mD\n', state);
+  };
+  expect(rewrite(`4:${'0'.repeat(64)}3`)).toBe(rewrite('4:3'));
+  expect(rewrite('4:')).toBe(rewrite('4'));
+  expect(rewrite('4:1')).toBe(rewrite('4'));
+  expect(rewrite('4:9')).toBe(rewrite('4'));
+  expect(rewrite('4:00')).toBe(rewrite('4:0'));
+});
+
 test('keeps the normal screen after a C1 screen switch', async () => {
   const output = colorizeConsoleStream('before\n\u009b?1049hafter\n', createConsoleColorizeState());
   const term = await writeToTerminal(output);
