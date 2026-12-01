@@ -302,13 +302,18 @@ test('the splash waits 2 seconds at most in all, however the page changes meanwh
   expect(container.querySelector('main.content-container')!.textContent).toContain('Loading page');
 }, 15_000);
 
-test('a page whose code fails to download on a reload gets the shell, and loads when it renders', async () => {
+test('a page whose code fails to download on a reload gets the shell at once, and loads when it renders', async () => {
   localStorage.setItem('mystry_token', 'test-only');
   gates.settings.failOnce = true;
   gates.settings.release();
-  const { container } = await mountApp('/settings');
-  await screen.findByRole('heading', { level: 1, name: 'Panel Settings' }, { timeout: 5000 });
-  expect(container.querySelector('.app-shell')).not.toBeNull();
+  const { watch } = await mountApp('/settings');
+  // Well before the 2-second limit on the splash, so this fails if the splash still waits after the download failed.
+  await screen.findByRole('heading', { level: 1, name: 'Panel Settings' }, { timeout: 1500 });
+
+  watch.stop();
+  // The page tried again behind the placeholder in the content area, and the splash did not start over.
+  expect(watch.seen).toContainEqual(expect.stringMatching(/^content area without a heading: Loading page/));
+  expect(watch.splashes.size).toBe(1);
   expect(gates.settings.attempts).toBe(2);
 }, 15_000);
 
