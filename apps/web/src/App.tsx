@@ -36,6 +36,9 @@ const HOME_PAGE = PAGE_ROUTES.find((route) => route.path === HOME_PATH)!.page;
 /** How long the splash waits in all for the first page's code; after that a stalled download shows the shell and its placeholder. */
 const FIRST_PAGE_HOLD_MS = 2000;
 
+/** How long a background download holds up the next one; one that stalls carries on alongside the rest. */
+const PRELOAD_STEP_MS = 5000;
+
 /**
  * The page being opened loads alongside the sign-in check, and a signed-in user's splash stays up until its code is
  * there, so the first screen does not show a placeholder. Once a signed-in user's first screen is up the other pages
@@ -82,7 +85,10 @@ function usePreloadPages(signInChecked: boolean, signedIn: boolean): boolean {
       await first.preload().catch(() => {});
       for (const { page } of PAGE_ROUTES) {
         if (cancelled) return;
-        await page.preload().catch(() => {});
+        await Promise.race([
+          page.preload().catch(() => {}),
+          new Promise((resolve) => window.setTimeout(resolve, PRELOAD_STEP_MS)),
+        ]);
       }
     };
     if (typeof window.requestIdleCallback === 'function') {

@@ -287,6 +287,16 @@ test('the splash waits 2 seconds at most in all, however the page changes meanwh
   expect(container.querySelector('main.content-container')!.textContent).toContain('Loading page');
 }, 15_000);
 
+test('a background download that stalls holds up the ones after it only for a while', async () => {
+  localStorage.setItem('mystry_token', 'test-only');
+  // The home page comes first in the background downloads, and its download never finishes.
+  gates.settings.release();
+  await mountApp('/settings');
+  await screen.findByRole('heading', { level: 1, name: 'Panel Settings' }, { timeout: 5000 });
+  await waitFor(() => expect(gates.home.requested).toBe(true), { timeout: 5000 });
+  await waitFor(() => expect(gates.deploy.requested).toBe(true), { timeout: 10_000 });
+}, 20_000);
+
 test('stylesheets load with the entry, not with a page', () => {
   // Vite's preloader marks a page's stylesheet as loaded before it is, so when a failed download is tried again the
   // stylesheet is skipped and the page opens without it.
