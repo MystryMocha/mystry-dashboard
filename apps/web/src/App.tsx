@@ -84,10 +84,13 @@ function usePreloadPages(signInChecked: boolean, signedIn: boolean): boolean {
       // so the downloads leave room for what the open page needs.
       for (const page of new Set([first, ...PAGE_ROUTES.map((route) => route.page)])) {
         if (cancelled) return;
-        await Promise.race([
-          page.preload().catch(() => {}),
-          new Promise((resolve) => window.setTimeout(resolve, PRELOAD_STEP_MS)),
+        const failed = await Promise.race([
+          page.preload().then(() => false, () => true),
+          new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), PRELOAD_STEP_MS)),
         ]);
+        // Some browsers keep a failed module download until the panel reloads, so one failure stops the rest: during
+        // an outage, the pages left alone still open once the connection is back.
+        if (failed) return;
       }
     };
     if (typeof window.requestIdleCallback === 'function') {

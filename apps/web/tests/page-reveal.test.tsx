@@ -330,6 +330,25 @@ test('a first page whose download stalls holds up the background downloads only 
   await waitFor(() => expect(gates.home.requested).toBe(true), { timeout: 10_000 });
 }, 25_000);
 
+test('after a background download fails, the pages after it load only when opened', async () => {
+  const user = userEvent.setup();
+  localStorage.setItem('mystry_token', 'test-only');
+  gates.settings.release();
+  // The home page comes first in the background downloads, and its download fails.
+  gates.home.failOnce = true;
+  gates.home.release();
+  const { container } = await mountApp('/settings');
+  await screen.findByRole('heading', { level: 1, name: 'Panel Settings' }, { timeout: 5000 });
+  await waitFor(() => expect(gates.home.requested).toBe(true), { timeout: 5000 });
+  // The deploy page follows the home page after two pages whose code arrives at once.
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  expect(gates.deploy.requested).toBe(false);
+
+  gates.multiplayer.release();
+  await user.click(container.querySelector<HTMLAnchorElement>('.sidebar a[href="/multiplayer"]')!);
+  await screen.findByRole('heading', { level: 1, name: 'Multiplayer' }, { timeout: 5000 });
+}, 15_000);
+
 test('stylesheets load with the entry, not with a page', () => {
   // Vite's preloader marks a page's stylesheet as loaded before it is, so when a failed download is tried again the
   // stylesheet is skipped and the page opens without it.
