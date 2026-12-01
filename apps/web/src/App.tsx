@@ -18,9 +18,12 @@ const RemoteAccessDialog = lazy(() =>
   import('./components/RemoteAccessDialog').then(({ RemoteAccessDialog }) => ({ default: RemoteAccessDialog })),
 );
 
+/** Where signing in lands, and where old bookmarks and unknown paths lead. */
+const HOME_PATH = '/';
+
 /** The signed-in pages; both the routes and the preloading come from this list. */
 const PAGE_ROUTES = [
-  { path: '/', page: lazyPage(() => import('./pages/HomePage').then((m) => m.HomePage)) },
+  { path: HOME_PATH, page: lazyPage(() => import('./pages/HomePage').then((m) => m.HomePage)) },
   { path: '/instances', page: lazyPage(() => import('./pages/DashboardPage').then((m) => m.DashboardPage)) },
   { path: '/instances/:id/*', page: lazyPage(() => import('./pages/InstancePage').then((m) => m.InstancePage)) },
   { path: '/deploy', page: lazyPage(() => import('./pages/DeployPage').then((m) => m.DeployPage)) },
@@ -28,7 +31,7 @@ const PAGE_ROUTES = [
   { path: '/multiplayer', page: lazyPage(() => import('./pages/MultiplayerPage').then((m) => m.MultiplayerPage)) },
   { path: '/settings', page: lazyPage(() => import('./pages/SettingsPage').then((m) => m.SettingsPage)) },
 ];
-const HOME_PAGE = PAGE_ROUTES.find((route) => route.path === '/')!.page;
+const HOME_PAGE = PAGE_ROUTES.find((route) => route.path === HOME_PATH)!.page;
 
 /** How long the splash waits for the first page's code; after that a stalled download shows the shell and its placeholder. */
 const FIRST_PAGE_HOLD_MS = 2000;
@@ -483,7 +486,7 @@ export function App() {
             loading ? (
               <Splash />
             ) : user && !needsSetup ? (
-              <Navigate to="/" replace />
+              <Navigate to={HOME_PATH} replace />
             ) : (
               <LoginPage />
             )
@@ -491,8 +494,8 @@ export function App() {
         />
         {pageRoutes}
         {/* The local environment page became part of the home page; old bookmarks land there. */}
-        <Route path="/nodes" element={<Navigate to="/" replace />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="/nodes" element={<Navigate to={HOME_PATH} replace />} />
+        <Route path="*" element={<Navigate to={HOME_PATH} replace />} />
       </Routes>
     </>
   );
