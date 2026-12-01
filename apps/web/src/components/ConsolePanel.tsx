@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
-import '@xterm/xterm/css/xterm.css';
 import { Accessibility, Copy, Eraser, RefreshCw, Send, TriangleAlert } from 'lucide-react';
 import {
   CONSOLE_CLOSE_RATE_LIMITED,

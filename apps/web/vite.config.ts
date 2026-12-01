@@ -26,7 +26,8 @@ export default defineConfig({
         manualChunks(id) {
           const file = id.replace(/\\/g, '/');
           if (/\/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler)\//.test(file)) return 'react';
-          if (file.includes('/node_modules/@xterm/')) return 'xterm';
+          // The terminal's stylesheet loads with the entry, so it must not pull the terminal code in with it.
+          if (file.includes('/node_modules/@xterm/') && !file.endsWith('.css')) return 'xterm';
           if (file.includes('/node_modules/lucide-react/')) return 'icons';
           if (file.includes('/src/i18n/zh-CN/')) return 'i18n-zh-CN';
           if (file.includes('/src/i18n/zh-TW/')) return 'i18n-zh-TW';

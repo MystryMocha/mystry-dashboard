@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { StrictMode } from 'react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -256,6 +258,18 @@ test('a page whose code is slow to arrive gets the shell and the placeholder aft
   await screen.findByRole('heading', { level: 1, name: 'Panel Settings' }, { timeout: 5000 });
   await waitFor(() => expect(gates.home.requested).toBe(true), { timeout: 5000 });
 }, 15_000);
+
+test('stylesheets load with the entry, not with a page', () => {
+  // Vite's preloader marks a page's stylesheet as loaded before it is, so when a failed download is tried again the
+  // stylesheet is skipped and the page opens without it.
+  // Under jsdom, new URL() does not resolve against this file's file: URL, so the path starts from its directory.
+  const srcDir = join(import.meta.dirname, '../src');
+  const importers = readdirSync(srcDir, { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.tsx?$/.test(file))
+    .filter((file) => /^import\s[^;]*?['"][^'"]+\.css['"]/m.test(readFileSync(join(srcDir, file), 'utf8')))
+    .map((file) => file.split(sep).join('/'));
+  expect(importers).toEqual(['main.tsx']);
+});
 
 test('a failed download is not kept, so the next preload tries again', async () => {
   const { lazyPage } = await import('../src/lazyPage');
