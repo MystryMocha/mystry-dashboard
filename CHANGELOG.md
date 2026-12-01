@@ -38,6 +38,7 @@ This file records notable changes to the project. The format follows [Keep a Cha
 - Files: A one-time download link now opens only the file or backup it was created for.
 - Console: Server output can no longer clear the console or switch it to another screen.
 - Files: One-time download links no longer appear in the panel's log.
+- Dependencies: `glob`, used through `@fastify/static`, is updated to 14.0.7 for GHSA-qxr8-q827-836c.
 
 ## [0.3.0-preview.1] - 2026-11-28
 
