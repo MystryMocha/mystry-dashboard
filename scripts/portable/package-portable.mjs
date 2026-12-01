@@ -153,6 +153,16 @@ export function isArchiveSafeName(name) {
   return /^[ -~]+$/.test(name);
 }
 
+/**
+ * Compiled tests, the security self-test and the fixtures they share are not needed at runtime; nothing outside tests imports them.
+ * Keeping them out of the package also keeps test data out of a published download.
+ */
+export function isShippedBuildOutput(name) {
+  return !/\.test\.|^security-self-test\.|^test-fixtures$/.test(name);
+}
+
+const shippedBuildOutputOnly = { filter: (current) => isShippedBuildOutput(path.basename(current)) };
+
 async function copyProductionDependencies(source, destination) {
   await fsp.cp(source, destination, {
     recursive: true,
@@ -173,6 +183,7 @@ async function copyProductionDependencies(source, destination) {
   await copyFileOrDirectory(
     path.join(repoRoot, 'packages', 'shared', 'dist'),
     path.join(sharedDestination, 'dist'),
+    shippedBuildOutputOnly,
   );
 }
 
@@ -394,6 +405,7 @@ export async function packagePortable({
     await copyFileOrDirectory(
       path.join(repoRoot, 'apps', 'server', 'dist'),
       path.join(portableRoot, 'app', 'server', 'dist'),
+      shippedBuildOutputOnly,
     );
     await copyFileOrDirectory(
       path.join(repoRoot, 'apps', 'server', 'package.json'),
@@ -406,6 +418,7 @@ export async function packagePortable({
     await copyFileOrDirectory(
       path.join(repoRoot, 'packages', 'shared', 'dist'),
       path.join(portableRoot, 'app', 'shared', 'dist'),
+      shippedBuildOutputOnly,
     );
     await copyFileOrDirectory(
       path.join(repoRoot, 'packages', 'shared', 'package.json'),

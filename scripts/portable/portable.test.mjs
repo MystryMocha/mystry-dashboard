@@ -10,7 +10,7 @@ import test from 'node:test';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createChecksums } from './create-checksums.mjs';
-import { buildTarArchiveArgs, createPortableReadme, isArchiveSafeName } from './package-portable.mjs';
+import { buildTarArchiveArgs, createPortableReadme, isArchiveSafeName, isShippedBuildOutput } from './package-portable.mjs';
 import { createReleaseMetadata } from './package-release.mjs';
 import {
   assertLogsShowLine,
@@ -40,6 +40,15 @@ test('portable package paths use only printable ASCII, so the tar shipped with W
   // The test fixture directory in @fastify/send is named exactly like this, and under a non-UTF-8 code page (verified under GBK) bsdtar skips it and exits with an error.
   for (const name of ['snow ☃', '中文.txt', 'café', '', 'tab	name']) {
     assert.equal(isArchiveSafeName(name), false, JSON.stringify(name));
+  }
+});
+
+test('compiled tests, the security self-test and test fixtures stay out of the portable package', () => {
+  for (const name of ['index.js', 'remote-access-service.js', 'remote-access.d.ts', 'services', 'latest.js', 'contest.js', 'attestation.js']) {
+    assert.equal(isShippedBuildOutput(name), true, name);
+  }
+  for (const name of ['remote-access.test.js', 'remote-access.test.d.ts', 'remote-access.test.js.map', 'security-self-test.js', 'security-self-test.d.ts', 'test-fixtures']) {
+    assert.equal(isShippedBuildOutput(name), false, name);
   }
 });
 

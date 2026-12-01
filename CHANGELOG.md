@@ -11,6 +11,10 @@ This file records notable changes to the project. The format follows [Keep a Cha
 - Files: **New** creates a file as well as a folder, and opens the new file in the editor. In the editor, **Ctrl+S** (**⌘S** on macOS) saves. Click the space after the path to type the path of a folder to go to.
 - Instances: When a server stops unexpectedly and the panel has no reason to give, the console now says so and points to its last output for the reason. Before, only the status changed to **Crashed**.
 
+### Changed
+
+- Portable: The package no longer includes the server's compiled tests and the security self-test, which are not used at runtime.
+
 ### Fixed
 
 - Files: A text file near the 1 MiB editing limit with many line breaks could be opened but not saved.
