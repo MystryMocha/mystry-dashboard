@@ -457,9 +457,9 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 function RequireAuth({ holdSplash, children }: { holdSplash: boolean; children: React.ReactNode }) {
-  const { user, loading, needsSetup } = useAuth();
+  const { loading, signedIn } = useAuth();
   if (loading) return <Splash />;
-  if (needsSetup || !user) return <Navigate to="/login" replace />;
+  if (!signedIn) return <Navigate to="/login" replace />;
   // Returned from the same place as the splash above, so the splash stays on screen instead of starting over.
   if (holdSplash) return <Splash />;
   return (
@@ -470,8 +470,8 @@ function RequireAuth({ holdSplash, children }: { holdSplash: boolean; children: 
 }
 
 export function App() {
-  const { user, loading, needsSetup } = useAuth();
-  const firstPagePending = usePreloadPages(!loading, !needsSetup && user !== null);
+  const { loading, signedIn } = useAuth();
+  const firstPagePending = usePreloadPages(!loading, signedIn);
   // App renders again on every navigation, since usePreloadPages reads the location. Handing Routes the same elements
   // lets React skip the open page, so it does not render again from the top.
   const pageRoutes = useMemo(
@@ -499,7 +499,7 @@ export function App() {
           element={
             loading ? (
               <Splash />
-            ) : user && !needsSetup ? (
+            ) : signedIn ? (
               <Navigate to={HOME_PATH} replace />
             ) : (
               <LoginPage />
