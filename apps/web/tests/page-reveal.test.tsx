@@ -6,7 +6,15 @@ import { join, sep } from 'node:path';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-type Gate = { requested: boolean; done: boolean; release: () => void; load: (importOriginal: () => Promise<unknown>) => Promise<unknown> };
+type Gate = {
+  requested: boolean;
+  done: boolean;
+  attempts: number;
+  /** The next download fails once released, like a dropped connection. */
+  failOnce: boolean;
+  release: () => void;
+  load: (importOriginal: () => Promise<unknown>) => Promise<unknown>;
+};
 
 /** Holds a page's code back until the test releases it, like a page chunk that is still downloading. */
 function gate(): Gate {
@@ -15,10 +23,17 @@ function gate(): Gate {
   const state: Gate = {
     requested: false,
     done: false,
+    attempts: 0,
+    failOnce: false,
     release: () => release(),
     load: async (importOriginal) => {
       state.requested = true;
+      state.attempts += 1;
       await released;
+      if (state.failOnce) {
+        state.failOnce = false;
+        throw new Error('network down');
+      }
       const page = await importOriginal();
       state.done = true;
       return page;
@@ -285,6 +300,16 @@ test('the splash waits 2 seconds at most in all, however the page changes meanwh
   // A fresh wait for the page now open would hold the splash for another 2 seconds.
   await waitFor(() => expect(container.querySelector('.app-shell')).not.toBeNull(), { timeout: 1500 });
   expect(container.querySelector('main.content-container')!.textContent).toContain('Loading page');
+}, 15_000);
+
+test('a page whose code fails to download on a reload gets the shell, and loads when it renders', async () => {
+  localStorage.setItem('mystry_token', 'test-only');
+  gates.settings.failOnce = true;
+  gates.settings.release();
+  const { container } = await mountApp('/settings');
+  await screen.findByRole('heading', { level: 1, name: 'Panel Settings' }, { timeout: 5000 });
+  expect(container.querySelector('.app-shell')).not.toBeNull();
+  expect(gates.settings.attempts).toBe(2);
 }, 15_000);
 
 test('a background download that stalls holds up the ones after it only for a while', async () => {
