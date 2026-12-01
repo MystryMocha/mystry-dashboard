@@ -2,12 +2,12 @@
 
 **English** · [简体中文](portable-release.zh-CN.md)
 
-Portable builds for `v0.3.0-preview.1` bundle Node.js 22, production dependencies and the built frontend and backend. Download the archive for your system from [GitHub Releases](https://github.com/MystryMocha/mystry-dashboard/releases/latest), extract it, and start the panel without installing Node.js or running `npm install`:
+Portable builds for `v0.3.0-preview.2` bundle Node.js 22, production dependencies and the built frontend and backend. Download the archive for your system from [GitHub Releases](https://github.com/MystryMocha/mystry-dashboard/releases/latest), extract it, and start the panel without installing Node.js or running `npm install`:
 
 | System | File |
 |------|------|
-| Windows x64 | `mystry-v0.3.0-preview.1-windows-x64.zip` |
-| Linux x64 | `mystry-v0.3.0-preview.1-linux-x64.tar.gz` |
+| Windows x64 | `mystry-v0.3.0-preview.2-windows-x64.zip` |
+| Linux x64 | `mystry-v0.3.0-preview.2-linux-x64.tar.gz` |
 
 Java for Minecraft is not bundled. Instances use the `java` on your system `PATH` by default; you can also pick another local runtime scanned and verified by the panel, or install Eclipse Temurin in one click when the recommended version is missing. On other systems (such as macOS or Linux ARM64), start from source via [Getting Started](getting-started.md).
 
@@ -32,7 +32,7 @@ You can also manage the panel from a terminal (run `.\mdash.cmd menu` for the in
 Linux:
 
 ```bash
-tar -xzf mystry-v0.3.0-preview.1-linux-x64.tar.gz
+tar -xzf mystry-v0.3.0-preview.2-linux-x64.tar.gz
 cd mystry-dashboard
 chmod +x mdash
 ./mdash start
@@ -97,7 +97,7 @@ Each GitHub Release publishes `SHA256SUMS`, a detached GPG signature `SHA256SUMS
 Windows PowerShell (compare the output with the matching line in `SHA256SUMS`):
 
 ```powershell
-Get-FileHash .\mystry-v0.3.0-preview.1-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\mystry-v0.3.0-preview.2-windows-x64.zip -Algorithm SHA256
 ```
 
 Linux:
@@ -127,7 +127,7 @@ gpg --verify SHA256SUMS.asc SHA256SUMS
 - Java 8/17/21/25 is not bundled. Use the runtime on your system `PATH`, select another installed version the panel scans, or install Eclipse Temurin from the panel when the recommended version is missing.
 - Sign-in still uses a JWT stored locally in the browser. Cookie sessions, CSRF protection, TOTP and a public deployment wizard are not implemented yet.
 - By default the panel listens only on `127.0.0.1`. Do not expose the panel port directly to the untrusted public internet.
-- The production dependency audit against the official registry on 2026-11-28 found 0 critical, 0 high and 2 moderate advisories. Both moderate advisories concern React Router 6 (GHSA-wrjc-x8rr-h8h6 backslash open redirect, GHSA-337j-9hxr-rhxg SSR hydration injection) and are fixed only in 7.18 and later. The current SPA does not use SSR hydration, and navigation targets come from fixed in-app paths or server-generated instance IDs; even so, these advisories are recorded as a residual preview risk and must be re-audited for every release. Earlier advisories were resolved by upgrading `react-router-dom` / `react-router` to 6.30.6 (GHSA-jjmj-jmhj-qwj2), `@fastify/static` to 10.1.10 with `glob` 14.0.3 / `minimatch` 11.0.4 (GHSA-3g3m-2fjr-6pw4, GHSA-g3hv-75wg-m249), and transitive dependencies (`fastify` 5.12.7, `fast-jwt` 6.3.5, `@fastify/busboy` 3.2.3, `fast-uri` 3.1.9 / 4.2.3, `brace-expansion` 5.0.12). The critical `tinypool` advisory in the `vitest` 3 development dependency does not reach the portable package; fixing it requires a major version upgrade, so it has not been addressed yet.
+- The production dependency audit against the official registry on 2026-12-02 found 0 critical, 0 high and 2 moderate advisories. Both moderate advisories concern React Router 6 (GHSA-wrjc-x8rr-h8h6 backslash open redirect, GHSA-337j-9hxr-rhxg SSR hydration injection) and are fixed only in 7.18 and later. The current SPA does not use SSR hydration, and navigation targets come from fixed in-app paths or server-generated instance IDs; even so, these advisories are recorded as a residual preview risk and must be re-audited for every release. Earlier advisories were resolved by upgrading `react-router-dom` / `react-router` to 6.30.6 (GHSA-jjmj-jmhj-qwj2), `@fastify/static` to 10.1.10 with `glob` 14.0.7 / `minimatch` 11.0.10 (GHSA-3g3m-2fjr-6pw4, GHSA-g3hv-75wg-m249, GHSA-qxr8-q827-836c), and transitive dependencies (`fastify` 5.12.7, `fast-jwt` 6.3.5, `@fastify/busboy` 3.2.3, `fast-uri` 3.1.9 / 4.2.3, `brace-expansion` 5.0.12). The critical `tinypool` advisory in the `vitest` 3 development dependency does not reach the portable package; fixing it requires a major version upgrade, so it has not been addressed yet.
 
 ## Release Maintenance
 

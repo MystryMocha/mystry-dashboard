@@ -2,17 +2,15 @@
 
 ## English
 
-0.3.0-preview.1 adds a Home dashboard, scheduled backups and restarting after a crash, and fixes a number of console, backup and import problems.
+0.3.0-preview.2 lets the file manager create files, makes the console follow its own size and keep more of the log, and fixes a number of file, download and stop problems.
 
-### New in 0.3.0-preview.1
+### New in 0.3.0-preview.2
 
-- **Home**: Signing in opens a dashboard with running servers, CPU, memory and data-disk usage, trends over 24 hours, 7 days or 30 days, and a timeline of each instance's runs and crashes. The server list moves to `/instances`.
-- **Scheduled backups**: An instance can be backed up once a day at a time you choose, keeping the newest few. Manual and uploaded backups are left alone.
-- **Restart after a crash**: A switch in **Panel Settings** starts a crashed server again. It is off until you turn it on.
-- **Servers that outlive the panel**: A server still running after the panel exited unexpectedly is shown as **Detached**, and must be stopped before its instance is started, backed up, restored or deleted, so the same world cannot be opened twice.
-- **Sharper interface**: Frosted glass is gone so text stays sharp, the accent is clay orange, and the desktop sidebar can collapse to icons.
-- **Fixes**: Garbled non-ASCII text in the console, binary files broken by the file editor, backups that stored truncated files, and Forge or NeoForge backups that failed to start on another system.
-- **Security**: Sign-in attempts are limited per address, and on Windows the launcher restricts `config`, `data` and `logs` to the current user, `SYSTEM` and `Administrators`.
+- **New files**: **New** in the file manager creates a file as well as a folder and opens it in the editor, where **Ctrl+S** (**⌘S** on macOS) saves.
+- **Console**: It follows its own size when the sidebar is collapsed or expanded, keeps about ten times as much of the log, and says so when a server stops unexpectedly for no reason the panel knows.
+- **Fixes**: A save cut short no longer leaves a half-written file, Windows names such as `con` are refused, download links survive download managers and system clock changes, and a server that takes a while to save no longer looks as if its stop failed.
+- **Security**: A one-time download link opens only the file or backup it was made for and no longer appears in the log, requests that are not signed in are refused before their body is read, and server output can no longer clear the console.
+- **Smaller package**: The portable package no longer includes the server's compiled tests.
 
 The full list of changes and fixes is in `CHANGELOG.md`; the Chinese version is `CHANGELOG.zh-CN.md`.
 
@@ -38,25 +36,23 @@ First run `mdash stop` in the old folder (`mystryctl stop` in 0.2.0-preview.5 an
 - **Platform scope**: This preview ships for Windows x64 and Linux x64 only. Linux ARM64 and macOS builds, a system installer, service registration, start at boot, native auto-update and Windows code signing are not available yet.
 - **Network boundary**: By default the panel listens only on `127.0.0.1`. Access from other devices stays off until an administrator turns it on in the panel. Once it is on, the sign-in page is reachable from the networks you chose, so keep HTTPS on and do not expose the panel to the untrusted public internet.
 - **Signature & checksum verification**: After downloading, check the files against `SHA256SUMS`. Import `mystry-release-signing-key.asc`, confirm its fingerprint is `89776870C5B4C56BE7D0E32BA3AA7D21DB154796` (the same value as `.github/release-signing-key.fingerprint` in the repository; `gpg --fingerprint` prints it in groups of four, so ignore spaces and case when comparing), then verify `SHA256SUMS.asc` with that public key.
-- **Dependency audit**: The production dependency audit against the official registry on 2026-11-28 found 0 critical, 0 high and 2 moderate advisories. Both moderate advisories concern React Router 6 (GHSA-wrjc-x8rr-h8h6, GHSA-337j-9hxr-rhxg) and are fixed only in 7.18 and later. The frontend uses no SSR hydration, and navigation targets come from fixed in-app paths or server-generated instance IDs. The advisories remain a residual preview risk, and the audit is rerun for every release.
+- **Dependency audit**: The production dependency audit against the official registry on 2026-12-02 found 0 critical, 0 high and 2 moderate advisories. Both moderate advisories concern React Router 6 (GHSA-wrjc-x8rr-h8h6, GHSA-337j-9hxr-rhxg) and are fixed only in 7.18 and later. The frontend uses no SSR hydration, and navigation targets come from fixed in-app paths or server-generated instance IDs. The advisories remain a residual preview risk, and the audit is rerun for every release.
 
 Full details are in `docs/portable-release.md` in the repository; the Chinese version is `docs/portable-release.zh-CN.md`.
 
-**Full changelog**: https://github.com/MystryMocha/mystry-dashboard/compare/v0.2.0-preview.7...v0.3.0-preview.1
+**Full changelog**: https://github.com/MystryMocha/mystry-dashboard/compare/v0.3.0-preview.1...v0.3.0-preview.2
 
 ## 简体中文
 
-0.3.0-preview.1 新增首页数据看板、每天定时备份与崩溃后自动重启，并修复控制台、备份与导入方面的若干问题。
+0.3.0-preview.2 支持在文件管理中新建文件，控制台随自身尺寸调整并保留更多日志，并修复文件、下载与停止方面的若干问题。
 
-### 0.3.0-preview.1 新增
+### 0.3.0-preview.2 新增
 
-- **首页**：登录后进入数据看板，展示运行中的服务器、CPU、内存与数据盘占用，24 小时、7 天或 30 天的趋势，以及各实例运行与崩溃的时间线。服务器列表移至 `/instances`。
-- **每天定时备份**：实例可在设定的时刻每天备份一次，只保留最新的若干份。手动备份与上传的备份不受影响。
-- **崩溃后自动重启**：「面板设置」中的开关可将崩溃的服务器再次启动。默认关闭。
-- **面板退出后仍在运行的服务器**：面板异常退出后仍在运行的服务器显示为「独立运行中」，须先将其停止，才能启动、备份、还原或删除该实例，同一存档不会被打开两次。
-- **界面更清晰**：去掉毛玻璃，文字保持清晰；强调色改为陶土橙，桌面端侧栏可收起为图标栏。
-- **修复**：控制台中非 ASCII 文字出现乱码、文件编辑器损坏二进制文件、备份存入被截断的文件，以及 Forge 或 NeoForge 的备份换一个系统后无法启动。
-- **安全**：登录尝试按来源地址限制次数；在 Windows 上，启动器将 `config`、`data` 与 `logs` 限制为仅当前用户、`SYSTEM` 与 `Administrators` 可访问。
+- **新建文件**：文件管理中的「新建」除文件夹外还可新建文件，创建后直接在编辑器中打开，按 **Ctrl+S**（macOS 上为 **⌘S**）保存。
+- **控制台**：收起或展开侧栏后随自身尺寸调整，日志保留量约为原来的十倍；服务器意外停止而面板给不出原因时，控制台会说明。
+- **修复**：保存中断不再留下只写了一半的文件，拒绝 `con` 之类的 Windows 保留名称，下载链接不再受下载管理器和系统时间调整影响，保存较慢的服务器停止时不再显示为失败。
+- **安全**：一次性下载链接只能打开对应的那个文件或备份，也不再写进日志；未登录的请求在读取请求体之前即被拒绝；服务端输出不能再清空控制台。
+- **更小的便携包**：便携包不再附带服务端编译后的测试。
 
 完整的改动与修复见 `CHANGELOG.zh-CN.md`，英文版为 `CHANGELOG.md`。
 
@@ -82,8 +78,8 @@ Full details are in `docs/portable-release.md` in the repository; the Chinese ve
 - **平台范围**：本 Preview 仅发布 Windows x64 与 Linux x64 版本；暂不提供 Linux ARM64 与 macOS 版本、系统安装器、服务注册、开机启动、原生自动更新或 Windows 代码签名。
 - **监听边界**：面板默认仅监听 `127.0.0.1`；从其他设备访问默认关闭，须由管理员在面板中开启。开启后，所选网络均可访问登录页，因此请保持 HTTPS 开启，切勿将面板暴露于不可信的公网。
 - **哈希与签名校验**：下载后先以 `SHA256SUMS` 校验文件；导入 `mystry-release-signing-key.asc`，核对指纹为 `89776870C5B4C56BE7D0E32BA3AA7D21DB154796`（与仓库 `.github/release-signing-key.fingerprint` 相同；`gpg --fingerprint` 每 4 位分组显示，比对时忽略空格与大小写），再以该公钥验证 `SHA256SUMS.asc`。
-- **依赖安全审计**：2026-11-28 针对官方 registry 的生产依赖审计结果为 0 critical、0 high、2 moderate。两项 moderate 均为 React Router 6 系依赖公告（GHSA-wrjc-x8rr-h8h6、GHSA-337j-9hxr-rhxg），仅 7.18 及更高版本修复。当前前端不使用 SSR hydration，导航目标均来自固定站内路径或服务端生成的实例 ID；这两项仍作为 Preview 残余风险保留，每次发布均重新审计。
+- **依赖安全审计**：2026-12-02 针对官方 registry 的生产依赖审计结果为 0 critical、0 high、2 moderate。两项 moderate 均为 React Router 6 系依赖公告（GHSA-wrjc-x8rr-h8h6、GHSA-337j-9hxr-rhxg），仅 7.18 及更高版本修复。当前前端不使用 SSR hydration，导航目标均来自固定站内路径或服务端生成的实例 ID；这两项仍作为 Preview 残余风险保留，每次发布均重新审计。
 
 完整说明见仓库中的 `docs/portable-release.zh-CN.md`，英文版为 `docs/portable-release.md`。
 
-**完整变更记录**：https://github.com/MystryMocha/mystry-dashboard/compare/v0.2.0-preview.7...v0.3.0-preview.1
+**完整变更记录**：https://github.com/MystryMocha/mystry-dashboard/compare/v0.3.0-preview.1...v0.3.0-preview.2
