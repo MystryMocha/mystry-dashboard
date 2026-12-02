@@ -135,10 +135,11 @@ test('pre-push input: deleting a remote branch is skipped, everything else is ch
 function createRepo(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mystry-private-info-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const git = (args, email = noreply) => {
+  const git = (args, email = noreply, input = undefined) => {
     const identity = { GIT_AUTHOR_NAME: 'Tester', GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: 'Tester', GIT_COMMITTER_EMAIL: email };
     const result = spawnSync('git', ['-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], {
       cwd: root,
+      input,
       encoding: 'utf8',
       env: { ...process.env, ...identity },
     });
@@ -302,6 +303,31 @@ test('names: control characters in a name are escaped in the output, so Actions 
   assert.doesNotMatch(flagged.stderr, /^::error::/m);
 });
 
+// In CI, a line that can carry a file name must sit between ::stop-commands::<token> and ::<token>::.
+function printedWithCommandsOff(output, text) {
+  const lines = output.split(/\r?\n/);
+  const stop = lines.findIndex((line) => line.startsWith('::stop-commands::'));
+  const token = stop < 0 ? '' : lines[stop].slice('::stop-commands::'.length);
+  const resume = lines.indexOf(`::${token}::`);
+  const at = lines.findIndex((line) => line.includes(text));
+  return token.length >= 32 && stop < at && at < resume;
+}
+
+test('command line: in CI file names are printed while workflow commands are off', (t) => {
+  const { root, git, commit } = createRepo(t);
+  const base = commit('docs: start', { 'a.txt': 'a\n' });
+  // Actions reads "::name::" at the start of a line, after spaces, and the older "##[name]" anywhere in one. Git for Windows
+  // keeps a name with ":" out of the index, so the commit is built with mktree, as one pushed from elsewhere could be.
+  const blob = git(['hash-object', '-w', '--stdin'], noreply, `${posixHome}\n`);
+  const names = ['::error::new.md', 'old ##[error]style.md'];
+  const tree = git(['mktree', '-z'], noreply, names.map((name) => `100644 blob ${blob}\t${name}\0`).join(''));
+  git(['update-ref', 'HEAD', git(['commit-tree', '-p', 'HEAD', '-m', 'docs: add notes', tree])]);
+  const ci = runCli(root, ['--commits', `${base}..HEAD`], { env: { GITHUB_ACTIONS: 'true' } });
+  assert.equal(ci.status, 1);
+  assert.ok(printedWithCommandsOff(ci.stderr, '::error::new.md'), ci.stderr);
+  assert.ok(printedWithCommandsOff(ci.stderr, '##[error]style.md'), ci.stderr);
+});
+
 function runCli(root, args, { input = '', env = {}, directory = scriptDirectory } = {}) {
   return spawnSync(process.execPath, [path.join(directory, 'check-private-info.mjs'), ...args], {
     cwd: root,
@@ -403,6 +429,7 @@ test('tree: an index entry whose object is missing stops the check instead of hi
   assert.notEqual(ci.status, 0);
   assert.match(ci.stderr, /Cannot read/);
   assert.ok(!ci.stderr.includes(privateAddress), 'a public CI log must not repeat the name');
+  assert.ok(printedWithCommandsOff(ci.stderr, 'Cannot read'), ci.stderr);
 });
 
 test('command line: exit code 1 with findings, local list and pull request text are checked', (t) => {

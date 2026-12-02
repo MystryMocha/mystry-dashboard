@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { isMainModule } from './is-main-module.mjs';
@@ -326,10 +327,7 @@ function inCi() {
   return process.env.GITHUB_ACTIONS === 'true';
 }
 
-/**
- * A file name may hold a newline, and Actions reads a printed line that starts with "::" as a workflow command, so every
- * name and value is printed with its control characters escaped.
- */
+/** A file name may hold a newline; escaped, each finding stays on its own line. */
 function printable(text) {
   return text.replace(/[\x00-\x1f\x7f]/g, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`);
 }
@@ -350,21 +348,34 @@ function readAllowList() {
   }
 }
 
+/**
+ * Actions reads workflow commands from a step's output: "::name::" at the start of a line, after any spaces, and the older
+ * "##[name]" anywhere in one. A file name can hold either, so in CI such lines are printed with commands switched off. The
+ * token is random, so the printed text cannot switch them back on.
+ */
+function printUntrusted(lines) {
+  const token = inCi() ? randomUUID() : '';
+  if (token) console.error(`::stop-commands::${token}`);
+  for (const line of lines) console.error(line);
+  if (token) console.error(`::${token}::`);
+}
+
 function report(findings, rules) {
   if (findings.length === 0) {
     console.log('No local paths, private addresses or personal emails found.');
     return;
   }
   const showValues = !inCi();
-  console.error(`Found ${findings.length} item(s) that look like private information:`);
+  const lines = [`Found ${findings.length} item(s) that look like private information:`];
   for (const { location, kind, match } of findings.slice(0, MAX_PRINTED)) {
-    console.error(`  ${shownLocation(location, rules)}  ${LABELS[kind]}${showValues ? `  ${printable(match)}` : ''}`);
+    lines.push(`  ${shownLocation(location, rules)}  ${LABELS[kind]}${showValues ? `  ${printable(match)}` : ''}`);
   }
-  if (findings.length > MAX_PRINTED) console.error(`  ... and ${findings.length - MAX_PRINTED} more`);
-  console.error('How to fix:');
+  if (findings.length > MAX_PRINTED) lines.push(`  ... and ${findings.length - MAX_PRINTED} more`);
+  lines.push('How to fix:');
   for (const kind of Object.keys(LABELS)) {
-    if (findings.some((finding) => finding.kind === kind)) console.error(`  ${LABELS[kind]}: ${HINTS[kind]}`);
+    if (findings.some((finding) => finding.kind === kind)) lines.push(`  ${LABELS[kind]}: ${HINTS[kind]}`);
   }
+  printUntrusted(lines);
   process.exitCode = 1;
 }
 
@@ -406,5 +417,11 @@ function main() {
 }
 
 if (isMainModule(import.meta.url)) {
-  main();
+  try {
+    main();
+  } catch (error) {
+    // An error can name a file too, such as one git could not read.
+    printUntrusted([error instanceof Error ? error.stack : String(error)]);
+    process.exitCode = 1;
+  }
 }
