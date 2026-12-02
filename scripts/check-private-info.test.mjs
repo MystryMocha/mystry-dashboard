@@ -21,6 +21,10 @@ import {
 for (const name of Object.keys(process.env)) {
   if (name.toUpperCase().startsWith('GIT_')) delete process.env[name];
 }
+// The caller's global and system config could run hooks on the fixtures' commits (core.hooksPath, or hooks copied in by
+// init.templateDir), failing the tests or writing outside them. Git for Windows maps "/dev/null" but rejects os.devNull.
+process.env.GIT_CONFIG_NOSYSTEM = '1';
+process.env.GIT_CONFIG_GLOBAL = '/dev/null';
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const rules = {
