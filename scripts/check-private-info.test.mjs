@@ -38,6 +38,7 @@ test('home-directory paths are flagged; placeholders and code paths pass', () =>
     `cd ${posixHome}`,
     `open ${['', 'Users', 'alice', 'Desktop'].join('/')}`,
     `ls ${['', 'mnt', 'c', 'Users', 'alice'].join('/')}`,
+    `cd ${['', 'c', 'Users', 'alice'].join('/')}`,
     `explorer ${['', '', 'wsl$', 'Ubuntu', 'home', 'alice'].join('\\')}`,
     `"${['', '', 'wsl.localhost', 'Ubuntu', 'home', 'alice'].join('\\\\')}"`,
     `scp world.zip backup:${posixHome}`,
