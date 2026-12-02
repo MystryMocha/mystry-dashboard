@@ -217,23 +217,29 @@ test('command line: exit code 1 with findings, local list and pull request text 
       cwd: root,
       input,
       encoding: 'utf8',
-      env: { ...process.env, PR_TITLE: '', PR_BODY: '', GITHUB_ACTIONS: '', ...env },
+      env: { ...process.env, GITHUB_EVENT_PATH: '', GITHUB_ACTIONS: '', ...env },
     });
 
   const clean = run(['--tree']);
   assert.equal(clean.status, 0, clean.stderr);
   assert.notEqual(run([]).status, 0, 'no mode checks nothing, so it must not pass');
 
-  const title = run(['--tree'], { env: { PR_TITLE: `fix: reach ${privateAddress}` } });
-  assert.equal(title.status, 1);
-  assert.match(title.stderr, /pull request title:1 {2}private address/);
-  assert.match(title.stderr, /How to fix/);
-  assert.ok(title.stderr.includes(privateAddress), 'a local run shows the value');
+  // GitHub Actions hands the workflow its event as a JSON file.
+  const eventFile = path.join(root, 'event.json');
+  fs.writeFileSync(eventFile, JSON.stringify({ pull_request: { title: 'docs: fine', body: `Reach it at ${privateAddress}` } }));
+  const described = run(['--tree'], { env: { GITHUB_EVENT_PATH: eventFile } });
+  assert.equal(described.status, 1);
+  assert.match(described.stderr, /pull request description:1 {2}private address/);
+  assert.match(described.stderr, /How to fix/);
+  assert.ok(described.stderr.includes(privateAddress), 'a local run shows the value');
 
-  const ci = run(['--tree'], { env: { PR_TITLE: `fix: reach ${privateAddress}`, GITHUB_ACTIONS: 'true' } });
+  const ci = run(['--tree'], { env: { GITHUB_EVENT_PATH: eventFile, GITHUB_ACTIONS: 'true' } });
   assert.equal(ci.status, 1);
-  assert.match(ci.stderr, /pull request title:1 {2}private address/);
+  assert.match(ci.stderr, /pull request description:1 {2}private address/);
   assert.ok(!ci.stderr.includes(privateAddress), 'a public CI log must not repeat the value');
+
+  fs.writeFileSync(eventFile, JSON.stringify({ before: '0'.repeat(40) }));
+  assert.equal(run(['--tree'], { env: { GITHUB_EVENT_PATH: eventFile } }).status, 0, 'a push event has no pull request text');
 
   const listFile = path.join(root, 'private-values.txt');
   fs.writeFileSync(listFile, 'tester\n');

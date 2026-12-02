@@ -33,12 +33,11 @@ jobs:
           node-version: 22
           cache: npm
 
-      # Only here, not in the Windows job: the result does not depend on the platform.
+      # Only here, not in the Windows job: the result does not depend on the platform. The script reads the pull request
+      # title and description from the event file itself: env values are printed in the public log, and text written into
+      # the command could inject shell.
       - name: Check for private information
         env:
-          # Passed through env rather than written into the command, so a crafted title cannot inject shell.
-          PR_TITLE: ${{ github.event.pull_request.title }}
-          PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           # On a push to main: the commits it adds, including the message written when a pull request was merged.

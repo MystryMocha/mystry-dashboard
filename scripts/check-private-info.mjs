@@ -243,6 +243,20 @@ export function prePushRevs(input, remote) {
   return shas.length ? [...new Set(shas), '--not', `--remotes=${remote}`] : [];
 }
 
+/**
+ * The pull request title and description, read from the event file GitHub Actions provides. Passing them through a step's
+ * env would not do: Actions prints every env value at the top of the step's public log.
+ */
+function pullRequestText() {
+  if (!process.env.GITHUB_EVENT_PATH) return [];
+  const pullRequest = JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')).pull_request;
+  if (!pullRequest) return [];
+  return [
+    ['pull request title', pullRequest.title ?? ''],
+    ['pull request description', pullRequest.body ?? ''],
+  ];
+}
+
 function report(findings) {
   if (findings.length === 0) {
     console.log('No local paths, private addresses or personal emails found.');
@@ -298,9 +312,7 @@ function main() {
       console.log(process.env.GITHUB_ACTIONS === 'true' ? `::notice title=New or changed images::${note}` : `Note: ${note}`);
     }
   }
-  for (const [name, label] of [['PR_TITLE', 'pull request title'], ['PR_BODY', 'pull request description']]) {
-    if (process.env[name]) findings.push(...scanText(process.env[name], rules, label));
-  }
+  for (const [label, text] of pullRequestText()) findings.push(...scanText(text, rules, label));
   report(findings);
 }
 
