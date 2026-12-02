@@ -400,11 +400,12 @@ test('tree: text files are checked line by line, binary files are skipped, a lin
     'blob.bin': Buffer.concat([Buffer.from([0]), Buffer.from(privateAddress)]),
     // Windows PowerShell 5.1 writes text this way by default (Out-File, >).
     'utf16.txt': Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`fine\r\n${posixHome}\r\n`, 'utf16le')]),
+    'utf16be.txt': Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(`fine\r\n${posixHome}\r\n`, 'utf16le').swap16()]),
   });
   stage(git, root, '120000', 'link', windowsHome);
   assert.deepEqual(
     checkTree(rules, root).map((finding) => `${finding.location} ${finding.kind}`),
-    ['link:1 path', 'notes.md:2 path', 'utf16.txt:2 path'],
+    ['link:1 path', 'notes.md:2 path', 'utf16.txt:2 path', 'utf16be.txt:2 path'],
   );
 });
 

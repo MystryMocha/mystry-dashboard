@@ -155,6 +155,11 @@ function git(args, cwd, { input, encoding = 'utf8' } = {}) {
   return result.stdout;
 }
 
+const UTF16_BOMS = [
+  { bom: [0xff, 0xfe], encoding: 'utf-16le' },
+  { bom: [0xfe, 0xff], encoding: 'utf-16be' },
+];
+
 /**
  * Reads files as git stores them rather than from the working tree: a symlink is checked by its target text instead of
  * being followed out of the repository, where it could print an unrelated file into a public CI log.
@@ -185,8 +190,9 @@ export function checkTree(rules, cwd) {
     offset = headerEnd + 2 + size;
     // Text that Windows tools save as UTF-16 starts with this byte-order mark and is full of zero bytes. The commit check
     // reads git's diff, where such a file shows only as binary.
-    if (content[0] === 0xff && content[1] === 0xfe) {
-      append(findings, scanText(content.subarray(2).toString('utf16le'), rules, file));
+    const utf16 = UTF16_BOMS.find(({ bom }) => content[0] === bom[0] && content[1] === bom[1]);
+    if (utf16) {
+      append(findings, scanText(new TextDecoder(utf16.encoding).decode(content.subarray(2)), rules, file));
       continue;
     }
     // Same test git uses to call a file binary.
