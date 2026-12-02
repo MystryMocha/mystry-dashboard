@@ -299,6 +299,18 @@ test('names: a file name is checked in the tree and in the commit that adds it, 
   assert.ok(!`${flagged.stdout}${flagged.stderr}`.includes(privateAddress), 'a public CI log must not repeat the name');
 });
 
+test('names: CI does not print a flagged file name in the location of findings inside that file', (t) => {
+  const { root, commit } = createRepo(t);
+  const base = commit('docs: start', { 'a.txt': 'a\n' });
+  commit('docs: add notes', { [`notes-${privateAddress}.md`]: `${posixHome}\n` });
+  for (const args of [['--tree'], ['--commits', `${base}..HEAD`]]) {
+    const ci = runCli(root, args, { env: { GITHUB_ACTIONS: 'true' } });
+    assert.equal(ci.status, 1);
+    assert.match(ci.stderr, / {2}local path/);
+    assert.ok(!ci.stderr.includes(privateAddress), args.join(' '));
+  }
+});
+
 test('tree: text files are checked line by line, binary files are skipped, a link is checked by its target', (t) => {
   const { root, git, commit } = createRepo(t);
   commit('docs: start', {

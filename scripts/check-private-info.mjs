@@ -124,8 +124,8 @@ export function scanLine(line, { allowedRanges, denied }, file = '') {
 }
 
 /**
- * A flagged file name is reported as the match, not in the location: a CI log hides matches but prints locations. The
- * locations of findings inside such a file still carry its name.
+ * A flagged file name is reported as the match, not in the location: a CI log hides matches but prints locations. Findings
+ * inside such a file carry its name in their location, which report() hides in CI.
  */
 function scanName(file, rules, location) {
   return scanLine(file, rules).map(({ kind }) => ({ location, kind, match: file }));
@@ -311,15 +311,18 @@ function readAllowList() {
   }
 }
 
-function report(findings) {
+function report(findings, rules) {
   if (findings.length === 0) {
     console.log('No local paths, private addresses or personal emails found.');
     return;
   }
   const showValues = !inCi();
+  // A location holds a file name, which may itself be one of the findings.
+  const where = (location) =>
+    showValues || scanLine(location, rules).length === 0 ? location : '(location hidden: its file name is flagged)';
   console.error(`Found ${findings.length} item(s) that look like private information:`);
   for (const { location, kind, match } of findings.slice(0, MAX_PRINTED)) {
-    console.error(`  ${location}  ${LABELS[kind]}${showValues ? `  ${match}` : ''}`);
+    console.error(`  ${where(location)}  ${LABELS[kind]}${showValues ? `  ${match}` : ''}`);
   }
   if (findings.length > MAX_PRINTED) console.error(`  ... and ${findings.length - MAX_PRINTED} more`);
   console.error('How to fix:');
@@ -357,7 +360,7 @@ function main() {
       : [];
   if (revs.length) findings.push(...checkCommits(revs, rules, root));
   for (const [label, text] of pullRequestText()) findings.push(...scanText(text, rules, label));
-  report(findings);
+  report(findings, rules);
   // The list prints image names as they are, so it waits until no name has been flagged.
   const images = revs.length && findings.length === 0 ? changedImages(revs, root) : [];
   if (images.length) {
