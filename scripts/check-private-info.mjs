@@ -170,7 +170,7 @@ export function checkTree(rules, cwd) {
     const headerEnd = objects.indexOf(0x0a, offset);
     const header = objects.toString('latin1', offset, headerEnd);
     // A missing object comes back as "<sha> missing" with no content, and reading on would silently skip every later file.
-    if (!/^\S+ blob \d+$/.test(header)) throw new Error(`Cannot read ${file} from git: ${header}`);
+    if (!/^\S+ blob \d+$/.test(header)) throw new Error(`Cannot read ${shownLocation(file, rules)} from git: ${header}`);
     const size = Number(header.split(' ')[2]);
     const content = objects.subarray(headerEnd + 1, headerEnd + 1 + size);
     offset = headerEnd + 2 + size;
@@ -318,6 +318,11 @@ function inCi() {
   return process.env.GITHUB_ACTIONS === 'true';
 }
 
+/** A location holds a file name, which may itself be one of the findings. */
+function shownLocation(location, rules) {
+  return inCi() && scanLine(location, rules).length > 0 ? '(location hidden: its file name is flagged)' : location;
+}
+
 function readAllowList() {
   const text = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'private-info-allow.json'), 'utf8');
   try {
@@ -335,12 +340,9 @@ function report(findings, rules) {
     return;
   }
   const showValues = !inCi();
-  // A location holds a file name, which may itself be one of the findings.
-  const where = (location) =>
-    showValues || scanLine(location, rules).length === 0 ? location : '(location hidden: its file name is flagged)';
   console.error(`Found ${findings.length} item(s) that look like private information:`);
   for (const { location, kind, match } of findings.slice(0, MAX_PRINTED)) {
-    console.error(`  ${where(location)}  ${LABELS[kind]}${showValues ? `  ${match}` : ''}`);
+    console.error(`  ${shownLocation(location, rules)}  ${LABELS[kind]}${showValues ? `  ${match}` : ''}`);
   }
   if (findings.length > MAX_PRINTED) console.error(`  ... and ${findings.length - MAX_PRINTED} more`);
   console.error('How to fix:');

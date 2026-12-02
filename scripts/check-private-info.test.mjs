@@ -368,6 +368,14 @@ test('tree: an index entry whose object is missing stops the check instead of hi
   commit('docs: start', { 'a.txt': 'a\n', 'z.md': `${posixHome}\n` });
   git(['update-index', '--add', '--cacheinfo', `100644,${'1'.repeat(40)},ghost.txt`]);
   assert.throws(() => checkTree(rules, root), /ghost\.txt/);
+
+  // The error names the file, and a public CI log must not show a name that is itself flagged.
+  git(['update-index', '--add', '--cacheinfo', `100644,${'2'.repeat(40)},ghost-${privateAddress}.txt`]);
+  git(['update-index', '--force-remove', 'ghost.txt']);
+  const ci = runCli(root, ['--tree'], { env: { GITHUB_ACTIONS: 'true' } });
+  assert.notEqual(ci.status, 0);
+  assert.match(ci.stderr, /Cannot read/);
+  assert.ok(!ci.stderr.includes(privateAddress), 'a public CI log must not repeat the name');
 });
 
 test('command line: exit code 1 with findings, local list and pull request text are checked', (t) => {
