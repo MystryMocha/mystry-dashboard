@@ -197,6 +197,23 @@ test('commits: a line added while resolving a merge is checked', (t) => {
   assert.deepEqual(changedImages([`${base}..HEAD`], root), ['merged.png']);
 });
 
+test('commits: a merge in the range does not spill into the commits read around it', (t) => {
+  const { root, git, commit } = createRepo(t);
+  commit('docs: start', { 'a.txt': 'a\n' });
+  git(['switch', '-q', '-c', 'side']);
+  const side = commit(`docs: copied from ${windowsHome}`, { 'b.txt': 'b\n' });
+  git(['switch', '-q', '-']);
+  const mainline = commit('docs: main', { 'c.txt': 'c\n' });
+  git(['merge', '-q', '--no-ff', '-m', 'Merge branch side', 'side']);
+  const merge = git(['rev-parse', '--short=7', 'HEAD']);
+  const describe = (revs) => checkCommits(revs, rules, root).map((finding) => `${finding.location} ${finding.kind}`);
+
+  // Only the merge, so it is the last commit git log prints.
+  assert.deepEqual(describe([merge, `^${mainline}`, `^${side}`]), []);
+  // The merge first, then the side commit it brought in, as on a push of a merged pull request.
+  assert.deepEqual(describe([`${mainline}..${merge}`]), [`commit ${side} message:1 path`]);
+});
+
 // Staged straight into the index: Windows allows neither a tab in a file name nor, without extra rights, a symlink.
 // protectNTFS is on by default in Git for Windows and would refuse such a name even in the index.
 function stage(git, root, mode, name, content) {

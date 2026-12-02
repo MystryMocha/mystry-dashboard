@@ -197,7 +197,8 @@ function gitLog(args, revs, cwd) {
  */
 export function checkCommits(revs, rules, cwd) {
   const findings = [];
-  for (const record of gitLog(['--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x1e'], revs, cwd).split('\x1e')) {
+  // --diff-merges prints a merge's diff even without -p, and it would run into the next record.
+  for (const record of gitLog(['--no-patch', '--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x1e'], revs, cwd).split('\x1e')) {
     const [sha, authorName, authorEmail, committerName, committerEmail, message] = record.trimStart().split('\0');
     if (!sha) continue;
     const commit = `commit ${sha.slice(0, 7)}`;
