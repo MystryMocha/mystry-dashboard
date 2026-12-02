@@ -95,7 +95,7 @@ function isNoreply(email) {
 
 // GitHub's own addresses (git@github.com in remote URLs, support@github.com in bot sign-offs) are not anyone's personal email.
 function isAllowedEmail(email) {
-  return /@(?:(?:[\w-]+\.)*example\.(?:com|org|net)|(?:users\.noreply\.)?github\.com)$/i.test(email);
+  return isNoreply(email) || /@(?:(?:[\w-]+\.)*example\.(?:com|org|net)|github\.com)$/i.test(email);
 }
 
 function findDenied(text, denied) {
