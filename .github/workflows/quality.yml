@@ -6,6 +6,9 @@ on:
     branches:
       - main
   pull_request:
+    # edited: a changed title or description is checked again (the title becomes the squash commit message). Re-running an
+    # old run would replay the old text, so a fixed title could otherwise only clear the failure with a new commit.
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 permissions:
@@ -38,9 +41,17 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # On a push to main: the commits it adds, including the message written when a pull request was merged.
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
+          range=""
           if [ -n "$HEAD_SHA" ]; then
-            node scripts/check-private-info.mjs --tree --commits "$BASE_SHA..$HEAD_SHA"
+            range="$BASE_SHA..$HEAD_SHA"
+          elif git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+            range="$BEFORE_SHA..$GITHUB_SHA"
+          fi
+          if [ -n "$range" ]; then
+            node scripts/check-private-info.mjs --tree --commits "$range"
           else
             node scripts/check-private-info.mjs --tree
           fi
