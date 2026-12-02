@@ -123,7 +123,7 @@ export function scanLine(line, { allowedRanges, denied }, file = '') {
   for (const match of THIRD_PARTY_EMAILS.has(file) ? [] : line.matchAll(EMAIL_PATTERN)) {
     if (!isAllowedEmail(match[0])) found.push({ kind: 'email', match: match[0] });
   }
-  found.push(...findDenied(line, denied));
+  append(found, findDenied(line, denied));
   return found;
 }
 

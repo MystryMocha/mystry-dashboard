@@ -113,6 +113,8 @@ test('local list entries match anywhere in a line, ignoring case', () => {
   const denied = parseDenyList('# machine names\n\n  Mocha-PC  \r\n');
   assert.deepEqual(denied, ['mocha-pc']);
   assert.deepEqual(scanLine('built on MOCHA-pc yesterday', { ...rules, denied }), [{ kind: 'listed', match: 'mocha-pc' }]);
+  // Spread into push(), this many matches on one line would overflow the call stack.
+  assert.equal(scanLine('a', { ...rules, denied: Array(200_000).fill('a') }).length, 200_000);
 });
 
 test('each allowed range must say what it is for and be a network address', () => {
