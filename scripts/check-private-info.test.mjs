@@ -22,9 +22,19 @@ for (const name of Object.keys(process.env)) {
   if (name.toUpperCase().startsWith('GIT_')) delete process.env[name];
 }
 // The caller's global and system config could run hooks on the fixtures' commits (core.hooksPath, or hooks copied in by
-// init.templateDir), failing the tests or writing outside them. Git for Windows maps "/dev/null" but rejects os.devNull.
-process.env.GIT_CONFIG_NOSYSTEM = '1';
-process.env.GIT_CONFIG_GLOBAL = '/dev/null';
+// init.templateDir), failing the tests or writing outside them. A global ignore or attributes file is read even without a
+// global config, from the user's config directory, and could keep fixture files out of a commit or change how git diffs
+// them. Git for Windows maps "/dev/null" but rejects os.devNull.
+Object.assign(process.env, {
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_ATTR_NOSYSTEM: '1',
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_COUNT: '2',
+  GIT_CONFIG_KEY_0: 'core.excludesFile',
+  GIT_CONFIG_VALUE_0: '/dev/null',
+  GIT_CONFIG_KEY_1: 'core.attributesFile',
+  GIT_CONFIG_VALUE_1: '/dev/null',
+});
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const rules = {
