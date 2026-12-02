@@ -46,6 +46,8 @@ test('home-directory paths are flagged; placeholders and code paths pass', () =>
     `file:///${windowsHome}`,
     `file:///${windowsHome.replaceAll('\\', '/')}`,
     `file://${windowsHome}`,
+    `file://localhost${posixHome}`,
+    `file://localhost/${windowsHome.replaceAll('\\', '/')}`,
     `ls ${['', 'mnt', 'c', 'users', 'alice'].join('/')}`,
     `ls ${['', 'mnt', 'C', 'Users', 'alice'].join('/')}`,
     `cd ${['', '', 'wsl.localhost', 'Ubuntu', 'home', 'alice'].join('/')}`,
