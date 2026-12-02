@@ -42,7 +42,7 @@ test('the generated certificate can be parsed and its content matches the design
   const { generatePanelCertificate, describeCertificate, CERTIFICATE_VALID_DAYS } = await import('./panel-certificate.js');
   const now = new Date('2026-11-17T08:00:00Z');
   const { certPem, keyPem } = generatePanelCertificate(
-    ['192.168.1.163', '203.0.113.10', 'mc.example.com', '2408:8207:ab::10', '192.168.1.163', 'not a host', 'fe80::1%eth0'],
+    ['192.168.1.100', '203.0.113.10', 'mc.example.com', '2408:8207:ab::10', '192.168.1.100', 'not a host', 'fe80::1%eth0'],
     now,
   );
   const x509 = new crypto.X509Certificate(certPem);
@@ -57,7 +57,7 @@ test('the generated certificate can be parsed and its content matches the design
   assert.equal(x509.checkPrivateKey(crypto.createPrivateKey(keyPem)), true);
   assert.equal(new Date(x509.validTo).getTime() - now.getTime(), CERTIFICATE_VALID_DAYS * DAY_MS);
   assert.ok(new Date(x509.validFrom).getTime() < now.getTime());
-  assert.equal(x509.checkIP('192.168.1.163'), '192.168.1.163');
+  assert.equal(x509.checkIP('192.168.1.100'), '192.168.1.100');
   assert.equal(x509.checkIP('203.0.113.10'), '203.0.113.10');
   assert.ok(x509.checkIP('2408:8207:ab::10'));
   assert.equal(x509.checkHost('mc.example.com'), 'mc.example.com');
@@ -68,7 +68,7 @@ test('the generated certificate can be parsed and its content matches the design
   assert.match(info.fingerprint256, /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
   assert.equal(info.notAfter, new Date(now.getTime() + CERTIFICATE_VALID_DAYS * DAY_MS).toISOString());
   assert.equal(info.addresses.length, 4);
-  assert.ok(info.addresses.includes('192.168.1.163'));
+  assert.ok(info.addresses.includes('192.168.1.100'));
   assert.ok(info.addresses.includes('mc.example.com'));
 });
 
@@ -79,9 +79,9 @@ test('localhost is written into the SAN when no address is available', async () 
 
 test('real TLS handshake: a client that trusts this certificate verifies by both IP and domain name', async () => {
   const { generatePanelCertificate } = await import('./panel-certificate.js');
-  const { certPem, keyPem } = generatePanelCertificate(['127.0.0.1', '192.168.1.163', 'panel.example.com']);
+  const { certPem, keyPem } = generatePanelCertificate(['127.0.0.1', '192.168.1.100', 'panel.example.com']);
   assert.match(await handshake(certPem, keyPem, undefined, '127.0.0.1'), /^TLSv1\.[23]$/);
-  assert.match(await handshake(certPem, keyPem, undefined, '192.168.1.163'), /^TLSv1\.[23]$/);
+  assert.match(await handshake(certPem, keyPem, undefined, '192.168.1.100'), /^TLSv1\.[23]$/);
   assert.match(await handshake(certPem, keyPem, 'panel.example.com', 'panel.example.com'), /^TLSv1\.[23]$/);
   // Addresses not in the SAN must be rejected.
   await assert.rejects(handshake(certPem, keyPem, undefined, '10.0.0.1'), /altnames|IP: 10\.0\.0\.1/i);

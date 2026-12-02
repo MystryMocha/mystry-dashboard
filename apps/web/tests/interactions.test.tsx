@@ -1999,7 +1999,7 @@ const remoteStatus = (direct: Record<string, unknown> = {}, extra: Record<string
   frontendServed: true,
   platform: 'win32',
   interfaces: [
-    { name: 'WLAN', address: '192.168.1.163', cidr: '192.168.1.163/24', kind: 'lan' },
+    { name: 'WLAN', address: '192.168.1.100', cidr: '192.168.1.100/24', kind: 'lan' },
     { name: 'Meta', address: '198.18.0.1', cidr: '198.18.0.1/30', kind: 'proxy' },
   ],
   publicHost: null,
@@ -2023,10 +2023,10 @@ test('open on other devices: direct access is enabled with HTTPS by default, sho
         ...body,
         firewall: 'failed',
         urls: [
-          { url: `${body.https ? 'https' : 'http'}://192.168.1.163:3000/`, interfaceName: 'WLAN', kind: 'lan', listening: true, problem: null },
+          { url: `${body.https ? 'https' : 'http'}://192.168.1.100:3000/`, interfaceName: 'WLAN', kind: 'lan', listening: true, problem: null },
           { url: `${body.https ? 'https' : 'http'}://198.18.0.1:3000/`, interfaceName: 'Meta', kind: 'proxy', listening: false, problem: 'listenFailed' },
         ],
-      } : body, body.enabled && body.https ? { certificate: { fingerprint256: 'AB:CD', notAfter: '2029-01-25T08:00:00.000Z', addresses: ['192.168.1.163'] } } : {});
+      } : body, body.enabled && body.https ? { certificate: { fingerprint256: 'AB:CD', notAfter: '2029-01-25T08:00:00.000Z', addresses: ['192.168.1.100'] } } : {});
       return new Response(JSON.stringify(current));
     }
     if (url === '/api/system/remote-access') return new Response(JSON.stringify(current));
@@ -2045,20 +2045,20 @@ test('open on other devices: direct access is enabled with HTTPS by default, sho
   await user.click(screen.getByRole('button', { name: '开启' }));
   expect(bodies).toEqual(['{"enabled":true,"interfaceName":null,"restrictToSubnet":false,"https":true}']);
   // After enabling: the QR code, URL explanation, addresses that could not be attached with reasons, the certificate fingerprint, and the firewall failure notice.
-  expect(await screen.findByRole('img', { name: 'https://192.168.1.163:3000/ 的二维码' })).toBeTruthy();
+  expect(await screen.findByRole('img', { name: 'https://192.168.1.100:3000/ 的二维码' })).toBeTruthy();
   expect(screen.getByText('同一个 Wi-Fi 或路由器下的设备用这个。')).toBeTruthy();
   expect(screen.getByText('面板没能在这个地址上监听，3000 端口可能被别的程序占用。')).toBeTruthy();
   expect(screen.getByText(/第一次打开会提示不安全/)).toBeTruthy();
   expect(screen.getByText('AB:CD')).toBeTruthy();
   expect(screen.getByText(/Windows 防火墙规则没加上/)).toBeTruthy();
   expect(screen.getByText(/安全组放行入方向 TCP 3000/)).toBeTruthy();
-  await user.click(screen.getByRole('button', { name: '复制 https://192.168.1.163:3000/' }));
-  expect(writeText).toHaveBeenCalledWith('https://192.168.1.163:3000/');
-  expect(await screen.findByText('已复制 https://192.168.1.163:3000/。')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: '复制 https://192.168.1.100:3000/' }));
+  expect(writeText).toHaveBeenCalledWith('https://192.168.1.100:3000/');
+  expect(await screen.findByText('已复制 https://192.168.1.100:3000/。')).toBeTruthy();
   // After enabling, changing a switch takes effect immediately.
   await user.click(screen.getByRole('switch', { name: '使用 HTTPS' }));
   expect(bodies.at(-1)).toBe('{"enabled":true,"interfaceName":null,"restrictToSubnet":false,"https":false}');
-  expect(await screen.findByRole('img', { name: 'http://192.168.1.163:3000/ 的二维码' })).toBeTruthy();
+  expect(await screen.findByRole('img', { name: 'http://192.168.1.100:3000/ 的二维码' })).toBeTruthy();
   expect(screen.queryByText('AB:CD')).toBeNull();
   // "Close" at the bottom of the dialog only closes the dialog; the button that disables an access mode has a different name.
   await user.click(screen.getByRole('button', { name: '关闭此方式' }));
@@ -2078,18 +2078,18 @@ test('open on other devices: only URLs are shown when HOST is decided by the con
       bodies.push(String(options.body));
       const body = JSON.parse(String(options.body)) as { https: boolean };
       if (body.https) return new Response(JSON.stringify({ error: 'cert', code: 'server.remoteAccess.certificateFailed' }), { status: 500 });
-      return new Response(JSON.stringify(remoteStatus({ enabled: true, https: false, firewall: 'skipped', urls: [{ url: 'http://192.168.1.163:3000/', interfaceName: 'WLAN', kind: 'lan', listening: true, problem: null }] }, { platform: 'linux' })));
+      return new Response(JSON.stringify(remoteStatus({ enabled: true, https: false, firewall: 'skipped', urls: [{ url: 'http://192.168.1.100:3000/', interfaceName: 'WLAN', kind: 'lan', listening: true, problem: null }] }, { platform: 'linux' })));
     }
     if (url === '/api/system/remote-access') {
       return new Response(JSON.stringify(managed
-        ? remoteStatus({ enabled: true, https: false, urls: [{ url: 'http://192.168.1.163:3000/', interfaceName: 'WLAN', kind: 'lan', listening: true, problem: null }] }, { managedByConfig: true, configuredHost: '0.0.0.0' })
+        ? remoteStatus({ enabled: true, https: false, urls: [{ url: 'http://192.168.1.100:3000/', interfaceName: 'WLAN', kind: 'lan', listening: true, problem: null }] }, { managedByConfig: true, configuredHost: '0.0.0.0' })
         : remoteStatus()));
     }
     return baseFetch(url, options);
   }));
   const view = render(<RemoteAccessDialog onClose={() => {}} />);
   expect(await screen.findByText('访问方式由配置文件决定（HOST=0.0.0.0），这里不用再开启。')).toBeTruthy();
-  expect(screen.getByRole('img', { name: 'http://192.168.1.163:3000/ 的二维码' })).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'http://192.168.1.100:3000/ 的二维码' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: '开启' })).toBeNull();
   expect(screen.queryByRole('switch', { name: '使用 HTTPS' })).toBeNull();
   view.unmount();
@@ -2154,7 +2154,7 @@ test('open on other devices: after the built-in panel network is enabled the joi
 });
 
 test('QR code matrix size, the three finder corners and the result are stable; Chinese content is not truncated', () => {
-  const matrix = qrMatrix('https://192.168.1.163:3000/')!;
+  const matrix = qrMatrix('https://192.168.1.100:3000/')!;
   // 27 bytes at error correction level M: version 2 fits only 26 bytes, so it is version 3, 29×29.
   expect(matrix.length).toBe(29);
   expect(matrix.every((row) => row.length === 29)).toBe(true);
@@ -2171,8 +2171,8 @@ test('QR code matrix size, the three finder corners and the result are stable; C
   expect(finder(0, 0)).toBe(true);
   expect(finder(0, 22)).toBe(true);
   expect(finder(22, 0)).toBe(true);
-  expect(qrMatrix('https://192.168.1.163:3000/')).toEqual(matrix);
-  expect(qrMatrix('https://192.168.1.164:3000/')).not.toEqual(matrix);
+  expect(qrMatrix('https://192.168.1.100:3000/')).toEqual(matrix);
+  expect(qrMatrix('https://192.168.1.101:3000/')).not.toEqual(matrix);
   // Chinese is encoded as UTF-8: there are more bytes than characters, and the matrix is larger than for ASCII of the same character count.
   expect(qrMatrix('网络密钥'.repeat(8))!.length).toBeGreaterThan(qrMatrix('abcd'.repeat(8))!.length);
   expect(qrMatrix('x'.repeat(5000))).toBeNull();
@@ -2193,8 +2193,8 @@ test('copy: without navigator.clipboard (insecure context) it falls back to exec
   const button = document.createElement('button');
   document.body.appendChild(button);
   button.focus();
-  expect(await copyText('http://192.168.1.163:3000/')).toBe(true);
-  expect(copied).toEqual(['copy:http://192.168.1.163:3000/']);
+  expect(await copyText('http://192.168.1.100:3000/')).toBe(true);
+  expect(copied).toEqual(['copy:http://192.168.1.100:3000/']);
   // The temporary text box is removed right after use, and focus returns to the original button.
   expect(document.querySelector('textarea')).toBeNull();
   expect(document.activeElement).toBe(button);
