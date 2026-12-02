@@ -223,6 +223,37 @@ test('names: a renamed image is listed, a deleted one is not, and a name with a 
   );
 });
 
+function runCli(root, args, { input = '', env = {} } = {}) {
+  return spawnSync(process.execPath, [path.join(scriptDirectory, 'check-private-info.mjs'), ...args], {
+    cwd: root,
+    input,
+    encoding: 'utf8',
+    env: { ...process.env, GITHUB_EVENT_PATH: '', GITHUB_ACTIONS: '', ...env },
+  });
+}
+
+test('names: a file name is checked in the tree and in the commit that adds it, and then no image list is printed', (t) => {
+  const image = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1]);
+  const { root, commit } = createRepo(t);
+  const base = commit('docs: start', { 'a.txt': 'a\n' });
+  commit('docs: add screenshot', { 'shot.png': image });
+  const clean = runCli(root, ['--commits', `${base}..HEAD`], { env: { GITHUB_ACTIONS: 'true' } });
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.match(clean.stdout, /::notice title=New or changed images::.*shot\.png/);
+
+  const named = `notes-${privateAddress}.png`;
+  const added = commit('docs: add notes', { [named]: image });
+  const describe = (findings) => findings.map(({ location, kind, match }) => `${location} ${kind} ${match}`);
+  assert.deepEqual(describe(checkTree(rules, root)), [`tracked file name address ${named}`]);
+  assert.deepEqual(describe(checkCommits([`${base}..HEAD`], rules, root)), [`changed file name (commit ${added}) address ${named}`]);
+
+  const flagged = runCli(root, ['--tree', '--commits', `${base}..HEAD`], { env: { GITHUB_ACTIONS: 'true' } });
+  assert.equal(flagged.status, 1);
+  assert.match(flagged.stderr, /tracked file name {2}private address/);
+  // The image list prints names as they are, so it waits until none of them is flagged.
+  assert.ok(!`${flagged.stdout}${flagged.stderr}`.includes(privateAddress), 'a public CI log must not repeat the name');
+});
+
 test('tree: text files are checked line by line, binary files are skipped, a link is checked by its target', (t) => {
   const { root, git, commit } = createRepo(t);
   commit('docs: start', { 'notes.md': `fine\n${posixHome}\n`, 'blob.bin': Buffer.concat([Buffer.from([0]), Buffer.from(privateAddress)]) });
@@ -236,13 +267,7 @@ test('tree: text files are checked line by line, binary files are skipped, a lin
 test('command line: exit code 1 with findings, local list and pull request text are checked', (t) => {
   const { root, git, commit } = createRepo(t);
   const head = commit('docs: start', { 'notes.md': 'fine\n' });
-  const run = (args, { input = '', env = {} } = {}) =>
-    spawnSync(process.execPath, [path.join(scriptDirectory, 'check-private-info.mjs'), ...args], {
-      cwd: root,
-      input,
-      encoding: 'utf8',
-      env: { ...process.env, GITHUB_EVENT_PATH: '', GITHUB_ACTIONS: '', ...env },
-    });
+  const run = (args, options) => runCli(root, args, options);
 
   const clean = run(['--tree']);
   assert.equal(clean.status, 0, clean.stderr);

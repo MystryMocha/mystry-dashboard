@@ -121,6 +121,14 @@ export function scanLine(line, { allowedRanges, denied }, file = '') {
   return found;
 }
 
+/**
+ * A flagged file name is reported as the match, not in the location: a CI log hides matches but prints locations. The
+ * locations of findings inside such a file still carry its name.
+ */
+function scanName(file, rules, location) {
+  return scanLine(file, rules).map(({ kind }) => ({ location, kind, match: file }));
+}
+
 /** Returns findings whose location is "<label>:<line>"; for a file the label is its repository path. */
 export function scanText(text, rules, label) {
   return text.split(/\r?\n/).flatMap((line, index) =>
@@ -149,14 +157,14 @@ export function checkTree(rules, cwd) {
       const tab = entry.indexOf('\t');
       const [mode, sha] = entry.slice(0, tab).split(' ');
       return { mode, sha, file: entry.slice(tab + 1) };
-    })
-    // A submodule entry points at a commit in another repository.
-    .filter((entry) => entry.mode !== '160000');
+    });
+  const findings = entries.flatMap(({ file }) => scanName(file, rules, 'tracked file name'));
+  // A submodule entry points at a commit in another repository.
+  const blobs = entries.filter((entry) => entry.mode !== '160000');
   // Each object comes back as "<sha> <type> <size>\n<content>\n".
-  const objects = git(['cat-file', '--batch'], cwd, { input: entries.map((entry) => `${entry.sha}\n`).join(''), encoding: 'buffer' });
-  const findings = [];
+  const objects = git(['cat-file', '--batch'], cwd, { input: blobs.map((entry) => `${entry.sha}\n`).join(''), encoding: 'buffer' });
   let offset = 0;
-  for (const { file } of entries) {
+  for (const { file } of blobs) {
     const headerEnd = objects.indexOf(0x0a, offset);
     const size = Number(objects.toString('latin1', offset, headerEnd).split(' ')[2]);
     const content = objects.subarray(headerEnd + 1, headerEnd + 1 + size);
@@ -223,6 +231,9 @@ export function checkCommits(revs, rules, cwd) {
       inHunk = true;
       lineNumber = Number(hunk[1]);
     }
+  }
+  for (const changed of changedFiles(revs, cwd)) {
+    findings.push(...scanName(changed.file, rules, `changed file name (${changed.commit})`));
   }
   return findings;
 }
@@ -319,16 +330,15 @@ function main() {
     : values.commits
       ? [values.commits]
       : [];
-  if (revs.length) {
-    findings.push(...checkCommits(revs, rules, root));
-    const images = changedImages(revs, root);
-    if (images.length) {
-      const note = `Check these images for private details before merging: ${images.join(', ')}`;
-      console.log(process.env.GITHUB_ACTIONS === 'true' ? `::notice title=New or changed images::${note}` : `Note: ${note}`);
-    }
-  }
+  if (revs.length) findings.push(...checkCommits(revs, rules, root));
   for (const [label, text] of pullRequestText()) findings.push(...scanText(text, rules, label));
   report(findings);
+  // The list prints image names as they are, so it waits until no name has been flagged.
+  const images = revs.length && findings.length === 0 ? changedImages(revs, root) : [];
+  if (images.length) {
+    const note = `Check these images for private details before merging: ${images.join(', ')}`;
+    console.log(process.env.GITHUB_ACTIONS === 'true' ? `::notice title=New or changed images::${note}` : `Note: ${note}`);
+  }
 }
 
 if (isMainModule(import.meta.url)) {
