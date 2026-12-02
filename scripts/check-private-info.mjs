@@ -13,6 +13,9 @@ import { isMainModule } from './is-main-module.mjs';
  * A branch is public as soon as it is pushed, so a local pre-push hook is the real guard; CI can only keep it out of main.
  */
 
+// Shared by the address scan and the allow-list parser, so both read an address the same way.
+const DOTTED_QUAD = String.raw`(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})`;
+const CIDR_PATTERN = new RegExp(String.raw`^${DOTTED_QUAD}/(\d{1,2})$`);
 const CHECKED_RANGES = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10'].map(parseCidr);
 
 // A path counts only from its start (or right after file:// or file://localhost/), so code paths such as components/home/...
@@ -25,7 +28,7 @@ const SYSTEM_PROFILES = new Set(['public', 'default']);
 
 // Octets above 255 and dotted numbers inside longer runs (version numbers, certificate OIDs) are not addresses. An underscore
 // does not count as part of the run: file names such as screen_<address>.png join words with it.
-const IPV4_PATTERN = /(?<![A-Za-z0-9.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![A-Za-z0-9]|\.\d)/g;
+const IPV4_PATTERN = new RegExp(String.raw`(?<![A-Za-z0-9.])${DOTTED_QUAD}(?![A-Za-z0-9]|\.\d)`, 'g');
 const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])/g;
 // npm copies registry metadata such as deprecation notices into the lockfile, and those can carry a maintainer's email.
 const THIRD_PARTY_EMAILS = new Set(['package-lock.json']);
@@ -48,17 +51,18 @@ const HINTS = {
 };
 const MAX_PRINTED = 50;
 
-function toInt(octets) {
-  return octets.reduce((value, octet) => value * 256 + octet, 0);
+/** The address as a number, from the four octets DOTTED_QUAD captured; null when one is above 255. */
+function toAddress(octets) {
+  const numbers = octets.map(Number);
+  return numbers.some((octet) => octet > 255) ? null : numbers.reduce((value, octet) => value * 256 + octet, 0);
 }
 
 export function parseCidr(text) {
-  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/.exec(String(text));
-  const octets = match ? match.slice(1, 5).map(Number) : [];
+  const match = CIDR_PATTERN.exec(String(text));
+  const base = match ? toAddress(match.slice(1, 5)) : null;
   const prefix = match ? Number(match[5]) : NaN;
-  if (!match || octets.some((octet) => octet > 255) || prefix > 32) throw new Error(`Not an IPv4 range: ${text}`);
+  if (base === null || prefix > 32) throw new Error(`Not an IPv4 range: ${text}`);
   const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
-  const base = toInt(octets);
   if (((base & mask) >>> 0) !== base) throw new Error(`${text} is not a network address`);
   return { base, mask };
 }
@@ -109,9 +113,8 @@ export function scanLine(line, { allowedRanges, denied }, file = '') {
     if (!isPlaceholderUser(match[1])) found.push({ kind: 'path', match: match[0] });
   }
   for (const match of line.matchAll(IPV4_PATTERN)) {
-    const octets = match.slice(1, 5).map(Number);
-    if (octets.some((octet) => octet > 255)) continue;
-    const address = toInt(octets);
+    const address = toAddress(match.slice(1, 5));
+    if (address === null) continue;
     if (CHECKED_RANGES.some((range) => inRange(address, range)) && !allowedRanges.some((range) => inRange(address, range))) {
       found.push({ kind: 'address', match: match[0] });
     }
