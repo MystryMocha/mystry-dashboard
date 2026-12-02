@@ -37,14 +37,15 @@ Windows PowerShell 使用 `npm.cmd`，仓库内管理器以 `.\mdash.cmd` 运行
 3. 提交信息使用英文，简要说明 **为什么**，例如：
    - `fix: prevent path escape in zip import`
    - `docs: explain JWT setup for production`
-4. 新增、修改的代码注释使用**英文**。Web 界面文案写入 `apps/web/src/i18n/` 的文案表，英文、简体中文与繁體中文须同时提供（见下方「用户可见文案」）。
+4. 使用 GitHub noreply 邮箱提交（见 GitHub 设置的 Emails 页），使用其他邮箱的提交会被 Quality Gate 拒绝。
+5. 新增、修改的代码注释使用**英文**。Web 界面文案写入 `apps/web/src/i18n/` 的文案表，英文、简体中文与繁體中文须同时提供（见下方「用户可见文案」）。
 
 ## 代码约定
 
 - TypeScript + ESM；与周围文件风格保持一致。
 - 新增前后端共用类型时，先改 `packages/shared`，再构建 shared。
 - 涉及实例路径的读写须经现有路径校验（见 `apps/server/src/utils/path.ts` / `file-service`），禁止自行拼接未经校验的路径。
-- 不得提交 `.env`、`data/`、密钥或本机绝对路径。
+- 不得提交 `.env`、`data/`、密钥或本机绝对路径。Quality Gate 会检查本机路径、私有网络地址与个人邮箱，检查内容与处理办法见 [检查与 CI](docs/development.zh-CN.md#检查与-ci)。
 - 避免无关重构与全仓库格式化。
 
 ## 用户可见文案

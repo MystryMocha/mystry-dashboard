@@ -6,6 +6,9 @@ on:
     branches:
       - main
   pull_request:
+    # edited: a changed title or description is checked again (the title becomes the squash commit message). Re-running an
+    # old run would replay the old text, so a fixed title could otherwise only clear the failure with a new commit.
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 permissions:
@@ -20,12 +23,40 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history, so every commit of a pull request can be checked below.
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
+
+      # Only here, not in the Windows job: the result does not depend on the platform. The script reads the pull request
+      # title and description from the event file itself: env values are printed in the public log, and text written into
+      # the command could inject shell.
+      - name: Check for private information
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          # On a push to main: the commits it adds, including the message written when a pull request was merged.
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          range=""
+          if [ -n "$HEAD_SHA" ]; then
+            range="$BASE_SHA..$HEAD_SHA"
+          elif git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+            range="$BEFORE_SHA..$GITHUB_SHA"
+          elif [ -n "${BEFORE_SHA//0/}" ]; then
+            # Not empty (a manual run) and not all zeros (a new branch): main was force-pushed and its old head is gone.
+            echo "::warning title=Commits not checked::The previous head of main is gone, so only tracked files were checked."
+          fi
+          if [ -n "$range" ]; then
+            node scripts/check-private-info.mjs --tree --commits "$range"
+          else
+            node scripts/check-private-info.mjs --tree
+          fi
 
       - name: Install dependencies
         run: npm ci
