@@ -380,6 +380,16 @@ test('tree: text files are checked line by line, binary files are skipped, a lin
   );
 });
 
+test('command line: a file with a very large number of findings is still reported', (t) => {
+  const { root, commit } = createRepo(t);
+  // Spread into push(), this many findings would overflow the call stack before anything is printed.
+  commit('docs: add a dump', { 'dump.txt': `${privateAddress}\n`.repeat(200_000) });
+  const result = runCli(root, ['--tree']);
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stderr, /Found 200000 item\(s\)/);
+  assert.match(result.stderr, /\.\.\. and 199950 more/);
+});
+
 test('tree: an index entry whose object is missing stops the check instead of hiding the files after it', (t) => {
   const { root, git, commit } = createRepo(t);
   commit('docs: start', { 'a.txt': 'a\n', 'z.md': `${posixHome}\n` });

@@ -131,6 +131,11 @@ function scanName(file, rules, location) {
   return scanLine(file, rules).map(({ kind }) => ({ location, kind, match: file }));
 }
 
+// push(...items) passes each item as an argument, which overflows the call stack for a very large list.
+function append(target, items) {
+  for (const item of items) target.push(item);
+}
+
 /** Returns findings whose location is "<label>:<line>"; for a file the label is its repository path. */
 export function scanText(text, rules, label) {
   return text.split(/\r?\n/).flatMap((line, index) =>
@@ -177,12 +182,12 @@ export function checkTree(rules, cwd) {
     // Text that Windows tools save as UTF-16 starts with this byte-order mark and is full of zero bytes. The commit check
     // reads git's diff, where such a file shows only as binary.
     if (content[0] === 0xff && content[1] === 0xfe) {
-      findings.push(...scanText(content.subarray(2).toString('utf16le'), rules, file));
+      append(findings, scanText(content.subarray(2).toString('utf16le'), rules, file));
       continue;
     }
     // Same test git uses to call a file binary.
     if (content.subarray(0, 8000).includes(0)) continue;
-    findings.push(...scanText(content.toString('utf8'), rules, file));
+    append(findings, scanText(content.toString('utf8'), rules, file));
   }
   return findings;
 }
@@ -226,7 +231,7 @@ export function checkCommits(revs, rules, cwd) {
       if (!isNoreply(email)) findings.push({ location: `${commit} ${role}`, kind: 'identity', match: email });
       for (const finding of findDenied(`${name} <${email}>`, rules.denied)) findings.push({ location: `${commit} ${role}`, ...finding });
     }
-    findings.push(...scanText(message, rules, `${commit} message`));
+    append(findings, scanText(message, rules, `${commit} message`));
   }
 
   const diff = gitLog(
@@ -260,7 +265,7 @@ export function checkCommits(revs, rules, cwd) {
     }
   }
   for (const changed of changedFiles(revs, cwd)) {
-    findings.push(...scanName(changed.file, rules, `changed file name (${changed.commit})`));
+    append(findings, scanName(changed.file, rules, `changed file name (${changed.commit})`));
   }
   return findings;
 }
@@ -380,14 +385,14 @@ function main() {
   };
 
   const findings = [];
-  if (values.tree) findings.push(...checkTree(rules, root));
+  if (values.tree) append(findings, checkTree(rules, root));
   const revs = values['pre-push']
     ? prePushRevs(fs.readFileSync(0, 'utf8'), values['pre-push'])
     : values.commits
       ? [values.commits]
       : [];
-  if (revs.length) findings.push(...checkCommits(revs, rules, root));
-  for (const [label, text] of pullRequestText()) findings.push(...scanText(text, rules, label));
+  if (revs.length) append(findings, checkCommits(revs, rules, root));
+  for (const [label, text] of pullRequestText()) append(findings, scanText(text, rules, label));
   report(findings, rules);
   // The list prints image names as they are, so it waits until no name has been flagged.
   const images = revs.length && findings.length === 0 ? changedImages(revs, root) : [];
