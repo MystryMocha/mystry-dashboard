@@ -188,18 +188,20 @@ export function checkTree(rules, cwd) {
     const size = Number(header.split(' ')[2]);
     const content = objects.subarray(headerEnd + 1, headerEnd + 1 + size);
     offset = headerEnd + 2 + size;
-    // Text that Windows tools save as UTF-16 starts with this byte-order mark and is full of zero bytes. The commit check
-    // reads git's diff, where such a file shows only as binary.
-    const utf16 = UTF16_BOMS.find(({ bom }) => content[0] === bom[0] && content[1] === bom[1]);
-    if (utf16) {
-      append(findings, scanText(new TextDecoder(utf16.encoding).decode(content.subarray(2)), rules, file));
-      continue;
-    }
-    // Same test git uses to call a file binary.
-    if (content.subarray(0, 8000).includes(0)) continue;
-    append(findings, scanText(content.toString('utf8'), rules, file));
+    const text = decodeBlob(content);
+    if (text !== null) append(findings, scanText(text, rules, file));
   }
   return findings;
+}
+
+/** The text of a file as git stores it, or null for a binary file. */
+function decodeBlob(content) {
+  // Text that Windows tools save as UTF-16 starts with this byte-order mark and is full of zero bytes.
+  const utf16 = UTF16_BOMS.find(({ bom }) => content[0] === bom[0] && content[1] === bom[1]);
+  if (utf16) return new TextDecoder(utf16.encoding).decode(content.subarray(2));
+  // Same test git uses to call a file binary.
+  if (content.subarray(0, 8000).includes(0)) return null;
+  return content.toString('utf8');
 }
 
 /**
@@ -276,24 +278,41 @@ export function checkCommits(revs, rules, cwd) {
   }
   for (const changed of changedFiles(revs, cwd)) {
     append(findings, scanName(changed.file, rules, `changed file name (${changed.commit})`));
+    // The diff above shows no lines for a file git takes as binary, whether by its content or by a -diff or binary
+    // attribute. Such a file is read whole, as the tree check reads it, since a later commit in the same push may remove it.
+    if (!changed.binary) continue;
+    const text = decodeBlob(git(['cat-file', 'blob', `${changed.sha}:${changed.file}`], cwd, { encoding: 'buffer' }));
+    if (text === null) continue;
+    for (const finding of scanText(text, rules, changed.file)) {
+      findings.push({ ...finding, location: `${finding.location} (${changed.commit})` });
+    }
   }
   return findings;
 }
 
 /**
- * The files each commit adds, changes or renames, under their new names. With -z each commit reads
- * "\0<sha>\0\n<name>\0<name>\0", and a commit without such files is left out. A name may hold any byte but NUL and is never
- * empty, so only the empty field before a commit id can mark where a commit starts.
+ * The files each commit adds or changes, renamed ones under their new names, and whether git takes each as binary. With -z
+ * each commit reads "\0<sha>\0\n<added>\t<removed>\t<name>\0…", and a commit without such files is left out. A name may hold
+ * any byte but NUL and is never empty, so only the empty field before a commit id can mark where a commit starts.
  */
 function changedFiles(revs, cwd) {
-  const output = gitLog(['--format=%x00%H', '--name-only', '-z', '--diff-filter=d'], revs, cwd);
+  // Without rename detection a renamed file lists as added under its new name, one name per entry.
+  const output = gitLog(['--format=%x00%H', '--numstat', '--no-renames', '-z', '--diff-filter=d'], revs, cwd);
   const commits = [...output.matchAll(/\0([0-9a-f]+)\0\n((?:[^\0]+\0)+)/gy)];
   // The pattern stops at the first part it cannot read; the names after it would go unchecked.
   if (commits.reduce((length, [record]) => length + record.length, 0) !== output.length) {
-    throw new Error('Cannot read the output of git log --name-only -z');
+    throw new Error('Cannot read the output of git log --numstat -z');
   }
-  return commits.flatMap(([, sha, names]) =>
-    names.slice(0, -1).split('\0').map((file) => ({ commit: `commit ${sha.slice(0, 7)}`, file })),
+  return commits.flatMap(([, sha, entries]) =>
+    entries
+      .slice(0, -1)
+      .split('\0')
+      .map((entry) => {
+        // git counts no lines for a binary file and prints "-" for both counts.
+        const counts = /^(-|\d+)\t(-|\d+)\t/.exec(entry);
+        if (!counts) throw new Error('Cannot read the output of git log --numstat -z');
+        return { commit: `commit ${sha.slice(0, 7)}`, sha, file: entry.slice(counts[0].length), binary: counts[1] === '-' };
+      }),
   );
 }
 

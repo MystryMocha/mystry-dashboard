@@ -191,6 +191,22 @@ test('commits: added lines, messages and identities are checked; removed lines a
   assert.equal(listed.length, 6, 'author and committer of each of the three commits');
 });
 
+test('commits: a file git shows as binary is read as the tree check reads it, even if a later commit removes it', (t) => {
+  const { root, commit } = createRepo(t);
+  const base = commit('docs: start', { '.gitattributes': 'marked.txt -diff\n' });
+  const added = commit('docs: add files', {
+    'marked.txt': `fine\n${posixHome}\n`,
+    'utf16.txt': Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`fine\r\n${windowsHome}\r\n`, 'utf16le')]),
+    'data.bin': Buffer.concat([Buffer.from([0, 1]), Buffer.from(`\n${posixHome}\n`)]),
+  });
+  for (const name of ['marked.txt', 'utf16.txt', 'data.bin']) fs.rmSync(path.join(root, name));
+  commit('docs: remove files', {});
+  assert.deepEqual(
+    checkCommits([`${base}..HEAD`], rules, root).map((finding) => `${finding.location} ${finding.kind}`).sort(),
+    [`marked.txt:2 (commit ${added}) path`, `utf16.txt:2 (commit ${added}) path`],
+  );
+});
+
 test('commits: a line added while resolving a merge is checked', (t) => {
   const { root, git, commit } = createRepo(t);
   const base = commit('docs: start', { 'a.txt': 'a\n' });
