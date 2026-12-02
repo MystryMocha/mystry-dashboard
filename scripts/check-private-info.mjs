@@ -23,8 +23,9 @@ const HOME_PATH =
   /(?:(?<=file:\/\/(?:localhost)?\/?)|(?<![\w.$%~\\/-]))(?:[A-Za-z]:(?:\\{1,2}|\/)(?:Users|users|USERS)|\/(?:(?:mnt\/)?[A-Za-z]\/(?:Users|users|USERS)|home|Users)|(?:\\{2,4}|\/\/)wsl(?:\$|\.localhost)(?:\\{1,2}|\/)[^\\/\s]+(?:\\{1,2}|\/)home)(?:\\{1,2}|\/)([^\\/\s"'`<>|:*?]+)/g;
 const SYSTEM_PROFILES = new Set(['public', 'default']);
 
-// Octets above 255 and dotted numbers inside longer runs (version numbers, certificate OIDs) are not addresses.
-const IPV4_PATTERN = /(?<![\w.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?!\w|\.\d)/g;
+// Octets above 255 and dotted numbers inside longer runs (version numbers, certificate OIDs) are not addresses. An underscore
+// does not count as part of the run: file names such as screen_<address>.png join words with it.
+const IPV4_PATTERN = /(?<![A-Za-z0-9.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?![A-Za-z0-9]|\.\d)/g;
 const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])/g;
 // npm copies registry metadata such as deprecation notices into the lockfile, and those can carry a maintainer's email.
 const THIRD_PARTY_EMAILS = new Set(['package-lock.json']);

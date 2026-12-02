@@ -69,7 +69,13 @@ test('home-directory paths are flagged; placeholders and code paths pass', () =>
 });
 
 test('private addresses outside the allowed ranges are flagged; allowed, public and non-address numbers pass', () => {
-  for (const line of [`host ${privateAddress}:25565`, `${[172, 31, 0, 9].join('.')}/20`, [100, 100, 100, 100].join('.')]) {
+  for (const line of [
+    `host ${privateAddress}:25565`,
+    `${[172, 31, 0, 9].join('.')}/20`,
+    [100, 100, 100, 100].join('.'),
+    `screen_${privateAddress}.png`,
+    `${privateAddress}_backup`,
+  ]) {
     assert.deepEqual(kinds(line), ['address'], line);
   }
   for (const line of [
