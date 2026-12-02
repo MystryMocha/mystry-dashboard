@@ -288,6 +288,13 @@ test('tree: text files are checked line by line, binary files are skipped, a lin
   );
 });
 
+test('tree: an index entry whose object is missing stops the check instead of hiding the files after it', (t) => {
+  const { root, git, commit } = createRepo(t);
+  commit('docs: start', { 'a.txt': 'a\n', 'z.md': `${posixHome}\n` });
+  git(['update-index', '--add', '--cacheinfo', `100644,${'1'.repeat(40)},ghost.txt`]);
+  assert.throws(() => checkTree(rules, root), /ghost\.txt/);
+});
+
 test('command line: exit code 1 with findings, local list and pull request text are checked', (t) => {
   const { root, git, commit } = createRepo(t);
   const head = commit('docs: start', { 'notes.md': 'fine\n' });

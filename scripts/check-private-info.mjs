@@ -167,7 +167,10 @@ export function checkTree(rules, cwd) {
   let offset = 0;
   for (const { file } of blobs) {
     const headerEnd = objects.indexOf(0x0a, offset);
-    const size = Number(objects.toString('latin1', offset, headerEnd).split(' ')[2]);
+    const header = objects.toString('latin1', offset, headerEnd);
+    // A missing object comes back as "<sha> missing" with no content, and reading on would silently skip every later file.
+    if (!/^\S+ blob \d+$/.test(header)) throw new Error(`Cannot read ${file} from git: ${header}`);
+    const size = Number(header.split(' ')[2]);
     const content = objects.subarray(headerEnd + 1, headerEnd + 1 + size);
     offset = headerEnd + 2 + size;
     // Text that Windows tools save as UTF-16 starts with this byte-order mark and is full of zero bytes. The commit check
