@@ -285,6 +285,23 @@ test('names: a control character in a file name does not split it', (t) => {
   );
 });
 
+test('names: control characters in a name are escaped in the output, so Actions reads no command from it', (t) => {
+  const { root, git, commit } = createRepo(t);
+  const base = commit('docs: start', { 'a.txt': 'a\n' });
+  stage(git, root, '100644', 'shot\n::error::injected.png', Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1]));
+  git(['commit', '-q', '-m', 'docs: add image']);
+  const ci = runCli(root, ['--commits', `${base}..HEAD`], { env: { GITHUB_ACTIONS: 'true' } });
+  assert.equal(ci.status, 0, ci.stderr);
+  assert.match(ci.stdout, /::notice title=New or changed images::.*shot\\x0a::error::injected\.png/);
+  assert.doesNotMatch(`${ci.stdout}${ci.stderr}`, /^::error::/m);
+
+  stage(git, root, '100644', 'notes\n::error::injected.md', `${posixHome}\n`);
+  const flagged = runCli(root, ['--tree']);
+  assert.equal(flagged.status, 1);
+  assert.match(flagged.stderr, /notes\\x0a::error::injected\.md:1 {2}local path/);
+  assert.doesNotMatch(flagged.stderr, /^::error::/m);
+});
+
 function runCli(root, args, { input = '', env = {}, directory = scriptDirectory } = {}) {
   return spawnSync(process.execPath, [path.join(directory, 'check-private-info.mjs'), ...args], {
     cwd: root,

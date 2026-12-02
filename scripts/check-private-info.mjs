@@ -318,9 +318,17 @@ function inCi() {
   return process.env.GITHUB_ACTIONS === 'true';
 }
 
+/**
+ * A file name may hold a newline, and Actions reads a printed line that starts with "::" as a workflow command, so every
+ * name and value is printed with its control characters escaped.
+ */
+function printable(text) {
+  return text.replace(/[\x00-\x1f\x7f]/g, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, '0')}`);
+}
+
 /** A location holds a file name, which may itself be one of the findings. */
 function shownLocation(location, rules) {
-  return inCi() && scanLine(location, rules).length > 0 ? '(location hidden: its file name is flagged)' : location;
+  return inCi() && scanLine(location, rules).length > 0 ? '(location hidden: its file name is flagged)' : printable(location);
 }
 
 function readAllowList() {
@@ -342,7 +350,7 @@ function report(findings, rules) {
   const showValues = !inCi();
   console.error(`Found ${findings.length} item(s) that look like private information:`);
   for (const { location, kind, match } of findings.slice(0, MAX_PRINTED)) {
-    console.error(`  ${shownLocation(location, rules)}  ${LABELS[kind]}${showValues ? `  ${match}` : ''}`);
+    console.error(`  ${shownLocation(location, rules)}  ${LABELS[kind]}${showValues ? `  ${printable(match)}` : ''}`);
   }
   if (findings.length > MAX_PRINTED) console.error(`  ... and ${findings.length - MAX_PRINTED} more`);
   console.error('How to fix:');
@@ -384,7 +392,7 @@ function main() {
   // The list prints image names as they are, so it waits until no name has been flagged.
   const images = revs.length && findings.length === 0 ? changedImages(revs, root) : [];
   if (images.length) {
-    const note = `Check these images for private details before merging: ${images.join(', ')}`;
+    const note = `Check these images for private details before merging: ${images.map(printable).join(', ')}`;
     console.log(inCi() ? `::notice title=New or changed images::${note}` : `Note: ${note}`);
   }
 }
