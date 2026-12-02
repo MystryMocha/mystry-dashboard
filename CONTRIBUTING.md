@@ -45,7 +45,7 @@ For details, see [docs/development.md](docs/development.md) and [docs/getting-st
 - TypeScript + ESM; match the style of the surrounding files.
 - When adding types shared by the frontend and backend, change `packages/shared` first, then build shared.
 - Reads and writes on instance paths must go through the existing path validation (see `apps/server/src/utils/path.ts` / `file-service`); do not join unvalidated paths yourself.
-- Do not commit `.env`, `data/`, secrets or absolute paths from your machine. The Quality Gate checks for local paths, private network addresses and personal emails; if it flags one, replace it with a placeholder (see [Checks and CI](docs/development.md#checks-and-ci)).
+- Do not commit `.env`, `data/`, secrets or absolute paths from your machine. The Quality Gate checks for local paths, private network addresses and personal emails; [Checks and CI](docs/development.md#checks-and-ci) describes the check and how to fix a finding.
 - Avoid unrelated refactors and repository-wide reformatting.
 
 ## User-Facing Text

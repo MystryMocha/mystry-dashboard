@@ -45,7 +45,7 @@ Windows PowerShell 使用 `npm.cmd`，仓库内管理器以 `.\mdash.cmd` 运行
 - TypeScript + ESM；与周围文件风格保持一致。
 - 新增前后端共用类型时，先改 `packages/shared`，再构建 shared。
 - 涉及实例路径的读写须经现有路径校验（见 `apps/server/src/utils/path.ts` / `file-service`），禁止自行拼接未经校验的路径。
-- 不得提交 `.env`、`data/`、密钥或本机绝对路径。Quality Gate 会检查本机路径、私有网络地址与个人邮箱，被拦下时改成占位值（见 [检查与 CI](docs/development.zh-CN.md#检查与-ci)）。
+- 不得提交 `.env`、`data/`、密钥或本机绝对路径。Quality Gate 会检查本机路径、私有网络地址与个人邮箱，检查内容与处理办法见 [检查与 CI](docs/development.zh-CN.md#检查与-ci)。
 - 避免无关重构与全仓库格式化。
 
 ## 用户可见文案
