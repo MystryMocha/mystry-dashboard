@@ -168,15 +168,20 @@ export function checkTree(rules, cwd) {
 }
 
 /**
+ * User config such as log.showSignature, diff.noprefix or color.diff would change the output parsed from this. A merge shows
+ * no diff by default, so a value or image added while resolving one would slip through; first-parent shows what it brought in.
+ */
+function gitLog(args, revs, cwd) {
+  return git(['-c', 'core.quotePath=false', 'log', '--no-show-signature', '--no-color', '--diff-merges=first-parent', ...args, ...revs], cwd);
+}
+
+/**
  * Checks commit messages, author and committer identities, and the lines each commit adds. Removed lines are skipped,
  * so a commit that deletes an old value passes. `revs` is passed to git log as is, e.g. ['base..head'].
  */
 export function checkCommits(revs, rules, cwd) {
   const findings = [];
-  // User config such as log.showSignature, diff.noprefix or color.diff would change the output parsed below.
-  const log = (args) => git(['-c', 'core.quotePath=false', 'log', '--no-show-signature', '--no-color', ...args, ...revs], cwd);
-
-  for (const record of log(['--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x1e']).split('\x1e')) {
+  for (const record of gitLog(['--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x1e'], revs, cwd).split('\x1e')) {
     const [sha, authorName, authorEmail, committerName, committerEmail, message] = record.trimStart().split('\0');
     if (!sha) continue;
     const commit = `commit ${sha.slice(0, 7)}`;
@@ -187,17 +192,11 @@ export function checkCommits(revs, rules, cwd) {
     findings.push(...scanText(message, rules, `${commit} message`));
   }
 
-  // git log shows no diff for a merge by default, so a value added while resolving a merge would slip through.
-  const diff = log([
-    '--format=%x1e%H',
-    '-p',
-    '-U0',
-    '--diff-merges=first-parent',
-    '--no-ext-diff',
-    '--no-textconv',
-    '--src-prefix=a/',
-    '--dst-prefix=b/',
-  ]);
+  const diff = gitLog(
+    ['--format=%x1e%H', '-p', '-U0', '--no-ext-diff', '--no-textconv', '--src-prefix=a/', '--dst-prefix=b/'],
+    revs,
+    cwd,
+  );
   let commit = '';
   let file = null;
   let inHunk = false;
@@ -226,7 +225,7 @@ export function checkCommits(revs, rules, cwd) {
 }
 
 export function changedImages(revs, cwd) {
-  const names = git(['-c', 'core.quotePath=false', 'log', '--format=', '--name-only', '--diff-filter=AM', ...revs], cwd);
+  const names = gitLog(['--format=', '--name-only', '--diff-filter=AM'], revs, cwd);
   return [...new Set(names.split(/\r?\n/).filter((name) => IMAGE_FILE.test(name)))].sort();
 }
 

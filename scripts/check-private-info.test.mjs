@@ -171,7 +171,8 @@ test('commits: a line added while resolving a merge is checked', (t) => {
   commit('docs: main', { 'c.txt': 'c\n' });
   git(['merge', '-q', '--no-ff', '--no-commit', 'side']);
   fs.writeFileSync(path.join(root, 'merged.txt'), `${posixHome}\n`);
-  git(['add', 'merged.txt']);
+  fs.writeFileSync(path.join(root, 'merged.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1]));
+  git(['add', 'merged.txt', 'merged.png']);
   git(['commit', '-q', '-m', 'Merge branch side']);
   const merge = git(['rev-parse', '--short=7', 'HEAD']);
 
@@ -179,6 +180,7 @@ test('commits: a line added while resolving a merge is checked', (t) => {
     checkCommits([`${base}..HEAD`], rules, root).map((finding) => `${finding.location} ${finding.kind}`),
     [`merged.txt:1 (commit ${merge}) path`],
   );
+  assert.deepEqual(changedImages([`${base}..HEAD`], root), ['merged.png']);
 });
 
 test('tree: text files are checked line by line, binary files are skipped, a link is checked by its target', (t) => {
