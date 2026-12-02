@@ -48,6 +48,9 @@ jobs:
             range="$BASE_SHA..$HEAD_SHA"
           elif git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
             range="$BEFORE_SHA..$GITHUB_SHA"
+          elif [ -n "${BEFORE_SHA//0/}" ]; then
+            # Not empty (a manual run) and not all zeros (a new branch): main was force-pushed and its old head is gone.
+            echo "::warning title=Commits not checked::The previous head of main is gone, so only tracked files were checked."
           fi
           if [ -n "$range" ]; then
             node scripts/check-private-info.mjs --tree --commits "$range"
