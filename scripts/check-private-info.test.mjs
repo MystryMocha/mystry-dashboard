@@ -42,6 +42,13 @@ test('home-directory paths are flagged; placeholders and code paths pass', () =>
     `explorer ${['', '', 'wsl$', 'Ubuntu', 'home', 'alice'].join('\\')}`,
     `"${['', '', 'wsl.localhost', 'Ubuntu', 'home', 'alice'].join('\\\\')}"`,
     `scp world.zip backup:${posixHome}`,
+    `[notes](file://${posixHome}/notes.md)`,
+    `file:///${windowsHome}`,
+    `file:///${windowsHome.replaceAll('\\', '/')}`,
+    `file://${windowsHome}`,
+    `ls ${['', 'mnt', 'c', 'users', 'alice'].join('/')}`,
+    `ls ${['', 'mnt', 'C', 'Users', 'alice'].join('/')}`,
+    `cd ${['', '', 'wsl.localhost', 'Ubuntu', 'home', 'alice'].join('/')}`,
   ]) {
     assert.deepEqual(kinds(line), ['path'], line);
   }

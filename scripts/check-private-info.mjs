@@ -15,11 +15,11 @@ import { isMainModule } from './is-main-module.mjs';
 
 const CHECKED_RANGES = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10'].map(parseCidr);
 
-// A path counts only from its start, so code paths such as components/home/... do not match. Kept as one pattern so that
-// C:/Users/<name> is reported once, not a second time as /Users/<name>. Doubled backslashes are the escaped form in JSON and code;
-// /c/Users is how Git Bash writes the Windows profile, /mnt/c/Users how WSL does.
+// A path counts only from its start (or right after file://), so code paths such as components/home/... do not match. Kept as
+// one pattern so that C:/Users/<name> is reported once, not a second time as /Users/<name>. Doubled backslashes are the escaped
+// form in JSON and code; /c/Users is how Git Bash writes the Windows profile, /mnt/c/Users how WSL does, //wsl$/ how Node does.
 const HOME_PATH =
-  /(?<![\w.$%~\\/-])(?:[A-Za-z]:(?:\\{1,2}|\/)(?:Users|users|USERS)|\/(?:(?:mnt\/)?[a-z]\/Users|home|Users)|\\{2,4}wsl(?:\$|\.localhost)\\{1,2}[^\\\s]+\\{1,2}home)(?:\\{1,2}|\/)([^\\/\s"'`<>|:*?]+)/g;
+  /(?:(?<=file:\/{2,3})|(?<![\w.$%~\\/-]))(?:[A-Za-z]:(?:\\{1,2}|\/)(?:Users|users|USERS)|\/(?:(?:mnt\/)?[A-Za-z]\/(?:Users|users|USERS)|home|Users)|(?:\\{2,4}|\/\/)wsl(?:\$|\.localhost)(?:\\{1,2}|\/)[^\\/\s]+(?:\\{1,2}|\/)home)(?:\\{1,2}|\/)([^\\/\s"'`<>|:*?]+)/g;
 const SYSTEM_PROFILES = new Set(['public', 'default']);
 
 // Octets above 255 and dotted numbers inside longer runs (version numbers, certificate OIDs) are not addresses.
