@@ -105,7 +105,7 @@ npm run build -w @mystry/shared
 - 锁文件只记录官方地址。若本机 npm 配置了镜像，安装新依赖后运行 `npm run lockfile:fix`。
 - 完整门禁：`npm run verify`。在 Windows PowerShell 终端中直接执行时，使用 `npm.cmd run verify`。
 - 远程 CI：Quality Gate（`.github/workflows/quality.yml`）在推送到 `main` 和每个 PR 时，于 `ubuntu-latest` 与 `windows-2025` 上各执行一次 `npm ci` 与 `npm run verify`。
-- 个人信息：在此之前，Linux 作业先运行 `scripts/check-private-info.mjs`。跟踪的文件内容或文件名中出现用户目录路径、[`scripts/private-info-allow.json`](../scripts/private-info-allow.json) 以外的私有 IPv4 地址或个人邮箱时失败。`package-lock.json` 不查邮箱：npm 会把依赖的弃用提示抄进其中，提示里可能有维护者的邮箱。PR 上还检查每个新提交的提交信息、新增行、改动的文件名与提交邮箱（仅限 GitHub noreply），以及 PR 标题与描述（每次编辑后重新检查），并列出新增或改动的图片供人工查看；推送到 `main` 时以同样方式检查推送的提交，包括合并时写下的提交信息。CI 日志只写出每处发现的位置与类别，不写出原值；要看原值，在本机运行该脚本。被拦下的值改成占位值；确需新增私有网段时写进白名单，并注明用途。如需每次推送前检查提交，在 `.git/hooks/pre-push` 中调用 `node scripts/check-private-info.mjs --pre-push "$1"`（git 以 `$1` 传入远端名，只检查该远端尚没有的提交）；`--deny-file <路径>` 另读一份放在仓库外的精确值清单。
+- 个人信息：在此之前，Linux 作业先运行 `scripts/check-private-info.mjs`。跟踪的文件内容或文件名中出现用户目录路径、[`scripts/private-info-allow.json`](../scripts/private-info-allow.json) 以外的私有或组网 IPv4 地址（10/8、172.16/12、192.168/16、100.64/10）或个人邮箱时失败。`package-lock.json` 不查邮箱：npm 会把依赖的弃用提示抄进其中，提示里可能有维护者的邮箱。PR 上还检查每个新提交的提交信息、新增行、改动的文件名与提交邮箱（仅限 GitHub noreply），以及 PR 标题与描述（每次编辑后重新检查），并列出新增或改动的图片供人工查看；推送到 `main` 时以同样方式检查推送的提交，包括合并时写下的提交信息。CI 日志只写出每处发现的位置与类别，不写出原值；要看原值，在本机运行 `node scripts/check-private-info.mjs --tree --commits origin/main..HEAD`。被拦下的值改成占位值；确需新增私有网段时写进白名单，并注明用途。如需每次推送前检查提交，在 `.git/hooks/pre-push` 中调用 `node scripts/check-private-info.mjs --pre-push "$1"`（git 以 `$1` 传入远端名，只检查该远端尚没有的提交；远端已有哪些提交按它的远程跟踪分支判断，新加的远端要先 fetch 一次再推送）；`--deny-file <路径>` 另读一份放在仓库外的精确值清单。
 
 ## 本地验证清单
 
