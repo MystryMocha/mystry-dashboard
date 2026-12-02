@@ -1,0 +1,216 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import {
+  changedImages,
+  checkCommits,
+  checkTree,
+  parseAllowList,
+  parseCidr,
+  parseDenyList,
+  prePushRevs,
+  scanLine,
+} from './check-private-info.mjs';
+
+const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
+const rules = {
+  allowedRanges: parseAllowList(fs.readFileSync(path.join(scriptDirectory, 'private-info-allow.json'), 'utf8')),
+  denied: [],
+};
+const kinds = (line, ruleSet = rules) => scanLine(line, ruleSet).map((finding) => finding.kind);
+
+// Values the check must flag are assembled at runtime, so the repository scan does not flag this file itself.
+const privateAddress = [10, 20, 30, 40].join('.');
+const windowsHome = ['C:', 'Users', 'alice', 'project'].join('\\');
+const posixHome = ['', 'home', 'alice', 'project'].join('/');
+const personalEmail = ['alice', 'mail.example-isp.net'].join('@');
+const noreply = '1+tester@users.noreply.github.com';
+
+test('home-directory paths are flagged; placeholders and code paths pass', () => {
+  for (const line of [
+    `cd ${windowsHome}`,
+    `"dataDir": "${windowsHome.replaceAll('\\', '\\\\')}"`,
+    `cd ${windowsHome.replaceAll('\\', '/')}`,
+    `cd ${posixHome}`,
+    `open ${['', 'Users', 'alice', 'Desktop'].join('/')}`,
+    `ls ${['', 'mnt', 'c', 'Users', 'alice'].join('/')}`,
+    `explorer ${['', '', 'wsl$', 'Ubuntu', 'home', 'alice'].join('\\')}`,
+    `"${['', '', 'wsl.localhost', 'Ubuntu', 'home', 'alice'].join('\\\\')}"`,
+    `scp world.zip backup:${posixHome}`,
+  ]) {
+    assert.deepEqual(kinds(line), ['path'], line);
+  }
+  for (const line of [
+    'C:\\Users\\<user>\\AppData\\Local',
+    'cd $HOME/mystry',
+    '%USERPROFILE%\\mystry',
+    'C:\\Users\\Public\\Documents',
+    'cd /home/<user>/mystry',
+    'const dir = `/home/${user}`;',
+    'apps/web/src/components/home/alice.tsx',
+    'https://example.com/home/alice',
+  ]) {
+    assert.deepEqual(kinds(line), [], line);
+  }
+});
+
+test('private addresses outside the allowed ranges are flagged; allowed, public and non-address numbers pass', () => {
+  for (const line of [`host ${privateAddress}:25565`, `${[172, 31, 0, 9].join('.')}/20`, [100, 100, 100, 100].join('.')]) {
+    assert.deepEqual(kinds(line), ['address'], line);
+  }
+  for (const line of [
+    'http://192.168.1.20:3000/',
+    'virtualIp: 10.126.12.1',
+    '203.0.113.10 and 8.8.8.8',
+    '100.128.0.1',
+    `v${privateAddress}`,
+    `oid ${privateAddress}.5`,
+    '10.20.30.400',
+  ]) {
+    assert.deepEqual(kinds(line), [], line);
+  }
+});
+
+test('personal emails are flagged; noreply, example domains and package versions pass', () => {
+  assert.deepEqual(kinds(`contact ${personalEmail}`), ['email']);
+  for (const line of [
+    noreply,
+    'noreply@github.com',
+    'git clone git@github.com:owner/repo.git',
+    'Signed-off-by: dependabot[bot] <support@github.com>',
+    'admin@example.com',
+    'ops@mail.example.org',
+    'npm i react@18.3.1 @mystry/shared',
+  ]) {
+    assert.deepEqual(kinds(line), [], line);
+  }
+  const deprecated = `"deprecated": "Old versions are not supported. Contact ${personalEmail}"`;
+  assert.deepEqual(scanLine(deprecated, rules, 'package-lock.json'), []);
+  assert.deepEqual(scanLine(`"resolved": "http://${privateAddress}:4873/x.tgz"`, rules, 'package-lock.json').map((f) => f.kind), ['address']);
+});
+
+test('local list entries match anywhere in a line, ignoring case', () => {
+  const denied = parseDenyList('# machine names\n\n  Mocha-PC  \r\n');
+  assert.deepEqual(denied, ['mocha-pc']);
+  assert.deepEqual(scanLine('built on MOCHA-pc yesterday', { ...rules, denied }), [{ kind: 'listed', match: 'mocha-pc' }]);
+});
+
+test('each allowed range must say what it is for and be a network address', () => {
+  assert.throws(() => parseAllowList('{ "ranges": [{ "cidr": "192.168.1.0/24" }] }'), /use/);
+  assert.throws(() => parseAllowList('{ "ranges": [{ "cidr": "192.168.1.0/24", "use": " " }] }'), /use/);
+  assert.throws(() => parseAllowList('{}'), /ranges/);
+  assert.throws(() => parseCidr('192.168.1.5/24'), /network address/);
+  assert.throws(() => parseCidr('192.168.1.0/33'), /Not an IPv4 range/);
+});
+
+test('pre-push input: deleting a remote branch is skipped, everything else is checked against the remotes', () => {
+  const [a, b, zero] = ['a', 'b', '0'].map((digit) => digit.repeat(40));
+  assert.deepEqual(prePushRevs(`refs/heads/x ${a} refs/heads/x ${zero}\n(delete) ${zero} refs/heads/y ${b}\n`), [a, '--not', '--remotes']);
+  assert.deepEqual(prePushRevs(''), []);
+});
+
+function createRepo(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mystry-private-info-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const git = (args, email = noreply) => {
+    const identity = { GIT_AUTHOR_NAME: 'Tester', GIT_AUTHOR_EMAIL: email, GIT_COMMITTER_NAME: 'Tester', GIT_COMMITTER_EMAIL: email };
+    const result = spawnSync('git', ['-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], {
+      cwd: root,
+      encoding: 'utf8',
+      env: { ...process.env, ...identity },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.trim();
+  };
+  git(['init', '-q']);
+  const commit = (message, files, email) => {
+    for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(root, name), content);
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', message], email);
+    return git(['rev-parse', '--short=7', 'HEAD']);
+  };
+  return { root, git, commit };
+}
+
+test('commits: added lines, messages and identities are checked; removed lines are not', (t) => {
+  const { root, commit } = createRepo(t);
+  const base = commit('docs: start', { 'a.txt': `old ${privateAddress}\n` });
+  const added = commit('docs: add notes', { 'a.txt': 'cleaned\n', 'b.md': `one\nsee ${posixHome}\n++ ${privateAddress}\n` });
+  const message = commit(`fix: copied from ${windowsHome}`, { 'c.txt': 'x\n' }, personalEmail);
+  commit('docs: add screenshot', { 'shot.png': Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1]) });
+
+  const range = [`${base}..HEAD`];
+  const found = checkCommits(range, rules, root).map((finding) => `${finding.location} ${finding.kind}`);
+  assert.deepEqual(found.sort(), [
+    `b.md:2 (commit ${added}) path`,
+    `b.md:3 (commit ${added}) address`,
+    `commit ${message} author identity`,
+    `commit ${message} committer identity`,
+    `commit ${message} message:1 path`,
+  ]);
+  assert.deepEqual(changedImages(range, root), ['shot.png']);
+
+  const listed = checkCommits(range, { ...rules, denied: ['tester'] }, root).filter((finding) => finding.kind === 'listed');
+  assert.equal(listed.length, 6, 'author and committer of each of the three commits');
+});
+
+test('commits: a line added while resolving a merge is checked', (t) => {
+  const { root, git, commit } = createRepo(t);
+  const base = commit('docs: start', { 'a.txt': 'a\n' });
+  git(['switch', '-q', '-c', 'side']);
+  commit('docs: side', { 'b.txt': 'b\n' });
+  git(['switch', '-q', '-']);
+  commit('docs: main', { 'c.txt': 'c\n' });
+  git(['merge', '-q', '--no-ff', '--no-commit', 'side']);
+  fs.writeFileSync(path.join(root, 'merged.txt'), `${posixHome}\n`);
+  git(['add', 'merged.txt']);
+  git(['commit', '-q', '-m', 'Merge branch side']);
+  const merge = git(['rev-parse', '--short=7', 'HEAD']);
+
+  assert.deepEqual(
+    checkCommits([`${base}..HEAD`], rules, root).map((finding) => `${finding.location} ${finding.kind}`),
+    [`merged.txt:1 (commit ${merge}) path`],
+  );
+});
+
+test('tree: text files are checked line by line and binary files are skipped', (t) => {
+  const { root, commit } = createRepo(t);
+  commit('docs: start', { 'notes.md': `fine\n${posixHome}\n`, 'blob.bin': Buffer.concat([Buffer.from([0]), Buffer.from(privateAddress)]) });
+  assert.deepEqual(
+    checkTree(rules, root).map((finding) => `${finding.location} ${finding.kind}`),
+    ['notes.md:2 path'],
+  );
+});
+
+test('command line: exit code 1 with findings, local list and pull request text are checked', (t) => {
+  const { root, commit } = createRepo(t);
+  const head = commit('docs: start', { 'notes.md': 'fine\n' });
+  const run = (args, { input = '', env = {} } = {}) =>
+    spawnSync(process.execPath, [path.join(scriptDirectory, 'check-private-info.mjs'), ...args], {
+      cwd: root,
+      input,
+      encoding: 'utf8',
+      env: { ...process.env, PR_TITLE: '', PR_BODY: '', ...env },
+    });
+
+  const clean = run(['--tree']);
+  assert.equal(clean.status, 0, clean.stderr);
+  assert.notEqual(run([]).status, 0, 'no mode checks nothing, so it must not pass');
+
+  const title = run(['--tree'], { env: { PR_TITLE: `fix: reach ${privateAddress}` } });
+  assert.equal(title.status, 1);
+  assert.match(title.stderr, /pull request title:1 {2}private address/);
+  assert.match(title.stderr, /How to fix/);
+
+  const listFile = path.join(root, 'private-values.txt');
+  fs.writeFileSync(listFile, 'tester\n');
+  const pushed = run(['--pre-push', '--deny-file', listFile], { input: `refs/heads/main ${head} refs/heads/main ${'0'.repeat(40)}\n` });
+  assert.equal(pushed.status, 1);
+  assert.match(pushed.stderr, /value on the local list {2}tester/);
+
+  assert.notEqual(run(['--pre-push', '--deny-file', path.join(root, 'missing.txt')]).status, 0);
+});

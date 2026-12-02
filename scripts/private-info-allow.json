@@ -1,0 +1,20 @@
+{
+  "ranges": [
+    { "cidr": "192.168.0.0/24", "use": "Example home LAN (a common router default) in tests." },
+    { "cidr": "192.168.1.0/24", "use": "Example home LAN (the most common router default) in docs and tests." },
+    { "cidr": "192.168.3.0/24", "use": "A neighbouring home subnet that subnet-restriction tests expect to be rejected." },
+    { "cidr": "192.168.56.0/24", "use": "Default host-only adapter subnet of virtual machine software, in interface tests." },
+    { "cidr": "172.16.0.0/24", "use": "Example LAN or cloud VPC address at the start of 172.16.0.0/12, in tests." },
+    { "cidr": "172.17.0.0/24", "use": "Docker's default bridge network, in interface tests." },
+    { "cidr": "172.20.1.5/32", "use": "An address in the middle of 172.16.0.0/12, so interface classification is not tested with a prefix match only." },
+    { "cidr": "172.24.0.0/24", "use": "Example WSL virtual adapter address in interface tests." },
+    { "cidr": "10.0.0.0/24", "use": "Example LAN (a common router default) in tests." },
+    { "cidr": "10.8.0.0/24", "use": "OpenVPN's default subnet, for the /32 VPN interface test." },
+    { "cidr": "10.126.0.0/16", "use": "Instance virtual LANs: the panel gives each instance 10.126.<n>.1 (apps/server/src/services/lan-config.ts)." },
+    { "cidr": "10.127.0.0/24", "use": "The panel's built-in network: the panel is 10.127.0.1 (PANEL_NETWORK_VIRTUAL_IP) and other devices get 10.127.0.x." },
+    { "cidr": "100.64.0.0/24", "use": "Example overlay-network addresses at the start of 100.64.0.0/10, in tests." },
+    { "cidr": "100.101.3.4/32", "use": "An overlay address in the middle of 100.64.0.0/10, so the whole-range rule is not tested with a prefix match only." },
+    { "cidr": "100.101.8.9/32", "use": "A second overlay address in the middle of 100.64.0.0/10, in interface-listing tests." },
+    { "cidr": "100.127.255.254/32", "use": "Last usable address of 100.64.0.0/10, for the range-boundary test." }
+  ]
+}

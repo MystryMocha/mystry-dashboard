@@ -1,0 +1,278 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import process from 'node:process';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { isMainModule } from './is-main-module.mjs';
+
+/**
+ * Keeps details of the maintainer's machines out of the public repository: home-directory paths, private and overlay-network
+ * addresses, and personal emails. Only generic patterns live here. Exact values (user names, host names, real addresses) stay
+ * in a local list passed with --deny-file, because writing them into a public check would publish them.
+ * A branch is public as soon as it is pushed, so a local pre-push hook is the real guard; CI can only keep it out of main.
+ */
+
+const CHECKED_RANGES = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '100.64.0.0/10'].map(parseCidr);
+
+// A path counts only from its start, so code paths such as components/home/... do not match. Kept as one pattern so that
+// C:/Users/<name> is reported once, not a second time as /Users/<name>. Doubled backslashes are the escaped form in JSON and code.
+const HOME_PATH =
+  /(?<![\w.$%~\\/-])(?:[A-Za-z]:(?:\\{1,2}|\/)(?:Users|users|USERS)|\/(?:mnt\/[a-z]\/Users|home|Users)|\\{2,4}wsl(?:\$|\.localhost)\\{1,2}[^\\\s]+\\{1,2}home)(?:\\{1,2}|\/)([^\\/\s"'`<>|:*?]+)/g;
+const SYSTEM_PROFILES = new Set(['public', 'default']);
+
+// Octets above 255 and dotted numbers inside longer runs (version numbers, certificate OIDs) are not addresses.
+const IPV4_PATTERN = /(?<![\w.])(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?!\w|\.\d)/g;
+const EMAIL_PATTERN = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}(?![\w-])/g;
+// npm copies registry metadata such as deprecation notices into the lockfile, and those can carry a maintainer's email.
+const THIRD_PARTY_EMAILS = new Set(['package-lock.json']);
+const IMAGE_FILE = /\.(?:png|jpe?g|gif|webp|avif|bmp|ico|svg)$/i;
+
+const LABELS = {
+  path: 'local path',
+  address: 'private address',
+  email: 'email',
+  identity: 'commit email',
+  listed: 'value on the local list',
+};
+const HINTS = {
+  path: 'write $HOME/... or C:\\Users\\<user>\\... instead.',
+  address:
+    'use a range listed in scripts/private-info-allow.json, or 192.0.2.x in documentation. If a new private range is really needed, add it there and say what it is for.',
+  email: 'use <name>@users.noreply.github.com or an example.com address.',
+  identity: 'set git user.email to your GitHub noreply address, then rewrite these commits.',
+  listed: 'replace it with a placeholder. The value is on the list passed with --deny-file.',
+};
+const MAX_PRINTED = 50;
+
+function toInt(octets) {
+  return octets.reduce((value, octet) => value * 256 + octet, 0);
+}
+
+export function parseCidr(text) {
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\/(\d{1,2})$/.exec(String(text));
+  const octets = match ? match.slice(1, 5).map(Number) : [];
+  const prefix = match ? Number(match[5]) : NaN;
+  if (!match || octets.some((octet) => octet > 255) || prefix > 32) throw new Error(`Not an IPv4 range: ${text}`);
+  const mask = prefix === 0 ? 0 : (0xffffffff << (32 - prefix)) >>> 0;
+  const base = toInt(octets);
+  if (((base & mask) >>> 0) !== base) throw new Error(`${text} is not a network address`);
+  return { base, mask };
+}
+
+function inRange(address, range) {
+  return ((address & range.mask) >>> 0) === range.base;
+}
+
+/** Every allowed range has to say what it is for, so a new one in a pull request can be judged from the diff. */
+export function parseAllowList(jsonText) {
+  const { ranges } = JSON.parse(jsonText);
+  if (!Array.isArray(ranges)) throw new Error('private-info-allow.json needs a "ranges" array');
+  return ranges.map((entry) => {
+    if (typeof entry?.use !== 'string' || !entry.use.trim()) throw new Error(`${entry?.cidr}: say in "use" what the range is for`);
+    return parseCidr(entry.cidr);
+  });
+}
+
+export function parseDenyList(text) {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim().toLowerCase())
+    .filter((line) => line && !line.startsWith('#'));
+}
+
+function isPlaceholderUser(name) {
+  return /^(?:[<$%{]|\.+$)/.test(name) || SYSTEM_PROFILES.has(name.toLowerCase());
+}
+
+function isNoreply(email) {
+  const lower = email.toLowerCase();
+  return lower === 'noreply@github.com' || lower.endsWith('@users.noreply.github.com');
+}
+
+// GitHub's own addresses (git@github.com in remote URLs, support@github.com in bot sign-offs) are not anyone's personal email.
+function isAllowedEmail(email) {
+  return /@(?:(?:[\w-]+\.)*example\.(?:com|org|net)|(?:users\.noreply\.)?github\.com)$/i.test(email);
+}
+
+function findDenied(text, denied) {
+  const lower = text.toLowerCase();
+  return denied.filter((value) => lower.includes(value)).map((value) => ({ kind: 'listed', match: value }));
+}
+
+export function scanLine(line, { allowedRanges, denied }, file = '') {
+  const found = [];
+  for (const match of line.matchAll(HOME_PATH)) {
+    if (!isPlaceholderUser(match[1])) found.push({ kind: 'path', match: match[0] });
+  }
+  for (const match of line.matchAll(IPV4_PATTERN)) {
+    const octets = match.slice(1, 5).map(Number);
+    if (octets.some((octet) => octet > 255)) continue;
+    const address = toInt(octets);
+    if (CHECKED_RANGES.some((range) => inRange(address, range)) && !allowedRanges.some((range) => inRange(address, range))) {
+      found.push({ kind: 'address', match: match[0] });
+    }
+  }
+  for (const match of THIRD_PARTY_EMAILS.has(file) ? [] : line.matchAll(EMAIL_PATTERN)) {
+    if (!isAllowedEmail(match[0])) found.push({ kind: 'email', match: match[0] });
+  }
+  found.push(...findDenied(line, denied));
+  return found;
+}
+
+/** Returns findings whose location is "<label>:<line>"; for a file the label is its repository path. */
+export function scanText(text, rules, label) {
+  return text.split(/\r?\n/).flatMap((line, index) =>
+    scanLine(line, rules, label).map((finding) => ({ location: `${label}:${index + 1}`, ...finding })),
+  );
+}
+
+function git(args, cwd) {
+  const result = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024 });
+  if (result.error) throw result.error;
+  if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr.trim()}`);
+  return result.stdout;
+}
+
+export function checkTree(rules, cwd) {
+  const findings = [];
+  for (const file of git(['ls-files', '-z'], cwd).split('\0').filter(Boolean)) {
+    const content = fs.readFileSync(path.join(cwd, file));
+    // Same test git uses to call a file binary.
+    if (content.subarray(0, 8000).includes(0)) continue;
+    findings.push(...scanText(content.toString('utf8'), rules, file));
+  }
+  return findings;
+}
+
+/**
+ * Checks commit messages, author and committer identities, and the lines each commit adds. Removed lines are skipped,
+ * so a commit that deletes an old value passes. `revs` is passed to git log as is, e.g. ['base..head'].
+ */
+export function checkCommits(revs, rules, cwd) {
+  const findings = [];
+  // User config such as log.showSignature, diff.noprefix or color.diff would change the output parsed below.
+  const log = (args) => git(['-c', 'core.quotePath=false', 'log', '--no-show-signature', '--no-color', ...args, ...revs], cwd);
+
+  for (const record of log(['--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x1e']).split('\x1e')) {
+    const [sha, authorName, authorEmail, committerName, committerEmail, message] = record.trimStart().split('\0');
+    if (!sha) continue;
+    const commit = `commit ${sha.slice(0, 7)}`;
+    for (const [role, name, email] of [['author', authorName, authorEmail], ['committer', committerName, committerEmail]]) {
+      if (!isNoreply(email)) findings.push({ location: `${commit} ${role}`, kind: 'identity', match: email });
+      for (const finding of findDenied(`${name} <${email}>`, rules.denied)) findings.push({ location: `${commit} ${role}`, ...finding });
+    }
+    findings.push(...scanText(message, rules, `${commit} message`));
+  }
+
+  // git log shows no diff for a merge by default, so a value added while resolving a merge would slip through.
+  const diff = log([
+    '--format=%x1e%H',
+    '-p',
+    '-U0',
+    '--diff-merges=first-parent',
+    '--no-ext-diff',
+    '--no-textconv',
+    '--src-prefix=a/',
+    '--dst-prefix=b/',
+  ]);
+  let commit = '';
+  let file = null;
+  let inHunk = false;
+  let lineNumber = 0;
+  for (const line of diff.split(/\r?\n/)) {
+    // Inside a hunk every line starts with +, -, space or backslash; an added line that itself starts with "+++" is still content.
+    if (inHunk && /^[-+ \\]/.test(line)) {
+      if (line[0] === '+' && file) {
+        for (const finding of scanLine(line.slice(1), rules, file)) {
+          findings.push({ location: `${file}:${lineNumber} (${commit})`, ...finding });
+        }
+      }
+      if (line[0] === '+' || line[0] === ' ') lineNumber += 1;
+      continue;
+    }
+    inHunk = false;
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    if (line.startsWith('\x1e')) commit = `commit ${line.slice(1, 8)}`;
+    else if (line.startsWith('+++ ')) file = line === '+++ /dev/null' ? null : line.slice('+++ b/'.length);
+    else if (hunk) {
+      inHunk = true;
+      lineNumber = Number(hunk[1]);
+    }
+  }
+  return findings;
+}
+
+export function changedImages(revs, cwd) {
+  const names = git(['-c', 'core.quotePath=false', 'log', '--format=', '--name-only', '--diff-filter=AM', ...revs], cwd);
+  return [...new Set(names.split(/\r?\n/).filter((name) => IMAGE_FILE.test(name)))].sort();
+}
+
+/**
+ * Reads what git passes a pre-push hook on stdin ("<local ref> <local sha> <remote ref> <remote sha>" per line) and returns
+ * the revisions that are not on any remote yet. Deleting a remote branch pushes nothing, so it is skipped.
+ */
+export function prePushRevs(input) {
+  const shas = input
+    .split(/\r?\n/)
+    .map((line) => line.trim().split(/\s+/)[1])
+    .filter((sha) => sha && !/^0+$/.test(sha));
+  return shas.length ? [...new Set(shas), '--not', '--remotes'] : [];
+}
+
+function report(findings) {
+  if (findings.length === 0) {
+    console.log('No local paths, private addresses or personal emails found.');
+    return;
+  }
+  console.error(`Found ${findings.length} item(s) that look like private information:`);
+  for (const { location, kind, match } of findings.slice(0, MAX_PRINTED)) console.error(`  ${location}  ${LABELS[kind]}  ${match}`);
+  if (findings.length > MAX_PRINTED) console.error(`  ... and ${findings.length - MAX_PRINTED} more`);
+  console.error('How to fix:');
+  for (const kind of Object.keys(LABELS)) {
+    if (findings.some((finding) => finding.kind === kind)) console.error(`  ${LABELS[kind]}: ${HINTS[kind]}`);
+  }
+  process.exitCode = 1;
+}
+
+function main() {
+  const { values } = parseArgs({
+    options: {
+      tree: { type: 'boolean' },
+      commits: { type: 'string' },
+      'pre-push': { type: 'boolean' },
+      'deny-file': { type: 'string' },
+    },
+  });
+  // Without a mode nothing would be checked, and exit code 0 would read as a pass.
+  if (!values.tree && !values.commits && !values['pre-push']) {
+    throw new Error('Usage: check-private-info.mjs [--tree] [--commits <range> | --pre-push] [--deny-file <path>]');
+  }
+  const root = git(['rev-parse', '--show-toplevel'], process.cwd()).trim();
+  const rules = {
+    allowedRanges: parseAllowList(
+      fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'private-info-allow.json'), 'utf8'),
+    ),
+    denied: values['deny-file'] ? parseDenyList(fs.readFileSync(values['deny-file'], 'utf8')) : [],
+  };
+
+  const findings = [];
+  if (values.tree) findings.push(...checkTree(rules, root));
+  const revs = values['pre-push'] ? prePushRevs(fs.readFileSync(0, 'utf8')) : values.commits ? [values.commits] : [];
+  if (revs.length) {
+    findings.push(...checkCommits(revs, rules, root));
+    const images = changedImages(revs, root);
+    if (images.length) {
+      const note = `Check these images for private details before merging: ${images.join(', ')}`;
+      console.log(process.env.GITHUB_ACTIONS === 'true' ? `::notice title=New or changed images::${note}` : `Note: ${note}`);
+    }
+  }
+  for (const [name, label] of [['PR_TITLE', 'pull request title'], ['PR_BODY', 'pull request description']]) {
+    if (process.env[name]) findings.push(...scanText(process.env[name], rules, label));
+  }
+  report(findings);
+}
+
+if (isMainModule(import.meta.url)) {
+  main();
+}
