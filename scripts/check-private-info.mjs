@@ -128,17 +128,38 @@ export function scanText(text, rules, label) {
   );
 }
 
-function git(args, cwd) {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024 });
+function git(args, cwd, { input, encoding = 'utf8' } = {}) {
+  // A string input would be encoded with `encoding`, which fails for 'buffer'.
+  const result = spawnSync('git', args, { cwd, input: input && Buffer.from(input), encoding, maxBuffer: 1024 * 1024 * 1024 });
   if (result.error) throw result.error;
-  if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr.trim()}`);
+  if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${String(result.stderr).trim()}`);
   return result.stdout;
 }
 
+/**
+ * Reads files as git stores them rather than from the working tree: a symlink is checked by its target text instead of
+ * being followed out of the repository, where it could print an unrelated file into a public CI log.
+ */
 export function checkTree(rules, cwd) {
+  const entries = git(['ls-files', '--stage', '-z'], cwd)
+    .split('\0')
+    .filter(Boolean)
+    .map((entry) => {
+      const [meta, file] = entry.split('\t');
+      const [mode, sha] = meta.split(' ');
+      return { mode, sha, file };
+    })
+    // A submodule entry points at a commit in another repository.
+    .filter((entry) => entry.mode !== '160000');
+  // Each object comes back as "<sha> <type> <size>\n<content>\n".
+  const objects = git(['cat-file', '--batch'], cwd, { input: entries.map((entry) => `${entry.sha}\n`).join(''), encoding: 'buffer' });
   const findings = [];
-  for (const file of git(['ls-files', '-z'], cwd).split('\0').filter(Boolean)) {
-    const content = fs.readFileSync(path.join(cwd, file));
+  let offset = 0;
+  for (const { file } of entries) {
+    const headerEnd = objects.indexOf(0x0a, offset);
+    const size = Number(objects.toString('latin1', offset, headerEnd).split(' ')[2]);
+    const content = objects.subarray(headerEnd + 1, headerEnd + 1 + size);
+    offset = headerEnd + 2 + size;
     // Same test git uses to call a file binary.
     if (content.subarray(0, 8000).includes(0)) continue;
     findings.push(...scanText(content.toString('utf8'), rules, file));

@@ -178,12 +178,17 @@ test('commits: a line added while resolving a merge is checked', (t) => {
   );
 });
 
-test('tree: text files are checked line by line and binary files are skipped', (t) => {
-  const { root, commit } = createRepo(t);
+test('tree: text files are checked line by line, binary files are skipped, a link is checked by its target', (t) => {
+  const { root, git, commit } = createRepo(t);
   commit('docs: start', { 'notes.md': `fine\n${posixHome}\n`, 'blob.bin': Buffer.concat([Buffer.from([0]), Buffer.from(privateAddress)]) });
+  // Staged straight into the index, so the test needs no permission to create symlinks and the link target does not exist.
+  fs.writeFileSync(path.join(root, 'target.txt'), windowsHome);
+  const target = git(['hash-object', '-w', 'target.txt']);
+  fs.rmSync(path.join(root, 'target.txt'));
+  git(['update-index', '--add', '--cacheinfo', `120000,${target},link`]);
   assert.deepEqual(
     checkTree(rules, root).map((finding) => `${finding.location} ${finding.kind}`),
-    ['notes.md:2 path'],
+    ['link:1 path', 'notes.md:2 path'],
   );
 });
 
