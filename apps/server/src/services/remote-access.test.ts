@@ -120,7 +120,7 @@ test('interface classification looks at the interface name before the address, a
   assert.equal(classifyNetworkInterface('tailscale0', '100.101.3.4'), 'overlay');
   assert.equal(classifyNetworkInterface('eth9', '100.64.0.9'), 'overlay');
   assert.equal(classifyNetworkInterface('mystry12', '10.126.12.1'), 'instanceNetwork');
-  assert.equal(classifyNetworkInterface('WLAN', '192.168.1.163'), 'lan');
+  assert.equal(classifyNetworkInterface('WLAN', '192.168.1.100'), 'lan');
   assert.equal(classifyNetworkInterface('以太网', '10.0.0.5'), 'lan');
   assert.equal(classifyNetworkInterface('eth0', '172.20.1.5'), 'lan');
   assert.equal(classifyNetworkInterface('eth0', '203.0.113.10'), 'public');
@@ -132,13 +132,13 @@ test('interface classification looks at the interface name before the address, a
 
   const listed = listNetworkInterfaces({
     lo: [{ ...ipv4('127.0.0.1', 8), internal: true }],
-    WLAN: [ipv4('192.168.1.163'), { address: 'fe80::1', netmask: 'ffff::', family: 'IPv6', mac: '', internal: false, cidr: 'fe80::1/64', scopeid: 1 }],
+    WLAN: [ipv4('192.168.1.100'), { address: 'fe80::1', netmask: 'ffff::', family: 'IPv6', mac: '', internal: false, cidr: 'fe80::1/64', scopeid: 1 }],
     unplugged: [ipv4('169.254.10.20', 16)],
     Tailscale: [ipv4('100.101.3.4', 32)],
     empty: undefined,
   });
   assert.deepEqual(listed, [
-    { name: 'WLAN', address: '192.168.1.163', cidr: '192.168.1.163/24', kind: 'lan' },
+    { name: 'WLAN', address: '192.168.1.100', cidr: '192.168.1.100/24', kind: 'lan' },
     { name: 'Tailscale', address: '100.101.3.4', cidr: '100.101.3.4/32', kind: 'overlay' },
   ]);
 
@@ -157,7 +157,7 @@ test('interface classification looks at the interface name before the address, a
 
 test('subnet calculation and source check for "same subnet only"', async () => {
   const { allowedRangeFor, isAllowedSource } = await import('./remote-access-service.js');
-  const lan = allowedRangeFor({ address: '192.168.1.163', cidr: '192.168.1.163/24' });
+  const lan = allowedRangeFor({ address: '192.168.1.100', cidr: '192.168.1.100/24' });
   assert.equal(lan?.cidr, '192.168.1.0/24');
   assert.equal(isAllowedSource('192.168.1.10', lan!), true);
   assert.equal(isAllowedSource('::ffff:192.168.1.10', lan!), true);

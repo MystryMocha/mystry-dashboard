@@ -18,7 +18,7 @@ export interface PanelNetworkInterface {
   name: string;
   /** IPv4 address */
   address: string;
-  /** e.g. 192.168.1.163/24; null when the system does not report it */
+  /** e.g. 192.168.1.100/24; null when the system does not report it */
   cidr: string | null;
   kind: NetworkInterfaceKind;
 }
