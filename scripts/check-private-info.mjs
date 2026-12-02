@@ -145,9 +145,10 @@ export function checkTree(rules, cwd) {
     .split('\0')
     .filter(Boolean)
     .map((entry) => {
-      const [meta, file] = entry.split('\t');
-      const [mode, sha] = meta.split(' ');
-      return { mode, sha, file };
+      // Only the first tab ends the metadata; a file name may contain tabs of its own.
+      const tab = entry.indexOf('\t');
+      const [mode, sha] = entry.slice(0, tab).split(' ');
+      return { mode, sha, file: entry.slice(tab + 1) };
     })
     // A submodule entry points at a commit in another repository.
     .filter((entry) => entry.mode !== '160000');
@@ -215,8 +216,9 @@ export function checkCommits(revs, rules, cwd) {
     inHunk = false;
     const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
     if (line.startsWith('\x1e')) commit = `commit ${line.slice(1, 8)}`;
-    // git ends the header with a tab when the name contains a space, so patch tools can tell where the name stops.
-    else if (line.startsWith('+++ ')) file = line === '+++ /dev/null' ? null : line.slice('+++ b/'.length).replace(/\t$/, '');
+    // git ends the header with a tab when the name contains a space, so patch tools can tell where the name stops, and
+    // quotes a name with a tab, quote or backslash in it ("b/..."). The location keeps that quoted, escaped form.
+    else if (line.startsWith('+++ ')) file = line === '+++ /dev/null' ? null : line.slice(4).replace(/\t$/, '').replace(/^("?)b\//, '$1');
     else if (hunk) {
       inHunk = true;
       lineNumber = Number(hunk[1]);
@@ -225,9 +227,22 @@ export function checkCommits(revs, rules, cwd) {
   return findings;
 }
 
+/**
+ * The files each commit adds, changes or renames, under their new names. -z keeps a name with a tab, newline or quote whole;
+ * each record then reads "\x1e<sha>\0\n<name>\0<name>\0...".
+ */
+function changedFiles(revs, cwd) {
+  return gitLog(['--format=%x1e%H', '--name-only', '-z', '--diff-filter=d'], revs, cwd)
+    .split('\x1e')
+    .filter(Boolean)
+    .flatMap((record) => {
+      const [sha, ...names] = record.replace('\0\n', '\0').split('\0');
+      return names.filter(Boolean).map((file) => ({ commit: `commit ${sha.slice(0, 7)}`, file }));
+    });
+}
+
 export function changedImages(revs, cwd) {
-  const names = gitLog(['--format=', '--name-only', '--diff-filter=AM'], revs, cwd);
-  return [...new Set(names.split(/\r?\n/).filter((name) => IMAGE_FILE.test(name)))].sort();
+  return [...new Set(changedFiles(revs, cwd).map(({ file }) => file).filter((file) => IMAGE_FILE.test(file)))].sort();
 }
 
 /**

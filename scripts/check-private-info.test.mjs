@@ -195,14 +195,38 @@ test('commits: a line added while resolving a merge is checked', (t) => {
   assert.deepEqual(changedImages([`${base}..HEAD`], root), ['merged.png']);
 });
 
+// Staged straight into the index: Windows allows neither a tab in a file name nor, without extra rights, a symlink.
+// protectNTFS is on by default in Git for Windows and would refuse such a name even in the index.
+function stage(git, root, mode, name, content) {
+  fs.writeFileSync(path.join(root, 'staged.tmp'), content);
+  const blob = git(['hash-object', '-w', 'staged.tmp']);
+  fs.rmSync(path.join(root, 'staged.tmp'));
+  git(['-c', 'core.protectNTFS=false', 'update-index', '--add', '--cacheinfo', `${mode},${blob},${name}`]);
+}
+
+test('names: a renamed image is listed, a deleted one is not, and a name with a tab is reported whole', (t) => {
+  const image = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1]);
+  const { root, git, commit } = createRepo(t);
+  const base = commit('docs: start', { 'shot.bin': image, 'old.png': Buffer.from([0x89, 0, 2]) });
+  git(['mv', 'shot.bin', 'shot.png']);
+  git(['rm', '-q', 'old.png']);
+  stage(git, root, '100644', 'tab\tname.md', `${posixHome}\n`);
+  git(['commit', '-q', '-m', 'docs: rename']);
+  const renamed = git(['rev-parse', '--short=7', 'HEAD']);
+
+  assert.deepEqual(changedImages([`${base}..HEAD`], root), ['shot.png']);
+  assert.deepEqual(checkTree(rules, root).map((finding) => finding.location), ['tab\tname.md:1']);
+  // git quotes a name with a tab in its diff header; the location keeps that escaped form.
+  assert.deepEqual(
+    checkCommits([`${base}..HEAD`], rules, root).map((finding) => finding.location),
+    [`"tab\\tname.md":1 (commit ${renamed})`],
+  );
+});
+
 test('tree: text files are checked line by line, binary files are skipped, a link is checked by its target', (t) => {
   const { root, git, commit } = createRepo(t);
   commit('docs: start', { 'notes.md': `fine\n${posixHome}\n`, 'blob.bin': Buffer.concat([Buffer.from([0]), Buffer.from(privateAddress)]) });
-  // Staged straight into the index, so the test needs no permission to create symlinks and the link target does not exist.
-  fs.writeFileSync(path.join(root, 'target.txt'), windowsHome);
-  const target = git(['hash-object', '-w', 'target.txt']);
-  fs.rmSync(path.join(root, 'target.txt'));
-  git(['update-index', '--add', '--cacheinfo', `120000,${target},link`]);
+  stage(git, root, '120000', 'link', windowsHome);
   assert.deepEqual(
     checkTree(rules, root).map((finding) => `${finding.location} ${finding.kind}`),
     ['link:1 path', 'notes.md:2 path'],
