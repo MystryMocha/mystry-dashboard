@@ -2172,7 +2172,7 @@ test('QR code matrix size, the three finder corners and the result are stable; C
   expect(finder(0, 22)).toBe(true);
   expect(finder(22, 0)).toBe(true);
   expect(qrMatrix('https://192.168.1.100:3000/')).toEqual(matrix);
-  expect(qrMatrix('https://192.168.1.164:3000/')).not.toEqual(matrix);
+  expect(qrMatrix('https://192.168.1.101:3000/')).not.toEqual(matrix);
   // Chinese is encoded as UTF-8: there are more bytes than characters, and the matrix is larger than for ASCII of the same character count.
   expect(qrMatrix('网络密钥'.repeat(8))!.length).toBeGreaterThan(qrMatrix('abcd'.repeat(8))!.length);
   expect(qrMatrix('x'.repeat(5000))).toBeNull();
