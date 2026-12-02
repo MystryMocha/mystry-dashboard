@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { matchRoutes, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { FolderDown, Globe, House, LayoutGrid, LogOut, Menu, MonitorSmartphone, PanelLeftClose, PanelLeftOpen, Rocket, Settings, Terminal, X } from 'lucide-react';
 import { useAuth } from './auth';
 import { useI18n, type MessageKey } from './i18n';
@@ -11,32 +11,107 @@ import { useDocumentTitle } from './hooks/useDocumentTitle';
 import { ToolbarTitleContext } from './hooks/useToolbarTitle';
 import { useRouteFocus } from './hooks/useRouteFocus';
 import { LoginPage } from './pages/LoginPage';
+import { lazyPage } from './lazyPage';
 
 // The dialog, together with the QR code library, is loaded only when opened and stays out of the initial bundle.
 const RemoteAccessDialog = lazy(() =>
   import('./components/RemoteAccessDialog').then(({ RemoteAccessDialog }) => ({ default: RemoteAccessDialog })),
 );
-const HomePage = lazy(() =>
-  import('./pages/HomePage').then(({ HomePage }) => ({ default: HomePage })),
-);
-const DashboardPage = lazy(() =>
-  import('./pages/DashboardPage').then(({ DashboardPage }) => ({ default: DashboardPage })),
-);
-const InstancePage = lazy(() =>
-  import('./pages/InstancePage').then(({ InstancePage }) => ({ default: InstancePage })),
-);
-const DeployPage = lazy(() =>
-  import('./pages/DeployPage').then(({ DeployPage }) => ({ default: DeployPage })),
-);
-const ImportPage = lazy(() =>
-  import('./pages/ImportPage').then(({ ImportPage }) => ({ default: ImportPage })),
-);
-const MultiplayerPage = lazy(() =>
-  import('./pages/MultiplayerPage').then(({ MultiplayerPage }) => ({ default: MultiplayerPage })),
-);
-const SettingsPage = lazy(() =>
-  import('./pages/SettingsPage').then(({ SettingsPage }) => ({ default: SettingsPage })),
-);
+
+/** Where signing in lands, and where old bookmarks and unknown paths lead. */
+const HOME_PATH = '/';
+
+/** The signed-in pages; both the routes and the preloading come from this list. */
+const PAGE_ROUTES = [
+  { path: HOME_PATH, page: lazyPage(() => import('./pages/HomePage').then((m) => m.HomePage)) },
+  { path: '/instances', page: lazyPage(() => import('./pages/DashboardPage').then((m) => m.DashboardPage)) },
+  { path: '/instances/:id/*', page: lazyPage(() => import('./pages/InstancePage').then((m) => m.InstancePage)) },
+  { path: '/deploy', page: lazyPage(() => import('./pages/DeployPage').then((m) => m.DeployPage)) },
+  { path: '/import', page: lazyPage(() => import('./pages/ImportPage').then((m) => m.ImportPage)) },
+  { path: '/multiplayer', page: lazyPage(() => import('./pages/MultiplayerPage').then((m) => m.MultiplayerPage)) },
+  { path: '/settings', page: lazyPage(() => import('./pages/SettingsPage').then((m) => m.SettingsPage)) },
+];
+const HOME_PAGE = PAGE_ROUTES.find((route) => route.path === HOME_PATH)!.page;
+
+/** How long the splash waits in all for the first page's code; after that a stalled download shows the shell and its placeholder. */
+const FIRST_PAGE_HOLD_MS = 2000;
+
+/** How long a background download holds up the next one; one that stalls carries on alongside the rest. */
+const PRELOAD_STEP_MS = 5000;
+
+/**
+ * The page being opened loads alongside the sign-in check, and a signed-in user's splash stays up until its code is
+ * there, so the first screen does not show a placeholder. Once a signed-in user's first screen is up the other pages
+ * load in the background, one at a time, so opening them later does not wait either. Returns whether the splash should
+ * still wait for the first page's code.
+ */
+function usePreloadPages(signInChecked: boolean, signedIn: boolean): boolean {
+  const { pathname } = useLocation();
+  // Signing in always lands on the home page, so that is the page a signed-out visitor will see first.
+  const open =
+    signInChecked && !signedIn ? HOME_PAGE : (matchRoutes(PAGE_ROUTES, pathname)?.[0]?.route.page ?? HOME_PAGE);
+  const [first, setFirst] = useState(open);
+  // The page whose code has arrived or failed, which ends the wait if it is still the first page.
+  const [waited, setWaited] = useState<typeof HOME_PAGE | null>(null);
+  const [timeUp, setTimeUp] = useState(false);
+  const firstPending = !timeUp && waited !== first;
+  const firstScreenUp = signedIn && !firstPending;
+  // Until the first screen is up, the page to wait for is the one open now, so going back while the splash waits loads
+  // that page instead.
+  if (!firstScreenUp && first !== open) setFirst(open);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setTimeUp(true), FIRST_PAGE_HOLD_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    let live = true;
+    const release = () => {
+      if (live) setWaited(first);
+    };
+    // A failed download also ends the wait; the page then tries the download again when it renders.
+    first.preload().catch(() => {}).finally(release);
+    return () => {
+      live = false;
+    };
+  }, [first]);
+
+  useEffect(() => {
+    if (!firstScreenUp) return;
+    let cancelled = false;
+    const preloadAll = async () => {
+      // The first page's own code first, even when the splash stopped waiting for it, and then the others one at a time,
+      // so the downloads leave room for what the open page needs.
+      // Some browsers keep a failed module download until the panel reloads, so one failure stops the rest, even one
+      // that comes after the next download has started: during an outage, the pages left alone still open once the
+      // connection is back.
+      let failed = false;
+      for (const page of new Set([first, ...PAGE_ROUTES.map((route) => route.page)])) {
+        if (cancelled || failed) return;
+        await Promise.race([
+          page.preload().catch(() => {
+            failed = true;
+          }),
+          new Promise((resolve) => window.setTimeout(resolve, PRELOAD_STEP_MS)),
+        ]);
+      }
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(() => void preloadAll(), { timeout: 500 });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback(id);
+      };
+    }
+    const timer = window.setTimeout(() => void preloadAll(), 100);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [firstScreenUp, first]);
+
+  return firstPending;
+}
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
@@ -384,10 +459,12 @@ function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
-function RequireAuth({ children }: { children: React.ReactNode }) {
-  const { user, loading, needsSetup } = useAuth();
+function RequireAuth({ holdSplash, children }: { holdSplash: boolean; children: React.ReactNode }) {
+  const { loading, signedIn } = useAuth();
   if (loading) return <Splash />;
-  if (needsSetup || !user) return <Navigate to="/login" replace />;
+  if (!signedIn) return <Navigate to="/login" replace />;
+  // Returned from the same place as the splash above, so the splash stays on screen instead of starting over.
+  if (holdSplash) return <Splash />;
   return (
     <Shell>
       <Suspense fallback={<PageLoading />}>{children}</Suspense>
@@ -396,7 +473,25 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 }
 
 export function App() {
-  const { user, loading, needsSetup } = useAuth();
+  const { loading, signedIn } = useAuth();
+  const firstPagePending = usePreloadPages(!loading, signedIn);
+  // App renders again on every navigation, since usePreloadPages reads the location. Handing Routes the same elements
+  // lets React skip the open page, so it does not render again from the top.
+  const pageRoutes = useMemo(
+    () =>
+      PAGE_ROUTES.map(({ path, page: { Page } }) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <RequireAuth holdSplash={firstPagePending}>
+              <Page />
+            </RequireAuth>
+          }
+        />
+      )),
+    [firstPagePending],
+  );
 
   return (
     <>
@@ -407,72 +502,17 @@ export function App() {
           element={
             loading ? (
               <Splash />
-            ) : user && !needsSetup ? (
-              <Navigate to="/" replace />
+            ) : signedIn ? (
+              <Navigate to={HOME_PATH} replace />
             ) : (
               <LoginPage />
             )
           }
         />
-        <Route
-          path="/"
-          element={
-            <RequireAuth>
-              <HomePage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/instances"
-          element={
-            <RequireAuth>
-              <DashboardPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/instances/:id/*"
-          element={
-            <RequireAuth>
-              <InstancePage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/deploy"
-          element={
-            <RequireAuth>
-              <DeployPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/import"
-          element={
-            <RequireAuth>
-              <ImportPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/multiplayer"
-          element={
-            <RequireAuth>
-              <MultiplayerPage />
-            </RequireAuth>
-          }
-        />
+        {pageRoutes}
         {/* The local environment page became part of the home page; old bookmarks land there. */}
-        <Route path="/nodes" element={<Navigate to="/" replace />} />
-        <Route
-          path="/settings"
-          element={
-            <RequireAuth>
-              <SettingsPage />
-            </RequireAuth>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="/nodes" element={<Navigate to={HOME_PATH} replace />} />
+        <Route path="*" element={<Navigate to={HOME_PATH} replace />} />
       </Routes>
     </>
   );

@@ -6,6 +6,11 @@ import { App } from './App';
 import { useI18n, watchBrowserLocale } from './i18n';
 import { watchSystemAppearance } from './theme';
 import './styles.css';
+// Every stylesheet loads here rather than with the page that uses it. Vite's preloader marks a page's stylesheet as
+// loaded before it is, so when a failed page download is tried again the stylesheet is skipped and the page opens
+// without it.
+import '@xterm/xterm/css/xterm.css';
+import './deploy-error.css';
 
 watchSystemAppearance();
 watchBrowserLocale();

@@ -16,6 +16,8 @@ type AuthState = {
   user: AuthUser | null;
   loading: boolean;
   needsSetup: boolean;
+  /** A user is signed in and the panel is set up, so the signed-in pages may show. */
+  signedIn: boolean;
   statusError: string | null;
   login: (username: string, password: string) => Promise<void>;
   setup: (username: string, password: string, setupToken: string) => Promise<void>;
@@ -109,7 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, needsSetup, statusError, login, setup, logout, refresh }),
+    () => ({ user, loading, needsSetup, signedIn: user !== null && !needsSetup, statusError, login, setup, logout, refresh }),
     [user, loading, needsSetup, statusError, login, setup, logout, refresh],
   );
 

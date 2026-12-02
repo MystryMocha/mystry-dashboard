@@ -2,7 +2,6 @@ import { useEffect, useId, useState } from 'react';
 import { copyText } from '../clipboard';
 import { useDialogOpen } from '../hooks/useDialogOpen';
 import { useI18n } from '../i18n';
-import '../deploy-error.css';
 
 // The page keeps only a compact summary, and the full error is left to a size-limited details dialog.
 const ERROR_PREVIEW_MAX_LENGTH = 240;
