@@ -16,6 +16,12 @@ import {
   scanLine,
 } from './check-private-info.mjs';
 
+// GIT_DIR and the like, set by a caller or by git for a hook, would send every git these tests start (the script's own
+// included) to the caller's repository instead of the temporary ones, and the fixtures would commit there.
+for (const name of Object.keys(process.env)) {
+  if (name.toUpperCase().startsWith('GIT_')) delete process.env[name];
+}
+
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const rules = {
   allowedRanges: parseAllowList(fs.readFileSync(path.join(scriptDirectory, 'private-info-allow.json'), 'utf8')),
