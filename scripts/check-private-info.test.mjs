@@ -241,11 +241,23 @@ test('names: a renamed image is listed, a deleted one is not, and a name with a 
 
   assert.deepEqual(changedImages([`${base}..HEAD`], root), ['shot.png']);
   assert.deepEqual(checkTree(rules, root).map((finding) => finding.location), ['tab\tname.md:1']);
-  // git quotes a name with a tab in its diff header; the location keeps that escaped form.
+  // git quotes a name with a tab in its diff header; the location gives the name itself, as the tree check does.
   assert.deepEqual(
     checkCommits([`${base}..HEAD`], rules, root).map((finding) => finding.location),
-    [`"tab\\tname.md":1 (commit ${renamed})`],
+    [`tab\tname.md:1 (commit ${renamed})`],
   );
+});
+
+test('names: CI hides a flagged name that git quotes in its diff header', (t) => {
+  const { root, git, commit } = createRepo(t);
+  const base = commit('docs: start', { 'a.txt': 'a\n' });
+  // Quoted, the tab turns into the letters \t, and the address after it no longer stands on its own.
+  stage(git, root, '100644', `tab\t${privateAddress}.md`, `${posixHome}\n`);
+  git(['commit', '-q', '-m', 'docs: add notes']);
+  const ci = runCli(root, ['--commits', `${base}..HEAD`], { env: { GITHUB_ACTIONS: 'true' } });
+  assert.equal(ci.status, 1);
+  assert.match(ci.stderr, / {2}local path/);
+  assert.ok(!ci.stderr.includes(privateAddress), 'a public CI log must not repeat the name');
 });
 
 test('commits: a record separator in a commit message does not split the commit', (t) => {

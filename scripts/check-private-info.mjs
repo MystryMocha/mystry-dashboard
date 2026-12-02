@@ -195,6 +195,20 @@ function gitLog(args, revs, cwd) {
   return git(['-c', 'core.quotePath=false', 'log', '--no-show-signature', '--no-color', '--diff-merges=first-parent', ...args, ...revs], cwd);
 }
 
+const C_ESCAPES = { a: '\x07', b: '\b', t: '\t', n: '\n', v: '\v', f: '\f', r: '\r' };
+
+/**
+ * A diff header quotes a name with a tab, quote, backslash or control character in it, C style. The name itself is needed:
+ * in the quoted form \t runs into the text after it, so an address there no longer reads as one when CI decides what to
+ * hide. Octal escapes stand for single bytes, which core.quotePath=false limits to ASCII.
+ */
+function unquotePath(text) {
+  if (!text.startsWith('"')) return text;
+  return text
+    .slice(1, -1)
+    .replace(/\\(?:([0-7]{3})|(.))/g, (_, octal, char) => (octal ? String.fromCharCode(parseInt(octal, 8)) : (C_ESCAPES[char] ?? char)));
+}
+
 /**
  * Checks commit messages, author and committer identities, and the lines each commit adds. Removed lines are skipped,
  * so a commit that deletes an old value passes. `revs` is passed to git log as is, e.g. ['base..head'].
@@ -238,9 +252,8 @@ export function checkCommits(revs, rules, cwd) {
     inHunk = false;
     const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
     if (line.startsWith('\x1e')) commit = `commit ${line.slice(1, 8)}`;
-    // git ends the header with a tab when the name contains a space, so patch tools can tell where the name stops, and
-    // quotes a name with a tab, quote or backslash in it ("b/..."). The location keeps that quoted, escaped form.
-    else if (line.startsWith('+++ ')) file = line === '+++ /dev/null' ? null : line.slice(4).replace(/\t$/, '').replace(/^("?)b\//, '$1');
+    // git ends the header with a tab when the name contains a space, so patch tools can tell where the name stops.
+    else if (line.startsWith('+++ ')) file = line === '+++ /dev/null' ? null : unquotePath(line.slice(4).replace(/\t$/, '')).slice(2);
     else if (hunk) {
       inHunk = true;
       lineNumber = Number(hunk[1]);
