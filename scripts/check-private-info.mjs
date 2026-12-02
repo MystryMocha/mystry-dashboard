@@ -251,16 +251,18 @@ export function checkCommits(revs, rules, cwd) {
     revs,
     cwd,
   );
-  let commit = '';
-  let file = null;
+  const sections = [];
+  let sha = '';
+  let section = null;
   let inHunk = false;
   let lineNumber = 0;
   for (const line of diff.split(/\r?\n/)) {
     // Inside a hunk every line starts with +, -, space or backslash; an added line that itself starts with "+++" is still content.
     if (inHunk && /^[-+ \\]/.test(line)) {
-      if (line[0] === '+' && file) {
-        for (const finding of scanLine(line.slice(1), rules, file)) {
-          findings.push({ location: `${file}:${lineNumber} (${commit})`, ...finding });
+      if (line.includes('\0')) section.unreadable = true;
+      if (line[0] === '+' && section.file) {
+        for (const finding of scanLine(line.slice(1), rules, section.file)) {
+          section.findings.push({ location: `${section.file}:${lineNumber} (commit ${sha.slice(0, 7)})`, ...finding });
         }
       }
       if (line[0] === '+' || line[0] === ' ') lineNumber += 1;
@@ -268,23 +270,35 @@ export function checkCommits(revs, rules, cwd) {
     }
     inHunk = false;
     const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
-    if (line.startsWith('\x1e')) commit = `commit ${line.slice(1, 8)}`;
-    // git ends the header with a tab when the name contains a space, so patch tools can tell where the name stops.
-    else if (line.startsWith('+++ ')) file = line === '+++ /dev/null' ? null : unquotePath(line.slice(4).replace(/\t$/, '')).slice(2);
-    else if (hunk) {
+    if (line.startsWith('\x1e')) sha = line.slice(1);
+    else if (line.startsWith('+++ ')) {
+      // git ends the header with a tab when the name contains a space, so patch tools can tell where the name stops.
+      const file = line === '+++ /dev/null' ? null : unquotePath(line.slice(4).replace(/\t$/, '')).slice(2);
+      section = { sha, file, findings: [], unreadable: false };
+      sections.push(section);
+    } else if (hunk) {
       inHunk = true;
       lineNumber = Number(hunk[1]);
     }
   }
+
+  // Some files have no lines here a pattern can read: git shows none for a file it takes as binary, by its content or by a
+  // -diff or binary attribute, and a diff attribute makes it show UTF-16 text or binary data as lines full of zero bytes.
+  // Those are read whole, as the tree check reads them, since a later commit in the same push may remove them.
+  const wholeFiles = [];
+  for (const { sha: fileCommit, file, findings: found, unreadable } of sections) {
+    if (!unreadable) append(findings, found);
+    else if (file) wholeFiles.push({ sha: fileCommit, file });
+  }
   for (const changed of changedFiles(revs, cwd)) {
     append(findings, scanName(changed.file, rules, `changed file name (${changed.commit})`));
-    // The diff above shows no lines for a file git takes as binary, whether by its content or by a -diff or binary
-    // attribute. Such a file is read whole, as the tree check reads it, since a later commit in the same push may remove it.
-    if (!changed.binary) continue;
-    const text = decodeBlob(git(['cat-file', 'blob', `${changed.sha}:${changed.file}`], cwd, { encoding: 'buffer' }));
+    if (changed.binary) wholeFiles.push(changed);
+  }
+  for (const { sha: fileCommit, file } of wholeFiles) {
+    const text = decodeBlob(git(['cat-file', 'blob', `${fileCommit}:${file}`], cwd, { encoding: 'buffer' }));
     if (text === null) continue;
-    for (const finding of scanText(text, rules, changed.file)) {
-      findings.push({ ...finding, location: `${finding.location} (${changed.commit})` });
+    for (const finding of scanText(text, rules, file)) {
+      findings.push({ ...finding, location: `${finding.location} (commit ${fileCommit.slice(0, 7)})` });
     }
   }
   return findings;

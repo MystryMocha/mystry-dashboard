@@ -195,19 +195,19 @@ test('commits: added lines, messages and identities are checked; removed lines a
   assert.equal(listed.length, 6, 'author and committer of each of the three commits');
 });
 
-test('commits: a file git shows as binary is read as the tree check reads it, even if a later commit removes it', (t) => {
+test('commits: a file without plain text lines in the diff is read as the tree check reads it, even if later removed', (t) => {
   const { root, commit } = createRepo(t);
-  const base = commit('docs: start', { '.gitattributes': 'marked.txt -diff\n' });
-  const added = commit('docs: add files', {
-    'marked.txt': `fine\n${posixHome}\n`,
-    'utf16.txt': Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`fine\r\n${windowsHome}\r\n`, 'utf16le')]),
-    'data.bin': Buffer.concat([Buffer.from([0, 1]), Buffer.from(`\n${posixHome}\n`)]),
-  });
-  for (const name of ['marked.txt', 'utf16.txt', 'data.bin']) fs.rmSync(path.join(root, name));
+  // -diff makes git show text as binary; diff makes it show UTF-16 or binary content as lines full of zero bytes.
+  const base = commit('docs: start', { '.gitattributes': 'marked.txt -diff\nforced.* diff\n' });
+  const utf16 = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`fine\r\n${windowsHome}\r\n`, 'utf16le')]);
+  const binary = Buffer.concat([Buffer.from([0, 1]), Buffer.from(`\n${posixHome}\n`)]);
+  const files = { 'marked.txt': `fine\n${posixHome}\n`, 'utf16.txt': utf16, 'forced.txt': utf16, 'data.bin': binary, 'forced.bin': binary };
+  const added = commit('docs: add files', files);
+  for (const name of Object.keys(files)) fs.rmSync(path.join(root, name));
   commit('docs: remove files', {});
   assert.deepEqual(
     checkCommits([`${base}..HEAD`], rules, root).map((finding) => `${finding.location} ${finding.kind}`).sort(),
-    [`marked.txt:2 (commit ${added}) path`, `utf16.txt:2 (commit ${added}) path`],
+    [`forced.txt:2 (commit ${added}) path`, `marked.txt:2 (commit ${added}) path`, `utf16.txt:2 (commit ${added}) path`],
   );
 });
 
