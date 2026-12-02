@@ -232,14 +232,15 @@ export function changedImages(revs, cwd) {
 
 /**
  * Reads what git passes a pre-push hook on stdin ("<local ref> <local sha> <remote ref> <remote sha>" per line) and returns
- * the revisions that are not on any remote yet. Deleting a remote branch pushes nothing, so it is skipped.
+ * the revisions the target remote does not have yet. Deleting a remote branch pushes nothing, so it is skipped. Only the
+ * target remote counts: a commit already on another remote, such as a private one, is still new to this one.
  */
-export function prePushRevs(input) {
+export function prePushRevs(input, remote) {
   const shas = input
     .split(/\r?\n/)
     .map((line) => line.trim().split(/\s+/)[1])
     .filter((sha) => sha && !/^0+$/.test(sha));
-  return shas.length ? [...new Set(shas), '--not', '--remotes'] : [];
+  return shas.length ? [...new Set(shas), '--not', `--remotes=${remote}`] : [];
 }
 
 function report(findings) {
@@ -266,13 +267,13 @@ function main() {
     options: {
       tree: { type: 'boolean' },
       commits: { type: 'string' },
-      'pre-push': { type: 'boolean' },
+      'pre-push': { type: 'string' },
       'deny-file': { type: 'string' },
     },
   });
   // Without a mode nothing would be checked, and exit code 0 would read as a pass.
   if (!values.tree && !values.commits && !values['pre-push']) {
-    throw new Error('Usage: check-private-info.mjs [--tree] [--commits <range> | --pre-push] [--deny-file <path>]');
+    throw new Error('Usage: check-private-info.mjs [--tree] [--commits <range> | --pre-push <remote>] [--deny-file <path>]');
   }
   const root = git(['rev-parse', '--show-toplevel'], process.cwd()).trim();
   const rules = {
@@ -284,7 +285,11 @@ function main() {
 
   const findings = [];
   if (values.tree) findings.push(...checkTree(rules, root));
-  const revs = values['pre-push'] ? prePushRevs(fs.readFileSync(0, 'utf8')) : values.commits ? [values.commits] : [];
+  const revs = values['pre-push']
+    ? prePushRevs(fs.readFileSync(0, 'utf8'), values['pre-push'])
+    : values.commits
+      ? [values.commits]
+      : [];
   if (revs.length) {
     findings.push(...checkCommits(revs, rules, root));
     const images = changedImages(revs, root);

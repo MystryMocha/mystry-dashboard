@@ -108,10 +108,13 @@ test('each allowed range must say what it is for and be a network address', () =
   assert.throws(() => parseCidr('192.168.1.0/33'), /Not an IPv4 range/);
 });
 
-test('pre-push input: deleting a remote branch is skipped, everything else is checked against the remotes', () => {
+test('pre-push input: deleting a remote branch is skipped, everything else is checked against the target remote', () => {
   const [a, b, zero] = ['a', 'b', '0'].map((digit) => digit.repeat(40));
-  assert.deepEqual(prePushRevs(`refs/heads/x ${a} refs/heads/x ${zero}\n(delete) ${zero} refs/heads/y ${b}\n`), [a, '--not', '--remotes']);
-  assert.deepEqual(prePushRevs(''), []);
+  assert.deepEqual(
+    prePushRevs(`refs/heads/x ${a} refs/heads/x ${zero}\n(delete) ${zero} refs/heads/y ${b}\n`, 'origin'),
+    [a, '--not', '--remotes=origin'],
+  );
+  assert.deepEqual(prePushRevs('', 'origin'), []);
 });
 
 function createRepo(t) {
@@ -193,7 +196,7 @@ test('tree: text files are checked line by line, binary files are skipped, a lin
 });
 
 test('command line: exit code 1 with findings, local list and pull request text are checked', (t) => {
-  const { root, commit } = createRepo(t);
+  const { root, git, commit } = createRepo(t);
   const head = commit('docs: start', { 'notes.md': 'fine\n' });
   const run = (args, { input = '', env = {} } = {}) =>
     spawnSync(process.execPath, [path.join(scriptDirectory, 'check-private-info.mjs'), ...args], {
@@ -220,9 +223,15 @@ test('command line: exit code 1 with findings, local list and pull request text 
 
   const listFile = path.join(root, 'private-values.txt');
   fs.writeFileSync(listFile, 'tester\n');
-  const pushed = run(['--pre-push', '--deny-file', listFile], { input: `refs/heads/main ${head} refs/heads/main ${'0'.repeat(40)}\n` });
+  const push = { input: `refs/heads/main ${head} refs/heads/main ${'0'.repeat(40)}\n` };
+  // Already on another remote (a private one, say) but new to origin: it still has to be checked.
+  git(['update-ref', 'refs/remotes/private/main', 'HEAD']);
+  const pushed = run(['--pre-push', 'origin', '--deny-file', listFile], push);
   assert.equal(pushed.status, 1);
   assert.match(pushed.stderr, /value on the local list {2}tester/);
+  git(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+  const alreadyThere = run(['--pre-push', 'origin', '--deny-file', listFile], push);
+  assert.equal(alreadyThere.status, 0, alreadyThere.stderr);
 
-  assert.notEqual(run(['--pre-push', '--deny-file', path.join(root, 'missing.txt')]).status, 0);
+  assert.notEqual(run(['--pre-push', 'origin', '--deny-file', path.join(root, 'missing.txt')]).status, 0);
 });
