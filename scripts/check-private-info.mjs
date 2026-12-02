@@ -251,17 +251,20 @@ export function checkCommits(revs, rules, cwd) {
 }
 
 /**
- * The files each commit adds, changes or renames, under their new names. -z keeps a name with a tab, newline or quote whole;
- * each record then reads "\x1e<sha>\0\n<name>\0<name>\0...".
+ * The files each commit adds, changes or renames, under their new names. With -z each commit reads
+ * "\0<sha>\0\n<name>\0<name>\0", and a commit without such files is left out. A name may hold any byte but NUL and is never
+ * empty, so only the empty field before a commit id can mark where a commit starts.
  */
 function changedFiles(revs, cwd) {
-  return gitLog(['--format=%x1e%H', '--name-only', '-z', '--diff-filter=d'], revs, cwd)
-    .split('\x1e')
-    .filter(Boolean)
-    .flatMap((record) => {
-      const [sha, ...names] = record.replace('\0\n', '\0').split('\0');
-      return names.filter(Boolean).map((file) => ({ commit: `commit ${sha.slice(0, 7)}`, file }));
-    });
+  const output = gitLog(['--format=%x00%H', '--name-only', '-z', '--diff-filter=d'], revs, cwd);
+  const commits = [...output.matchAll(/\0([0-9a-f]+)\0\n((?:[^\0]+\0)+)/gy)];
+  // The pattern stops at the first part it cannot read; the names after it would go unchecked.
+  if (commits.reduce((length, [record]) => length + record.length, 0) !== output.length) {
+    throw new Error('Cannot read the output of git log --name-only -z');
+  }
+  return commits.flatMap(([, sha, names]) =>
+    names.slice(0, -1).split('\0').map((file) => ({ commit: `commit ${sha.slice(0, 7)}`, file })),
+  );
 }
 
 export function changedImages(revs, cwd) {

@@ -248,6 +248,21 @@ test('names: a renamed image is listed, a deleted one is not, and a name with a 
   );
 });
 
+test('names: a control character in a file name does not split it', (t) => {
+  const { root, git, commit } = createRepo(t);
+  const base = commit('docs: start', { 'a.txt': 'a\n' });
+  const name = `odd\x1e${privateAddress}.png`;
+  stage(git, root, '100644', name, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1]));
+  git(['commit', '-q', '-m', 'docs: add image']);
+  const added = git(['rev-parse', '--short=7', 'HEAD']);
+
+  assert.deepEqual(changedImages([`${base}..HEAD`], root), [name]);
+  assert.deepEqual(
+    checkCommits([`${base}..HEAD`], rules, root).map(({ location, match }) => `${location} ${match}`),
+    [`changed file name (commit ${added}) ${name}`],
+  );
+});
+
 function runCli(root, args, { input = '', env = {}, directory = scriptDirectory } = {}) {
   return spawnSync(process.execPath, [path.join(directory, 'check-private-info.mjs'), ...args], {
     cwd: root,
