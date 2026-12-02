@@ -37,14 +37,15 @@ For details, see [docs/development.md](docs/development.md) and [docs/getting-st
 3. Write commit messages in English and briefly state **why**, for example:
    - `fix: prevent path escape in zip import`
    - `docs: explain JWT setup for production`
-4. Write new and changed code comments in **English**. Web UI text goes into the string tables in `apps/web/src/i18n/`, in English, Simplified Chinese and Traditional Chinese at once (see "User-Facing Text" below).
+4. Commit with your GitHub noreply email (shown on the Emails page of your GitHub settings); the Quality Gate rejects commits made with any other email.
+5. Write new and changed code comments in **English**. Web UI text goes into the string tables in `apps/web/src/i18n/`, in English, Simplified Chinese and Traditional Chinese at once (see "User-Facing Text" below).
 
 ## Code Conventions
 
 - TypeScript + ESM; match the style of the surrounding files.
 - When adding types shared by the frontend and backend, change `packages/shared` first, then build shared.
 - Reads and writes on instance paths must go through the existing path validation (see `apps/server/src/utils/path.ts` / `file-service`); do not join unvalidated paths yourself.
-- Do not commit `.env`, `data/`, secrets or absolute paths from your machine.
+- Do not commit `.env`, `data/`, secrets or absolute paths from your machine. The Quality Gate checks for local paths, private network addresses and personal emails; if it flags one, replace it with a placeholder (see [Checks and CI](docs/development.md#checks-and-ci)).
 - Avoid unrelated refactors and repository-wide reformatting.
 
 ## User-Facing Text
