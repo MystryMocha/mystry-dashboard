@@ -256,11 +256,16 @@ test('names: a file name is checked in the tree and in the commit that adds it, 
 
 test('tree: text files are checked line by line, binary files are skipped, a link is checked by its target', (t) => {
   const { root, git, commit } = createRepo(t);
-  commit('docs: start', { 'notes.md': `fine\n${posixHome}\n`, 'blob.bin': Buffer.concat([Buffer.from([0]), Buffer.from(privateAddress)]) });
+  commit('docs: start', {
+    'notes.md': `fine\n${posixHome}\n`,
+    'blob.bin': Buffer.concat([Buffer.from([0]), Buffer.from(privateAddress)]),
+    // Windows PowerShell 5.1 writes text this way by default (Out-File, >).
+    'utf16.txt': Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`fine\r\n${posixHome}\r\n`, 'utf16le')]),
+  });
   stage(git, root, '120000', 'link', windowsHome);
   assert.deepEqual(
     checkTree(rules, root).map((finding) => `${finding.location} ${finding.kind}`),
-    ['link:1 path', 'notes.md:2 path'],
+    ['link:1 path', 'notes.md:2 path', 'utf16.txt:2 path'],
   );
 });
 

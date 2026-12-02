@@ -169,6 +169,12 @@ export function checkTree(rules, cwd) {
     const size = Number(objects.toString('latin1', offset, headerEnd).split(' ')[2]);
     const content = objects.subarray(headerEnd + 1, headerEnd + 1 + size);
     offset = headerEnd + 2 + size;
+    // Text that Windows tools save as UTF-16 starts with this byte-order mark and is full of zero bytes. The commit check
+    // reads git's diff, where such a file shows only as binary.
+    if (content[0] === 0xff && content[1] === 0xfe) {
+      findings.push(...scanText(content.subarray(2).toString('utf16le'), rules, file));
+      continue;
+    }
     // Same test git uses to call a file binary.
     if (content.subarray(0, 8000).includes(0)) continue;
     findings.push(...scanText(content.toString('utf8'), rules, file));
