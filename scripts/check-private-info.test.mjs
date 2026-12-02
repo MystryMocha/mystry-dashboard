@@ -248,14 +248,34 @@ test('names: a renamed image is listed, a deleted one is not, and a name with a 
   );
 });
 
-function runCli(root, args, { input = '', env = {} } = {}) {
-  return spawnSync(process.execPath, [path.join(scriptDirectory, 'check-private-info.mjs'), ...args], {
+function runCli(root, args, { input = '', env = {}, directory = scriptDirectory } = {}) {
+  return spawnSync(process.execPath, [path.join(directory, 'check-private-info.mjs'), ...args], {
     cwd: root,
     input,
     encoding: 'utf8',
     env: { ...process.env, GITHUB_EVENT_PATH: '', GITHUB_ACTIONS: '', ...env },
   });
 }
+
+test('command line: a broken allow list stops the check, and CI does not repeat what the file says', (t) => {
+  const { root, commit } = createRepo(t);
+  commit('docs: start', { 'notes.md': 'fine\n' });
+  // The allow list is read from next to the script, so the script runs from a copy.
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mystry-private-info-script-'));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  for (const name of ['check-private-info.mjs', 'is-main-module.mjs']) {
+    fs.copyFileSync(path.join(scriptDirectory, name), path.join(directory, name));
+  }
+  fs.writeFileSync(path.join(directory, 'private-info-allow.json'), JSON.stringify({ ranges: [{ cidr: privateAddress, use: 'no prefix' }] }));
+
+  const local = runCli(root, ['--tree'], { directory });
+  assert.notEqual(local.status, 0);
+  assert.ok(local.stderr.includes(privateAddress), 'a local run says which entry is wrong');
+  const ci = runCli(root, ['--tree'], { directory, env: { GITHUB_ACTIONS: 'true' } });
+  assert.notEqual(ci.status, 0);
+  assert.match(ci.stderr, /private-info-allow\.json/);
+  assert.ok(!ci.stderr.includes(privateAddress), 'a public CI log must not repeat the value');
+});
 
 test('names: a file name is checked in the tree and in the commit that adds it, and then no image list is printed', (t) => {
   const image = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1]);

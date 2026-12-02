@@ -295,13 +295,28 @@ function pullRequestText() {
   ];
 }
 
+// A CI log is public and outlives the commit it reports on, so there the output must not repeat a flagged value.
+function inCi() {
+  return process.env.GITHUB_ACTIONS === 'true';
+}
+
+function readAllowList() {
+  const text = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'private-info-allow.json'), 'utf8');
+  try {
+    return parseAllowList(text);
+  } catch (error) {
+    // The message quotes the faulty entry, or for broken JSON the text around the fault.
+    if (inCi()) throw new Error('scripts/private-info-allow.json is not valid. Run this script locally to see why.');
+    throw error;
+  }
+}
+
 function report(findings) {
   if (findings.length === 0) {
     console.log('No local paths, private addresses or personal emails found.');
     return;
   }
-  // A CI log is public and outlives the commit it reports on, so there it names the place and kind but not the value.
-  const showValues = process.env.GITHUB_ACTIONS !== 'true';
+  const showValues = !inCi();
   console.error(`Found ${findings.length} item(s) that look like private information:`);
   for (const { location, kind, match } of findings.slice(0, MAX_PRINTED)) {
     console.error(`  ${location}  ${LABELS[kind]}${showValues ? `  ${match}` : ''}`);
@@ -329,9 +344,7 @@ function main() {
   }
   const root = git(['rev-parse', '--show-toplevel'], process.cwd()).trim();
   const rules = {
-    allowedRanges: parseAllowList(
-      fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'private-info-allow.json'), 'utf8'),
-    ),
+    allowedRanges: readAllowList(),
     denied: values['deny-file'] ? parseDenyList(fs.readFileSync(values['deny-file'], 'utf8')) : [],
   };
 
@@ -349,7 +362,7 @@ function main() {
   const images = revs.length && findings.length === 0 ? changedImages(revs, root) : [];
   if (images.length) {
     const note = `Check these images for private details before merging: ${images.join(', ')}`;
-    console.log(process.env.GITHUB_ACTIONS === 'true' ? `::notice title=New or changed images::${note}` : `Note: ${note}`);
+    console.log(inCi() ? `::notice title=New or changed images::${note}` : `Note: ${note}`);
   }
 }
 
