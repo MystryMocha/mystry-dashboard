@@ -143,7 +143,11 @@ function createRepo(t) {
 test('commits: added lines, messages and identities are checked; removed lines are not', (t) => {
   const { root, commit } = createRepo(t);
   const base = commit('docs: start', { 'a.txt': `old ${privateAddress}\n` });
-  const added = commit('docs: add notes', { 'a.txt': 'cleaned\n', 'b.md': `one\nsee ${posixHome}\n++ ${privateAddress}\n` });
+  const added = commit('docs: add notes', {
+    'a.txt': 'cleaned\n',
+    'b.md': `one\nsee ${posixHome}\n++ ${privateAddress}\n`,
+    'my notes.md': `${posixHome}\n`,
+  });
   const message = commit(`fix: copied from ${windowsHome}`, { 'c.txt': 'x\n' }, personalEmail);
   commit('docs: add screenshot', { 'shot.png': Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1]) });
 
@@ -155,6 +159,7 @@ test('commits: added lines, messages and identities are checked; removed lines a
     `commit ${message} author identity`,
     `commit ${message} committer identity`,
     `commit ${message} message:1 path`,
+    `my notes.md:1 (commit ${added}) path`,
   ]);
   assert.deepEqual(changedImages(range, root), ['shot.png']);
 

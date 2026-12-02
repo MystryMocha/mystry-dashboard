@@ -215,7 +215,8 @@ export function checkCommits(revs, rules, cwd) {
     inHunk = false;
     const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
     if (line.startsWith('\x1e')) commit = `commit ${line.slice(1, 8)}`;
-    else if (line.startsWith('+++ ')) file = line === '+++ /dev/null' ? null : line.slice('+++ b/'.length);
+    // git ends the header with a tab when the name contains a space, so patch tools can tell where the name stops.
+    else if (line.startsWith('+++ ')) file = line === '+++ /dev/null' ? null : line.slice('+++ b/'.length).replace(/\t$/, '');
     else if (hunk) {
       inHunk = true;
       lineNumber = Number(hunk[1]);
