@@ -247,8 +247,12 @@ function report(findings) {
     console.log('No local paths, private addresses or personal emails found.');
     return;
   }
+  // A CI log is public and outlives the commit it reports on, so there it names the place and kind but not the value.
+  const showValues = process.env.GITHUB_ACTIONS !== 'true';
   console.error(`Found ${findings.length} item(s) that look like private information:`);
-  for (const { location, kind, match } of findings.slice(0, MAX_PRINTED)) console.error(`  ${location}  ${LABELS[kind]}  ${match}`);
+  for (const { location, kind, match } of findings.slice(0, MAX_PRINTED)) {
+    console.error(`  ${location}  ${LABELS[kind]}${showValues ? `  ${match}` : ''}`);
+  }
   if (findings.length > MAX_PRINTED) console.error(`  ... and ${findings.length - MAX_PRINTED} more`);
   console.error('How to fix:');
   for (const kind of Object.keys(LABELS)) {

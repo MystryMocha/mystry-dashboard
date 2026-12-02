@@ -200,7 +200,7 @@ test('command line: exit code 1 with findings, local list and pull request text 
       cwd: root,
       input,
       encoding: 'utf8',
-      env: { ...process.env, PR_TITLE: '', PR_BODY: '', ...env },
+      env: { ...process.env, PR_TITLE: '', PR_BODY: '', GITHUB_ACTIONS: '', ...env },
     });
 
   const clean = run(['--tree']);
@@ -211,6 +211,12 @@ test('command line: exit code 1 with findings, local list and pull request text 
   assert.equal(title.status, 1);
   assert.match(title.stderr, /pull request title:1 {2}private address/);
   assert.match(title.stderr, /How to fix/);
+  assert.ok(title.stderr.includes(privateAddress), 'a local run shows the value');
+
+  const ci = run(['--tree'], { env: { PR_TITLE: `fix: reach ${privateAddress}`, GITHUB_ACTIONS: 'true' } });
+  assert.equal(ci.status, 1);
+  assert.match(ci.stderr, /pull request title:1 {2}private address/);
+  assert.ok(!ci.stderr.includes(privateAddress), 'a public CI log must not repeat the value');
 
   const listFile = path.join(root, 'private-values.txt');
   fs.writeFileSync(listFile, 'tester\n');
