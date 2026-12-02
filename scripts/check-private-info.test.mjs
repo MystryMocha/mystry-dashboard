@@ -248,6 +248,16 @@ test('names: a renamed image is listed, a deleted one is not, and a name with a 
   );
 });
 
+test('commits: a record separator in a commit message does not split the commit', (t) => {
+  const { root, commit } = createRepo(t);
+  const base = commit('docs: start', { 'a.txt': 'a\n' });
+  const odd = commit(`docs: notes\x1e${windowsHome}`, { 'b.txt': 'b\n' });
+  assert.deepEqual(
+    checkCommits([`${base}..HEAD`], rules, root).map((finding) => `${finding.location} ${finding.kind}`),
+    [`commit ${odd} message:1 path`],
+  );
+});
+
 test('names: a control character in a file name does not split it', (t) => {
   const { root, git, commit } = createRepo(t);
   const base = commit('docs: start', { 'a.txt': 'a\n' });

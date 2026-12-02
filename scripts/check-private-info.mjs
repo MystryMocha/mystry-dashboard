@@ -201,10 +201,12 @@ function gitLog(args, revs, cwd) {
  */
 export function checkCommits(revs, rules, cwd) {
   const findings = [];
-  // --diff-merges prints a merge's diff even without -p, and it would run into the next record.
-  for (const record of gitLog(['--no-patch', '--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B%x1e'], revs, cwd).split('\x1e')) {
-    const [sha, authorName, authorEmail, committerName, committerEmail, message] = record.trimStart().split('\0');
-    if (!sha) continue;
+  // --diff-merges prints a merge's diff even without -p, and it would run into the next record. With -z every commit ends
+  // with NUL, the one byte a message cannot hold, so each commit is six fields and the output ends with an empty one.
+  const fields = gitLog(['--no-patch', '-z', '--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%B'], revs, cwd).split('\0');
+  if (fields.length % 6 !== 1) throw new Error('Cannot read the output of git log -z');
+  for (let index = 0; index + 6 < fields.length; index += 6) {
+    const [sha, authorName, authorEmail, committerName, committerEmail, message] = fields.slice(index, index + 6);
     const commit = `commit ${sha.slice(0, 7)}`;
     for (const [role, name, email] of [['author', authorName, authorEmail], ['committer', committerName, committerEmail]]) {
       if (!isNoreply(email)) findings.push({ location: `${commit} ${role}`, kind: 'identity', match: email });
