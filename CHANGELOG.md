@@ -6,16 +6,7 @@ This file records notable changes to the project. The format follows [Keep a Cha
 
 ## [Unreleased]
 
-### Changed
-
-- Interface: Reloading the panel, signing in and opening a page usually no longer show **Loading page…** before the page appears; after a reload the splash stays up briefly in its place.
-
-### Security
-
-- Dependencies: `ws`, used through `@fastify/websocket`, is updated to 8.23.1 for GHSA-37g9-w4hg-h9qr.
-- Dependencies: React Router is updated from 6.30.6 to 7.18.7 for GHSA-x8j4-g9rr-8j87, GHSA-7m2v-44vx-v55w, GHSA-wrjc-x8rr-h8h6 and GHSA-337j-9hxr-rhxg.
-
-## [0.3.0-preview.2] - 2026-12-02
+## [0.3.1] - 2026-12-03
 
 ### Added
 
@@ -24,6 +15,7 @@ This file records notable changes to the project. The format follows [Keep a Cha
 
 ### Changed
 
+- Interface: Reloading the panel, signing in and opening a page usually no longer show **Loading page…** before the page appears; after a reload the splash stays up briefly in its place.
 - Releases: Release files are signed with a new key. Its fingerprint is `3E947305E1CA203BFD64C9B61902E04C4BD128C9`; import `mystry-release-signing-key.asc` from this release before verifying `SHA256SUMS.asc`.
 - Portable: The package no longer includes the server's compiled tests and the security self-test, which are not used at runtime.
 
@@ -51,6 +43,8 @@ This file records notable changes to the project. The format follows [Keep a Cha
 - Console: Server output can no longer clear the console or switch it to another screen.
 - Files: One-time download links no longer appear in the panel's log.
 - Dependencies: `glob`, used through `@fastify/static`, is updated to 14.0.7 for GHSA-qxr8-q827-836c.
+- Dependencies: `ws`, used through `@fastify/websocket`, is updated to 8.23.1 for GHSA-37g9-w4hg-h9qr.
+- Dependencies: React Router is updated from 6.30.6 to 7.18.7 for GHSA-x8j4-g9rr-8j87, GHSA-7m2v-44vx-v55w, GHSA-wrjc-x8rr-h8h6 and GHSA-337j-9hxr-rhxg.
 
 ## [0.3.0-preview.1] - 2026-11-28
 
