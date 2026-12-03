@@ -168,6 +168,17 @@ test('the Release body links to the comparison that ends at the version being re
   assert.deepEqual(targets, [version, version]);
 });
 
+test('the English and Chinese README version badges match package.json', async () => {
+  const root = path.join(scriptDir, '..', '..');
+  const { version } = JSON.parse(await fsp.readFile(path.join(root, 'package.json'), 'utf8'));
+  const expectedBadge = `https://img.shields.io/badge/version-${version.replaceAll('-', '--')}-bc4f1f`;
+  for (const file of ['README.md', 'README.zh-CN.md']) {
+    const content = await fsp.readFile(path.join(root, file), 'utf8');
+    const badges = [...content.matchAll(/https:\/\/img\.shields\.io\/badge\/version-[^\s)]+/g)].map((match) => match[0]);
+    assert.deepEqual(badges, [expectedBadge], file);
+  }
+});
+
 test('the English and Chinese versions of the portable release doc match', async () => {
   const docs = path.join(scriptDir, '..', '..', 'docs');
   const english = await fsp.readFile(path.join(docs, 'portable-release.md'), 'utf8');
