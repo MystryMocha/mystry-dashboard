@@ -2,7 +2,7 @@
 
 **English** · [简体中文](README.zh-CN.md)
 
-[![Version](https://img.shields.io/badge/version-0.3.0--preview.2-bc4f1f)](https://github.com/MystryMocha/mystry-dashboard/releases/latest)
+[![Version](https://img.shields.io/badge/version-0.3.1-bc4f1f)](https://github.com/MystryMocha/mystry-dashboard/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-bc4f1f)](LICENSE)
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64-bc4f1f)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522%20%28bundled%20in%20portable%29-bc4f1f)
