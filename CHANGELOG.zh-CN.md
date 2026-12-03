@@ -6,16 +6,7 @@
 
 ## [Unreleased]
 
-### Changed
-
-- 【界面】刷新面板、登录和打开页面时，通常不再先显示「页面加载中…」；刷新时由启动画面短暂代替。
-
-### Security
-
-- 【依赖】经由 `@fastify/websocket` 引入的 `ws` 升级至 8.23.1，修复 GHSA-37g9-w4hg-h9qr。
-- 【依赖】React Router 由 6.30.6 升级至 7.18.7，修复 GHSA-x8j4-g9rr-8j87、GHSA-7m2v-44vx-v55w、GHSA-wrjc-x8rr-h8h6 与 GHSA-337j-9hxr-rhxg。
-
-## [0.3.0-preview.2] - 2026-12-02
+## [0.3.1] - 2026-12-03
 
 ### Added
 
@@ -24,6 +15,7 @@
 
 ### Changed
 
+- 【界面】刷新面板、登录和打开页面时，通常不再先显示「页面加载中…」；刷新时由启动画面短暂代替。
 - 【发布】发布文件改用新的密钥签名，指纹为 `3E947305E1CA203BFD64C9B61902E04C4BD128C9`；验证 `SHA256SUMS.asc` 前，请先导入本次发布附带的 `mystry-release-signing-key.asc`。
 - 【便携版】便携包不再附带服务端编译后的测试和安全自检，它们运行时用不到。
 
@@ -51,6 +43,8 @@
 - 【控制台】服务端输出不能再清空控制台或把它切换到其他屏幕。
 - 【文件】一次性下载链接不再写进面板的日志。
 - 【依赖】经由 `@fastify/static` 引入的 `glob` 升级至 14.0.7，修复 GHSA-qxr8-q827-836c。
+- 【依赖】经由 `@fastify/websocket` 引入的 `ws` 升级至 8.23.1，修复 GHSA-37g9-w4hg-h9qr。
+- 【依赖】React Router 由 6.30.6 升级至 7.18.7，修复 GHSA-x8j4-g9rr-8j87、GHSA-7m2v-44vx-v55w、GHSA-wrjc-x8rr-h8h6 与 GHSA-337j-9hxr-rhxg。
 
 ## [0.3.0-preview.1] - 2026-11-28
 
