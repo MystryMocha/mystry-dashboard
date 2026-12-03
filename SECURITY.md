@@ -6,8 +6,8 @@
 
 | Version | Support status |
 |------|----------|
-| `0.2.0-preview.x` | Current Preview, accepts security reports |
-| `0.1.x` | Temporarily maintained until a newer Preview is released |
+| `0.3.1` and later `0.3.x` | Current preview series, accepts security reports |
+| `0.3.0-preview.x` and earlier | No longer maintained; upgrade to the latest `0.3.x` release |
 
 Once a stable release is published, security fixes are accepted only for minor versions still in support. Preview does not promise the long-term security support window of a stable release.
 
@@ -36,7 +36,7 @@ We will confirm and reply as soon as possible. Do not disclose details before a 
 - The local launcher endpoints (shutdown, password reset, toggling access) accept only a loopback origin plus `LAUNCHER_TOKEN` and cannot be reached from other devices; the process fingerprint in the health check is returned only to requests from this machine.
 - The panel's built-in EasyTier network allows only the panel port and is independent of the instances' multiplayer networks; its network secret is equivalent to a credential for reaching the panel login page, so use it only on your own devices. Connections arriving through it appear to the panel as coming from this machine.
 - First-time setup uses the `X-Setup-Token` header; setup accepts requests only while the users table is empty. Remove `SETUP_TOKEN` after the administrator is created.
-- `JWT_SECRET` and `SETUP_TOKEN` must be distinct 64-digit hex random values and must not be committed to the repository.
+- `JWT_SECRET`, `SETUP_TOKEN` and `LAUNCHER_TOKEN` must be three distinct 64-character hex random values and must not be committed to the repository.
 - Every instance lives strictly in `DATA_DIR/instances/<id>`; the panel does not accept custom instance directories and offers no whole-disk directory browsing.
 - Instance files and zip extraction are validated against path escape, and file API paths are always relative to the instance root.
 - Instances start with the `java` on PATH by default, or with a runtime the panel scanned and verified, referenced by registry ID; requests cannot submit a full Java path. Scanning only runs `-version` on candidates, with a sanitized child process environment; `JAVA_HOME` and the scanned directories must be controlled by a trusted local administrator.
@@ -55,7 +55,7 @@ Contributors who disclose responsibly and help with a fix can be credited after 
 
 ## Release Asset Integrity
 
-The GitHub Release of a public Preview provides the archives, `SHA256SUMS`, `SHA256SUMS.asc` and `mystry-release-signing-key.asc`. Maintainer setup and fingerprint notes are in [`.github/RELEASE_SIGNING.md`](.github/RELEASE_SIGNING.md); user verification steps are in [docs/portable-release.md](docs/portable-release.md).
+The GitHub Release of a public Preview provides the archives, `SHA256SUMS`, `SHA256SUMS.asc` and `mystry-release-signing-key.asc`. Maintainer setup and fingerprint notes are in [`.github/RELEASE_SIGNING.md`](.github/RELEASE_SIGNING.md); user verification steps are in [docs/portable-release.md](docs/portable-release.md#verify-downloads-optional).
 
 Verification in brief:
 

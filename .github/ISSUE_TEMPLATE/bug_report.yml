@@ -1,0 +1,87 @@
+name: Bug Report / 问题反馈
+description: Report a reproducible problem / 报告可复现的面板或启动器问题
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do **not** report security vulnerabilities in public issues. Follow [SECURITY.md](https://github.com/MystryMocha/mystry-dashboard/blob/main/SECURITY.md) ([简体中文](https://github.com/MystryMocha/mystry-dashboard/blob/main/SECURITY.zh-CN.md)) instead.
+        请**勿**在公开 Issue 披露安全漏洞，请按安全政策私下报告。
+
+  - type: dropdown
+    id: run-mode
+    attributes:
+      label: How You Run the Panel / 运行方式
+      options:
+        - Portable preview, Windows x64 (.zip) / 便携包（Windows x64）
+        - Portable preview, Linux x64 (.tar.gz) / 便携包（Linux x64）
+        - Source launcher, Windows (mdash.cmd) / 源码启动器（Windows）
+        - Source launcher, Linux or WSL (mdash.sh) / 源码启动器（Linux / WSL）
+        - Manual (npm) / 手动运行（npm）
+    validations:
+      required: true
+
+  - type: input
+    id: panel-version
+    attributes:
+      label: Panel Version or Commit / 面板版本或提交哈希
+      description: Shown under Mystry Dashboard in the sidebar or under Panel Info in Panel Settings, or in VERSION / git rev-parse --short HEAD. / 见侧边栏左上角或「面板设置」的「运行信息」中的版本号、便携包 VERSION 文件或 git 提交号。
+      placeholder: e.g. v0.3.1 or a1b2c3d
+    validations:
+      required: true
+
+  - type: input
+    id: os-browser
+    attributes:
+      label: Operating System & Browser / 操作系统与浏览器
+      placeholder: e.g. Windows 11 x64, Edge / Ubuntu 24.04 x64, Chrome
+    validations:
+      required: true
+
+  - type: input
+    id: runtime-env
+    attributes:
+      label: Minecraft Core, Game Version & Java (if relevant) / 服务端核心、MC 版本与 Java（如相关）
+      description: If running from source, also include your Node.js version. / 若从源码运行，请一并填写 Node.js 版本。
+      placeholder: e.g. Paper 1.21.4, Temurin Java 21.0.5
+    validations:
+      required: false
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce / 复现步骤
+      description: Which page did you open, what did you click, and what happened? / 从哪个页面进入、执行了什么操作？
+      placeholder: |
+        1. Open ...
+        2. Click ...
+        3. See ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected-actual
+    attributes:
+      label: Expected vs. Actual Behavior / 预期表现与实际表现
+      placeholder: |
+        Expected / 预期：
+        Actual / 实际：
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or Screenshots / 日志或截图
+      description: Paste relevant lines from logs/panel.stdout.log, logs/panel.stderr.log, or the server console, or drag in screenshots. / 可粘贴 logs/panel.stdout.log、logs/panel.stderr.log 或服务端控制台的相关片段，或拖入截图。
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: privacy-check
+    attributes:
+      label: Privacy Check / 隐私与密钥核对
+      options:
+        - label: I have removed personal file paths, LAN/public IP addresses, tokens, network secrets and passwords from logs and screenshots. / 我已隐去日志与截图中的个人路径、真实 IP、令牌、组网密钥与密码。
+          required: true

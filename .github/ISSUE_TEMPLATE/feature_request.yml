@@ -1,0 +1,29 @@
+name: Feature Request / 功能建议
+description: Suggest a capability or workflow improvement / 提出新功能或体验改进建议
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Scenario & Problem / 使用场景与痛点
+      description: Who runs into this when hosting or joining a server, and what gets in the way today? / 在开服、管服或联机时遇到了什么具体不便？
+      placeholder: e.g. When hosting a modded server for friends...
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Expected Behavior / 期望的交互或效果
+      description: Where in the panel should this live, and what should happen step by step? / 希望在哪个页面提供什么操作、产生什么结果？
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Current Workaround or Alternatives / 现有变通做法或参考方案
+      description: Optional — how do you handle this right now, or how do other tools solve it? / 可选：目前如何手动解决，或有哪些参考做法？
+    validations:
+      required: false

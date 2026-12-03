@@ -6,8 +6,8 @@
 
 | 版本 | 支持状态 |
 |------|----------|
-| `0.2.0-preview.x` | 当前 Preview，接收安全报告 |
-| `0.1.x` | 仅在未发布更新 Preview 前临时维护 |
+| `0.3.1` 及之后的 `0.3.x` | 当前预览系列，接收安全报告 |
+| `0.3.0-preview.x` 及更早版本 | 不再维护，请升级至最新 `0.3.x` 版本 |
 
 正式稳定版发布后，仅对仍受支持的小版本接收安全修复。Preview 不承诺与正式版同等的长期安全支持窗口。
 
@@ -36,7 +36,7 @@
 - 本机启动器接口（关闭、重置密码、开关访问）仅接受来自回环地址且携带 `LAUNCHER_TOKEN` 的请求，其他设备无法访问；健康检查中的进程指纹仅返回给本机请求。
 - 面板自带的 EasyTier 网络仅放行面板端口，与实例的联机网络相互独立；其网络密钥等同于访问面板登录页的凭据，仅限在自己的设备上使用。经由它的连接，在面板看来来自本机。
 - 首次初始化使用 `X-Setup-Token` 请求头，且仅在用户表为空时接受请求。管理员创建后应移除 `SETUP_TOKEN`。
-- `JWT_SECRET` 与 `SETUP_TOKEN` 均须为互不相同的 64 位十六进制随机值，不得提交到仓库。
+- `JWT_SECRET`、`SETUP_TOKEN` 与 `LAUNCHER_TOKEN` 均须为互不相同的 64 位十六进制随机值，不得提交到仓库。
 - 所有实例严格位于 `DATA_DIR/instances/<id>`；面板不接受自定义实例目录，也不提供全盘目录浏览。
 - 实例文件与 zip 解压均经路径逃逸校验，文件 API 的路径始终相对于实例根目录。
 - 实例默认通过 PATH 中的 `java` 启动，也可按注册表 ID 使用面板扫描并验证的运行时；请求不得提交 Java 完整路径。扫描仅对候选执行 `-version`，并使用脱敏的子进程环境；`JAVA_HOME` 与扫描目录须由受信任的本机管理员控制。
@@ -55,7 +55,7 @@
 
 ## 发布资产完整性
 
-公开 Preview 的 GitHub Release 提供压缩包、`SHA256SUMS`、`SHA256SUMS.asc` 与 `mystry-release-signing-key.asc`。维护者配置与指纹说明见 [`.github/RELEASE_SIGNING.zh-CN.md`](.github/RELEASE_SIGNING.zh-CN.md)；用户验证步骤见 [docs/portable-release.zh-CN.md](docs/portable-release.zh-CN.md#下载与校验)。
+公开 Preview 的 GitHub Release 提供压缩包、`SHA256SUMS`、`SHA256SUMS.asc` 与 `mystry-release-signing-key.asc`。维护者配置与指纹说明见 [`.github/RELEASE_SIGNING.zh-CN.md`](.github/RELEASE_SIGNING.zh-CN.md)；用户验证步骤见 [docs/portable-release.zh-CN.md](docs/portable-release.zh-CN.md#校验下载文件可选)。
 
 验证要点：
 
