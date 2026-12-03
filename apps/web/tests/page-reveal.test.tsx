@@ -383,6 +383,23 @@ test('stylesheets load with the entry, not with a page', () => {
   expect(importers).toEqual(['main.tsx']);
 });
 
+test('every router, in the app and in the tests, swaps pages without a transition', () => {
+  // A router left with React Router's default keeps the old page while the new page's code loads, so a test with one
+  // checks behaviour the app does not have.
+  const bare: string[] = [];
+  for (const dir of ['../src', '.']) {
+    const root = join(import.meta.dirname, dir);
+    for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((name) => /\.tsx?$/.test(name))) {
+      readFileSync(join(root, file), 'utf8').split('\n').forEach((line, index) => {
+        if (/<(?:MemoryRouter|RouterProvider)\b(?!\s+\{\.\.\.ROUTER_WITHOUT_TRANSITIONS\})/.test(line)) {
+          bare.push(`${join(dir, file).split(sep).join('/')}:${index + 1}`);
+        }
+      });
+    }
+  }
+  expect(bare).toEqual([]);
+});
+
 test('a failed download is not kept, so the next preload tries again', async () => {
   const { lazyPage } = await import('../src/lazyPage');
   function Loaded() { return null; }
