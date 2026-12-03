@@ -170,7 +170,7 @@ chmod +x mdash.sh
 | 路径 | 职责 |
 |---|---|
 | `apps/server/` | Fastify 5 API、`node:sqlite`、进程、文件、备份、联机与任务服务 |
-| `apps/web/` | React 19、Vite 6、React Router 6 与 xterm.js |
+| `apps/web/` | React 19、Vite 6、React Router 7 与 xterm.js |
 | `packages/shared/` | 前后端共享类型、JSON Schema、JVM 预设与多语言消息键 |
 | `scripts/` | 启动器（`mdash`）、验证与便携打包工具 |
 | `docs/` | 中英双语用户文档与开发参考 |

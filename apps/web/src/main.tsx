@@ -63,6 +63,8 @@ const router = createBrowserRouter([
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    {/* React Router 7 wraps navigations in startTransition by default, which keeps the old page on screen and usable
+        until the new page's code arrives. Pages are swapped at once instead, with "Loading page…" while code loads. */}
+    <RouterProvider router={router} useTransitions={false} />
   </StrictMode>,
 );

@@ -92,7 +92,7 @@ let stopWatching: (() => void) | undefined;
 
 /**
  * Starts the panel at `path`, with `history` as the entries before it, with its modules loaded afresh, so no page's
- * code is left over from an earlier test, and under StrictMode as in main.tsx.
+ * code is left over from an earlier test, and under StrictMode and without router transitions as in main.tsx.
  */
 async function mountApp(path: string, history: string[] = []) {
   const [{ App }, { AuthProvider }, { createMemoryRouter, RouterProvider }] = await Promise.all([
@@ -105,7 +105,7 @@ async function mountApp(path: string, history: string[] = []) {
     initialEntries: [...history, path],
     initialIndex: history.length,
   });
-  render(<StrictMode><RouterProvider router={router} /></StrictMode>, { container });
+  render(<StrictMode><RouterProvider router={router} useTransitions={false} /></StrictMode>, { container });
   return { container, watch, goBack: () => act(() => router.navigate(-1)) };
 }
 

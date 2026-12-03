@@ -13,6 +13,7 @@ This file records notable changes to the project. The format follows [Keep a Cha
 ### Security
 
 - Dependencies: `ws`, used through `@fastify/websocket`, is updated to 8.23.1 for GHSA-37g9-w4hg-h9qr.
+- Dependencies: React Router is updated from 6.30.6 to 7.18.7 for GHSA-x8j4-g9rr-8j87, GHSA-7m2v-44vx-v55w, GHSA-wrjc-x8rr-h8h6 and GHSA-337j-9hxr-rhxg.
 
 ## [0.3.0-preview.2] - 2026-12-02
 
