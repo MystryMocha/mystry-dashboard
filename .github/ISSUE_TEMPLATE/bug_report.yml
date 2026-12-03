@@ -26,7 +26,7 @@ body:
     id: panel-version
     attributes:
       label: Panel Version or Commit / 面板版本或提交哈希
-      description: Shown under Mystry Dashboard in the sidebar, or in VERSION / git rev-parse --short HEAD. / 见侧边栏左上角版本号、便携包 VERSION 文件或 git 提交号。
+      description: Shown under Mystry Dashboard in the sidebar or under Panel Info in Panel Settings, or in VERSION / git rev-parse --short HEAD. / 见侧边栏左上角或「面板设置」的「运行信息」中的版本号、便携包 VERSION 文件或 git 提交号。
       placeholder: e.g. v0.3.1 or a1b2c3d
     validations:
       required: true
@@ -35,7 +35,7 @@ body:
     id: os-browser
     attributes:
       label: Operating System & Browser / 操作系统与浏览器
-      placeholder: e.g. Windows 11 24H2 x64, Edge 134 / Ubuntu 24.04 x64, Chrome 134
+      placeholder: e.g. Windows 11 x64, Edge / Ubuntu 24.04 x64, Chrome
     validations:
       required: true
 

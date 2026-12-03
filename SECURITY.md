@@ -6,8 +6,8 @@
 
 | Version | Support status |
 |------|----------|
-| `0.3.x` | Current preview series, accepts security reports |
-| `< 0.3.0` | No longer maintained; upgrade to the latest `0.3.x` release |
+| `0.3.1` and later `0.3.x` | Current preview series, accepts security reports |
+| `0.3.0-preview.x` and earlier | No longer maintained; upgrade to the latest `0.3.x` release |
 
 Once a stable release is published, security fixes are accepted only for minor versions still in support. Preview does not promise the long-term security support window of a stable release.
 

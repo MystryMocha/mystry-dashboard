@@ -50,11 +50,11 @@ For players hosting servers for themselves and their friends, at home or in the 
 | **Quick Deploy** | Deploy **Paper**, **Fabric**, **Forge**, **NeoForge** or **Vanilla**, from legacy releases up to Minecraft 26.x, with Paper and the latest stable release preselected. |
 | **Import Server** | Check a ZIP archive and confirm its detected settings before importing, upload an existing server folder from the browser, or copy large servers in from `imports/`. Your original folder is never modified. |
 | **Backups** | Back up a whole server folder, even while it is running, by hand or on a daily **Scheduled Backups** timer that keeps the newest N copies. Download, upload and delete archives, and restore after every file is verified. |
-| **Multiplayer** | Switch between **Direct Connection** (LAN IPv4, public IPv6 or a public domain), **Virtual LAN** (EasyTier, no public IP needed) and **frp Tunnel**. Only the chosen game port is opened. |
+| **Multiplayer** | Switch between **Direct Connection** (LAN IPv4, public IPv6, or a public IP or domain), **Virtual LAN** (EasyTier, no public IP needed) and **frp Tunnel**. Only the chosen game port is opened. |
 | **Java & JVM** | Scan installed Java runtimes, match the recommended version for each Minecraft release, install checksum-pinned Eclipse Temurin JREs in one click, and configure memory with JVM presets. |
 | **Download Sources** | **Official** (default) or **China Mirrors** (BMCLAPI and GitHub mirrors, falling back to official). Java, frp and EasyTier downloads are verified against pinned SHA-256 hashes. |
 | **Tasks & Monitoring** | **Task Center** tracks deploys, imports and backups. **Home** displays running servers, CPU, memory and data-disk breakdowns, 24-hour / 7-day / 30-day CPU, memory, network and disk I/O trends, machine specs and an instance run/crash timeline; **Instances** shows live per-server CPU and memory. |
-| **Account & Remote Access** | Single `admin` account; changing or resetting the password revokes all active tokens, download links and console sessions. Access from phones or other computers stays off (`127.0.0.1`) until you turn it on; direct access uses HTTPS by default. |
+| **Account & Remote Access** | A single `admin` account. Access from phones or other computers is off until you turn it on; see [Security](#security). |
 | **Appearance & Languages** | Light, dark or follow the system. English, Simplified Chinese and Traditional Chinese across the UI, server errors and task progress. |
 
 ### Screenshots
