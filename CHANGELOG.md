@@ -10,6 +10,10 @@ This file records notable changes to the project. The format follows [Keep a Cha
 
 - Interface: Reloading the panel, signing in and opening a page usually no longer show **Loading page…** before the page appears; after a reload the splash stays up briefly in its place.
 
+### Security
+
+- Dependencies: `ws`, used through `@fastify/websocket`, is updated to 8.23.1 for GHSA-37g9-w4hg-h9qr.
+
 ## [0.3.0-preview.2] - 2026-12-02
 
 ### Added
