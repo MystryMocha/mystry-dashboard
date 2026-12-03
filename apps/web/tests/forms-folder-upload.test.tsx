@@ -11,6 +11,7 @@ import type { FolderUploadInfo } from '@mystry/shared';
 import { batchFolderFiles, uploadFolder, type SelectedFolder } from '../src/folder-upload';
 import { ImportPage } from '../src/pages/ImportPage';
 import { setupFormTestEnv } from './form-test-env';
+import { ROUTER_WITHOUT_TRANSITIONS } from '../src/lazyPage';
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
 
@@ -71,7 +72,7 @@ function chooseFolder(files: File[]) {
 
 test('"Upload Folder" is not shown when the browser cannot pick folders, and the default remains the imports handoff area', async () => {
   stubImportApis({});
-  render(<MemoryRouter><ImportPage /></MemoryRouter>);
+  render(<MemoryRouter {...ROUTER_WITHOUT_TRANSITIONS}><ImportPage /></MemoryRouter>);
   const imports = await screen.findByRole('button', { name: '从 imports 文件夹复制' });
   expect(imports.getAttribute('aria-pressed')).toBe('true');
   expect(screen.queryByRole('button', { name: '上传文件夹' })).toBeNull();
@@ -84,7 +85,7 @@ test('with nothing in imports only upload folder and ZIP are listed, and "Copy f
   enableFolderPicking();
   const user = userEvent.setup();
   stubImportApis({});
-  render(<MemoryRouter><ImportPage /></MemoryRouter>);
+  render(<MemoryRouter {...ROUTER_WITHOUT_TRANSITIONS}><ImportPage /></MemoryRouter>);
   const link = await screen.findByRole('button', { name: '改为从 imports 文件夹复制' });
   expect(tabNames()).toEqual(['上传文件夹', '上传 ZIP 压缩包']);
   expect(screen.getByText(/通过 SSH 管理的服务器）？/)).toBeTruthy();
@@ -104,7 +105,7 @@ test('when imports already holds a server, "Copy from the imports folder" is lis
   stubImportApis({
     'GET /api/import/sources': () => json({ sources: [{ id: 'old-paper', launchTarget: 'paper.jar', coreType: 'paper', modifiedAt: '2026-11-01T00:00:00.000Z', ready: true }] }),
   });
-  render(<MemoryRouter><ImportPage /></MemoryRouter>);
+  render(<MemoryRouter {...ROUTER_WITHOUT_TRANSITIONS}><ImportPage /></MemoryRouter>);
   expect(await screen.findByRole('button', { name: '从 imports 文件夹复制' })).toBeTruthy();
   expect(tabNames()).toEqual(['上传文件夹', '上传 ZIP 压缩包', '从 imports 文件夹复制']);
   expect(screen.getByRole('button', { name: '上传文件夹' }).getAttribute('aria-pressed')).toBe('true');
@@ -121,7 +122,7 @@ test('pick a folder → batched upload and check → core and version filled in 
     'POST /api/import/folder-uploads/up1/confirm': () => json({ id: 't1', type: 'import', status: 'pending', progress: 0, message: 'Waiting', createdAt: '', updatedAt: '' }),
     'GET /api/tasks/t1': () => json({ id: 't1', type: 'import', status: 'running', progress: 30, message: 'Moving', createdAt: '', updatedAt: '' }),
   });
-  render(<MemoryRouter><ImportPage /></MemoryRouter>);
+  render(<MemoryRouter {...ROUTER_WITHOUT_TRANSITIONS}><ImportPage /></MemoryRouter>);
 
   const folderTab = await screen.findByRole('button', { name: '上传文件夹' });
   expect(folderTab.getAttribute('aria-pressed')).toBe('true');
@@ -171,7 +172,7 @@ test('clicking "Cancel Upload" while uploading aborts the request and deletes th
     }),
     'DELETE /api/import/folder-uploads/up1': () => json({ ok: true }),
   });
-  render(<MemoryRouter><ImportPage /></MemoryRouter>);
+  render(<MemoryRouter {...ROUTER_WITHOUT_TRANSITIONS}><ImportPage /></MemoryRouter>);
   await screen.findByRole('button', { name: '上传文件夹' });
   chooseFolder([folderFile('myserver/server.jar', 'jar')]);
   await user.click(screen.getByRole('button', { name: '上传并检查' }));
@@ -197,7 +198,7 @@ test('when a file cannot be read the file is named and this upload is deleted', 
     'POST /api/import/folder-uploads/up1/files': () => Promise.reject(new TypeError('Failed to fetch')),
     'DELETE /api/import/folder-uploads/up1': () => json({ ok: true }),
   });
-  render(<MemoryRouter><ImportPage /></MemoryRouter>);
+  render(<MemoryRouter {...ROUTER_WITHOUT_TRANSITIONS}><ImportPage /></MemoryRouter>);
   await screen.findByRole('button', { name: '上传文件夹' });
   const readable = folderFile('myserver/server.jar', 'jar');
   const locked = folderFile('myserver/world/session.lock', 'lock');
@@ -217,7 +218,7 @@ test('a checked folder awaiting confirmation is restored after a page refresh', 
   enableFolderPicking();
   sessionStorage.setItem('mystry_folder_upload_id', 'up1');
   stubImportApis({ 'GET /api/import/folder-uploads/up1': () => json(readyUpload) });
-  render(<MemoryRouter><ImportPage /></MemoryRouter>);
+  render(<MemoryRouter {...ROUTER_WITHOUT_TRANSITIONS}><ImportPage /></MemoryRouter>);
   expect(await screen.findByText('文件夹已上传并检查')).toBeTruthy();
   expect(screen.getByRole('button', { name: '确认设置并导入' })).toBeTruthy();
 });
@@ -233,7 +234,7 @@ test('a folder without a launch file: shows the reason, no import settings appea
     }),
     'DELETE /api/import/folder-uploads/up1': () => json({ ok: true }),
   });
-  render(<MemoryRouter><ImportPage /></MemoryRouter>);
+  render(<MemoryRouter {...ROUTER_WITHOUT_TRANSITIONS}><ImportPage /></MemoryRouter>);
   expect(await screen.findByText('文件夹已上传并检查')).toBeTruthy();
   expect(screen.getByText(/未找到服务端 jar/)).toBeTruthy();
   expect(screen.queryByRole('textbox', { name: '实例名称' })).toBeNull();
@@ -320,7 +321,7 @@ test('when the connection drops mid-upload and the upload is void on the panel, 
     'GET /api/import/folder-uploads/up1': () => json({ error: 'Not found', code: 'server.imports.folder.notFound' }, 404),
     'DELETE /api/import/folder-uploads/up1': () => json({ ok: true }),
   });
-  render(<MemoryRouter><ImportPage /></MemoryRouter>);
+  render(<MemoryRouter {...ROUTER_WITHOUT_TRANSITIONS}><ImportPage /></MemoryRouter>);
   await screen.findByRole('button', { name: '上传文件夹' });
   const file = folderFile('myserver/server.jar', 'jar');
   file.slice = () => ({ arrayBuffer: () => Promise.resolve(new ArrayBuffer(1)) }) as unknown as Blob;

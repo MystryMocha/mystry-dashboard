@@ -7,6 +7,7 @@ import type { DetectedJvmConfig } from '@mystry/shared';
 import { JavaRuntimeSelect } from '../src/components/JavaRuntimeSelect';
 import { ImportPage } from '../src/pages/ImportPage';
 import { setupFormTestEnv } from './form-test-env';
+import { ROUTER_WITHOUT_TRANSITIONS } from '../src/lazyPage';
 
 // Import page simplification: once a source is chosen only the name, detection result and EULA are exposed, while core, version, Java and memory are tucked into "Edit Settings";
 // it expands automatically when there is a problem to handle. The status line of the shared Java picker describes the Java that will actually be used.
@@ -54,7 +55,7 @@ function mountImport(options: { sources: unknown[]; runtimes?: unknown[]; defaul
     }
     return json({});
   }));
-  render(<MemoryRouter><ImportPage /></MemoryRouter>);
+  render(<MemoryRouter {...ROUTER_WITHOUT_TRANSITIONS}><ImportPage /></MemoryRouter>);
   return posted;
 }
 

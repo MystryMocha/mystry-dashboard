@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ROUTER_WITHOUT_TRANSITIONS } from '../src/lazyPage';
 
 type Gate = {
   requested: boolean;
@@ -105,7 +106,7 @@ async function mountApp(path: string, history: string[] = []) {
     initialEntries: [...history, path],
     initialIndex: history.length,
   });
-  render(<StrictMode><RouterProvider router={router} useTransitions={false} /></StrictMode>, { container });
+  render(<StrictMode><RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} /></StrictMode>, { container });
   return { container, watch, goBack: () => act(() => router.navigate(-1)) };
 }
 

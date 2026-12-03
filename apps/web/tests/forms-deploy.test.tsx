@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { DeployPage } from '../src/pages/DeployPage';
 import { setupFormTestEnv } from './form-test-env';
+import { ROUTER_WITHOUT_TRANSITIONS } from '../src/lazyPage';
 
 const java25 = { id: 'rt25', path: 'C:/Java/jdk-25/bin/java.exe', version: '25.0.1', majorVersion: 25, source: 'scan', verifiedAt: '', available: true };
 
@@ -41,7 +42,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 function mountDeploy() {
-  return render(<MemoryRouter><DeployPage /></MemoryRouter>);
+  return render(<MemoryRouter {...ROUTER_WITHOUT_TRANSITIONS}><DeployPage /></MemoryRouter>);
 }
 
 /** Waits until both the versions and Java are ready: at this point only the EULA is unchecked. */

@@ -27,6 +27,7 @@ import { api, getToken } from '../src/api';
 import { App } from '../src/App';
 import { AuthProvider } from '../src/auth';
 import { Terminal } from '@xterm/xterm';
+import { ROUTER_WITHOUT_TRANSITIONS } from '../src/lazyPage';
 
 const terminal = vi.hoisted(() => ({ written: '', created: [] as boolean[], scrollback: [] as unknown[], fits: 0, fitColumns: 80, srChanges: [] as boolean[], current: null as null | { cols: number; options: { screenReaderMode: boolean } } }));
 vi.mock('@xterm/xterm', () => ({ Terminal: class {
@@ -63,7 +64,7 @@ vi.mock('@xterm/addon-fit', () => ({ FitAddon: class {
 
 function Location() { return <span data-testid="location">{useLocation().pathname}</span>; }
 function mount(element: React.ReactNode) {
-  return render(<MemoryRouter>{element}<Location /></MemoryRouter>);
+  return render(<MemoryRouter {...ROUTER_WITHOUT_TRANSITIONS}>{element}<Location /></MemoryRouter>);
 }
 const instance = { id: 'test', name: '很长的测试实例'.repeat(12), coreType: 'custom', status: 'stopped', jarFile: 'server.jar', jvmArgs: '-Xmx2G', nodeId: 'local' };
 const metricSample = { sampledAt: '2026-09-08T10:00:00Z', cpuPercent: 24, memory: { usedBytes: 8 * 1024 ** 3, totalBytes: 32 * 1024 ** 3 }, disk: { availableBytes: 186 * 1024 ** 3, totalBytes: 512 * 1024 ** 3 }, instances: { test: { cpuPercent: 8.2, memoryBytes: 2.4 * 1024 ** 3, state: 'ready' } }, warnings: [] };
@@ -1390,7 +1391,7 @@ test('the config editor shows a value outside the options as is, without wrongly
   )));
   // useBlocker needs a data router, so MemoryRouter cannot be used here.
   const router = createMemoryRouter([{ path: '/', element: <ConfigTab instanceId="test" /> }]);
-  render(<RouterProvider router={router} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} />);
 
   const difficulty = await screen.findByRole('combobox', { name: '难度' }) as HTMLSelectElement;
   await waitFor(() => expect(difficulty.value).toBe('9'));
@@ -1408,7 +1409,7 @@ function mountConfigTab(fileProps: Record<string, string>, mcVersion?: string) {
     return new Response(JSON.stringify(fileProps), { status: 200, headers: { 'content-type': 'application/json' } });
   }));
   const router = createMemoryRouter([{ path: '/', element: <ConfigTab instanceId="test" mcVersion={mcVersion} /> }]);
-  render(<RouterProvider router={router} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} />);
   return saves;
 }
 
@@ -1503,7 +1504,7 @@ test('config editor: an existing number item can be cleared and saved, and an ou
 test('config editor: when the file cannot be read, game defaults are not displayed as file content', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: '测试读取失败' }), { status: 500 })));
   const router = createMemoryRouter([{ path: '/', element: <ConfigTab instanceId="test" /> }]);
-  render(<RouterProvider router={router} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} />);
 
   expect((await screen.findByRole('alert')).textContent).toContain('测试读取失败');
   const onlineMode = screen.getByRole('switch', { name: '正版验证（在线模式）' }) as HTMLInputElement;
@@ -1578,7 +1579,7 @@ test('a start failure with the EULA not accepted shows a notice, and "Accept and
     [{ path: '/instances/:id/*', element: <InstancePage /> }],
     { initialEntries: ['/instances/test'] },
   );
-  render(<RouterProvider router={router} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} />);
   const banner = await screen.findByRole('alert');
   expect(banner.textContent).toContain('同意 Minecraft EULA 后才能启动这个服务器');
   expect(within(banner).getByRole('link', { name: 'Minecraft EULA' }).getAttribute('href')).toBe('https://aka.ms/MinecraftEULA');
@@ -1600,7 +1601,7 @@ test('a start failure from a Java version mismatch gives the needed version, a d
     [{ path: '/instances/:id/*', element: <InstancePage /> }],
     { initialEntries: ['/instances/test'] },
   );
-  render(<RouterProvider router={router} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} />);
   const banner = await screen.findByRole('alert');
   expect(banner.textContent).toContain('这个服务器需要 Java 8');
   expect(banner.textContent).toContain('Java 版本太新');
@@ -1617,7 +1618,7 @@ test('after the server finishes starting a hint says it can be joined and points
       ? new Response(JSON.stringify({ ...instance, name: '测试服', status: 'running', ready }))
       : baseFetch(url, options)
   )));
-  const open = () => render(<RouterProvider router={createMemoryRouter(
+  const open = () => render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={createMemoryRouter(
     [{ path: '/instances/:id/*', element: <InstancePage /> }],
     { initialEntries: ['/instances/test'] },
   )} />);
@@ -2412,7 +2413,7 @@ test('instance page: when the chosen Java is no longer available a notice above 
       ? new Response(JSON.stringify({ ...instance, name: '测试服', javaRuntimeId: 'rt-gone', startIssue: { kind: 'java-unavailable', requiredJava: null } }))
       : baseFetch(url, options)
   )));
-  render(<RouterProvider router={createMemoryRouter(
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={createMemoryRouter(
     [{ path: '/instances/:id/*', element: <InstancePage /> }],
     { initialEntries: ['/instances/test'] },
   )} />);
@@ -2437,7 +2438,7 @@ test('instance page header buttons follow the status: only "Start" while stopped
     }
     return baseFetch(url, options);
   }));
-  const open = () => render(<RouterProvider router={createMemoryRouter(
+  const open = () => render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={createMemoryRouter(
     [{ path: '/instances/:id/*', element: <InstancePage /> }],
     { initialEntries: ['/instances/test'] },
   )} />);
@@ -2500,7 +2501,7 @@ test('a stop that outlasts the server timeout is not an error: a neutral notice 
   }));
   vi.useFakeTimers();
   const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-  const open = () => render(<RouterProvider router={createMemoryRouter(
+  const open = () => render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={createMemoryRouter(
     [{ path: '/instances/:id/*', element: <InstancePage /> }],
     { initialEntries: ['/instances/test'] },
   )} />);
@@ -2600,7 +2601,7 @@ test('stop notices belong to their instance: moving to another instance and back
   vi.useFakeTimers();
   const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
   const router = createMemoryRouter([{ path: '/instances/:id/*', element: <InstancePage /> }], { initialEntries: ['/instances/a'] });
-  render(<RouterProvider router={router} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} />);
   const restartNotice = '服务器停止耗时较长，重启没有继续，停止后请手动启动。';
   const savingNotice = '服务器仍在保存数据，请等待完成或强制停止。';
 
@@ -2730,7 +2731,7 @@ test('instance settings: the instance can be deleted at the bottom of the page, 
     signal: AbortSignal | undefined;
     constructor(public url: string, init?: { signal?: AbortSignal }) { this.signal = init?.signal; }
   });
-  const open = () => render(<RouterProvider router={createMemoryRouter(
+  const open = () => render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={createMemoryRouter(
     [{ path: '/instances/:id/*', element: <InstancePage /> }, { path: '/instances', element: <p>实例列表页</p> }],
     { initialEntries: ['/instances/test/settings'] },
   )} />);
@@ -2892,7 +2893,7 @@ test('backups page: a read of the automatic backup that was under way when the s
   await waitFor(() => expect(toggle.checked).toBe(true));
 
   // The backup list was read again, as after a backup ends, and the schedule with it.
-  view.rerender(<MemoryRouter><BackupScheduleSection instanceId="test" scheduledCount={0} reloadSignal={1} /><Location /></MemoryRouter>);
+  view.rerender(<MemoryRouter {...ROUTER_WITHOUT_TRANSITIONS}><BackupScheduleSection instanceId="test" scheduledCount={0} reloadSignal={1} /><Location /></MemoryRouter>);
   await waitFor(() => expect(reads).toBe(2));
   await user.click(toggle);
   await waitFor(() => expect(toggle.checked).toBe(false));
@@ -3023,7 +3024,7 @@ test('files: a binary file opens read-only with a warning and no Save, while a t
   }));
   const user = userEvent.setup();
   const router = createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }]);
-  render(<RouterProvider router={router} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} />);
   const dialog = () => within(document.querySelector<HTMLElement>('.file-edit-dialog')!);
 
   await user.click(await screen.findByTitle('编辑 level.dat'));
@@ -3061,7 +3062,7 @@ test('files: editing is offered up to the text file limit the server reports, an
     }
     return baseFetch(url, options);
   }));
-  const mountFiles = () => render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }])} />);
+  const mountFiles = () => render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }])} />);
   const user = userEvent.setup();
 
   const view = mountFiles();
@@ -3109,7 +3110,7 @@ test('files: New creates a folder or a file; a file is created only where the na
     return baseFetch(url, options);
   }));
   const user = userEvent.setup();
-  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }])} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }])} />);
   await screen.findByText('ops.json');
   const editDialog = () => document.querySelector<HTMLDialogElement>('.file-edit-dialog');
 
@@ -3170,7 +3171,7 @@ test('files editor: Ctrl+S saves as the Save button does, and only keeps the bro
     return baseFetch(url, options);
   }));
   const user = userEvent.setup();
-  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }])} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }])} />);
   const editDialog = () => document.querySelector<HTMLDialogElement>('.file-edit-dialog')!;
 
   await user.click(await screen.findByTitle('编辑 notes.txt'));
@@ -3233,7 +3234,7 @@ test('files: the path box moves to a typed folder only once it is listed, says w
     return baseFetch(url, options);
   }));
   const user = userEvent.setup();
-  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }])} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }])} />);
   await screen.findByText('world');
   const box = () => screen.getByRole<HTMLInputElement>('textbox', { name: '路径' });
   const trail = () => screen.getByRole('navigation', { name: '当前路径' });
@@ -3332,7 +3333,7 @@ test('files: an upload that finishes after another folder was opened reloads tha
   }));
 
   const user = userEvent.setup();
-  const { container } = render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }])} />);
+  const { container } = render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }])} />);
   await screen.findByText('eula.txt');
 
   await user.upload(container.querySelector<HTMLInputElement>('input[type="file"]')!, new File(['x'], 'mod.jar'));
@@ -3364,7 +3365,7 @@ test('files: clicking the current folder\'s own crumb leaves the list alone', as
   }));
 
   const user = userEvent.setup();
-  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }])} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }])} />);
   await user.click(await screen.findByTitle('打开 world'));
   expect(await screen.findByText('level.dat')).toBeTruthy();
 
@@ -3389,7 +3390,7 @@ test('files: a new file refused over a name the list does not show reloads the l
   }));
 
   const user = userEvent.setup();
-  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }])} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={createMemoryRouter([{ path: '/', element: <FilesTab instanceId="test" /> }])} />);
   await screen.findByText('eula.txt');
 
   await user.click(screen.getByRole('button', { name: '新建' }));
@@ -3458,7 +3459,7 @@ test('detached orphan process: dashboard, instance console, and backups reflect 
     [{ path: '/instances/:id/*', element: <InstancePage /> }],
     { initialEntries: ['/instances/test'] },
   );
-  const winView = render(<RouterProvider router={winRouter} />);
+  const winView = render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={winRouter} />);
   const winBanner = await screen.findByRole('alert');
   expect(winBanner.textContent).toContain('上次启动的服务器进程仍在运行（PID 4567）');
   expect(winBanner.textContent).toContain('在 Windows 上无法发送停服命令');
@@ -3483,7 +3484,7 @@ test('detached orphan process: dashboard, instance console, and backups reflect 
     [{ path: '/instances/:id/*', element: <InstancePage /> }],
     { initialEntries: ['/instances/test'] },
   );
-  render(<RouterProvider router={unixRouter} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={unixRouter} />);
   const unixBanner = await screen.findByRole('alert');
   expect(unixBanner.textContent).toContain('当前无法查看实时日志或发送命令');
   await user.click(within(unixBanner).getByRole('button', { name: '停止' }));
@@ -3516,7 +3517,7 @@ test('a detached process the panel cannot verify offers no stop, only refresh an
     [{ path: '/instances/:id/*', element: <InstancePage /> }],
     { initialEntries: ['/instances/test'] },
   );
-  render(<RouterProvider router={router} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} />);
   const banner = await screen.findByRole('alert');
   expect(banner.textContent).toContain('无法确认 PID 4567 是否仍是该服务器进程');
   expect(screen.queryByRole('button', { name: '停止' })).toBeNull();
@@ -3565,7 +3566,7 @@ test('files editor: clean close exits immediately; dirty edits confirm on Close,
     { path: '/', element: <FilesTab instanceId="test" /> },
     { path: '/other', element: <p>已离开文件页</p> },
   ]);
-  render(<RouterProvider router={router} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} />);
   const editDialog = () => document.querySelector<HTMLDialogElement>('.file-edit-dialog')!;
   const editScope = () => within(editDialog());
 
@@ -3630,7 +3631,7 @@ test('a crash the panel cannot explain: the console window says the server stopp
       ? new Response(JSON.stringify({ ...instance, name: '测试服', ...current }))
       : baseFetch(url, options)
   )));
-  const open = () => render(<RouterProvider router={createMemoryRouter(
+  const open = () => render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={createMemoryRouter(
     [{ path: '/instances/:id/*', element: <InstancePage /> }],
     { initialEntries: ['/instances/test'] },
   )} />);
@@ -3688,7 +3689,7 @@ test('restart after a crash: the Start button counts down and cancels when press
     }
     return baseFetch(url, options);
   }));
-  const open = () => render(<RouterProvider router={createMemoryRouter(
+  const open = () => render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={createMemoryRouter(
     [{ path: '/instances/:id/*', element: <InstancePage /> }],
     { initialEntries: ['/instances/test'] },
   )} />);

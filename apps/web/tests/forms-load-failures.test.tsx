@@ -7,6 +7,7 @@ import { JavaRuntimeSelect, type JavaMatchStatus } from '../src/components/JavaR
 import { MultiplayerTab } from '../src/components/MultiplayerTab';
 import { ImportPage } from '../src/pages/ImportPage';
 import { setupFormTestEnv } from './form-test-env';
+import { ROUTER_WITHOUT_TRANSITIONS } from '../src/lazyPage';
 
 beforeEach(setupFormTestEnv);
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -76,7 +77,7 @@ test('import: switching to ZIP does not carry the core and version recognized fr
     if (url === '/api/system/download-source') return json({ source: 'official' });
     return json({});
   }));
-  render(<MemoryRouter><ImportPage /></MemoryRouter>);
+  render(<MemoryRouter {...ROUTER_WITHOUT_TRANSITIONS}><ImportPage /></MemoryRouter>);
   // After restoring the precheck it stays in ZIP mode; by now the folder sources have also been read and one is selected automatically.
   const zipTab = await screen.findByRole('button', { name: '上传 ZIP 压缩包' });
   await waitFor(() => expect(zipTab.getAttribute('aria-pressed')).toBe('true'));

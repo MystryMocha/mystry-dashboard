@@ -5,6 +5,7 @@ import { AuthProvider } from './auth';
 import { App } from './App';
 import { useI18n, watchBrowserLocale } from './i18n';
 import { watchSystemAppearance } from './theme';
+import { ROUTER_WITHOUT_TRANSITIONS } from './lazyPage';
 import './styles.css';
 // Every stylesheet loads here rather than with the page that uses it. Vite's preloader marks a page's stylesheet as
 // loaded before it is, so when a failed page download is tried again the stylesheet is skipped and the page opens
@@ -63,8 +64,6 @@ const router = createBrowserRouter([
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {/* React Router 7 wraps navigations in startTransition by default, which keeps the old page on screen and usable
-        until the new page's code arrives. Pages are swapped at once instead, with "Loading page…" while code loads. */}
-    <RouterProvider router={router} useTransitions={false} />
+    <RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} />
   </StrictMode>,
 );
