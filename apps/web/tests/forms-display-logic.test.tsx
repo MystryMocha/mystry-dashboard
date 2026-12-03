@@ -11,6 +11,7 @@ import { RemoteAccessMode } from '../src/components/RemoteAccessMode';
 import { ImportPage } from '../src/pages/ImportPage';
 import { InstancePage } from '../src/pages/InstancePage';
 import { setupFormTestEnv } from './form-test-env';
+import { ROUTER_WITHOUT_TRANSITIONS } from '../src/lazyPage';
 
 // Display logic problems found later: what the form shows differs from what is actually submitted.
 
@@ -96,7 +97,7 @@ function mountSettings(instance: Record<string, unknown>) {
     [{ path: '/instances/:id/*', element: <InstancePage /> }],
     { initialEntries: ['/instances/test/settings'] },
   );
-  render(<RouterProvider router={router} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} />);
   return patches;
 }
 
@@ -225,7 +226,7 @@ test('import: a detected config file is adopted automatically and can be cancell
     if (url === '/api/nodes') return json([]);
     return json({});
   }));
-  render(<MemoryRouter><ImportPage /></MemoryRouter>);
+  render(<MemoryRouter {...ROUTER_WITHOUT_TRANSITIONS}><ImportPage /></MemoryRouter>);
   const sourceRadio = (id: string) => screen.getByRole('radio', { name: id }) as HTMLInputElement;
   await screen.findByRole('radio', { name: 'with-args' });
   await waitFor(() => expect(sourceRadio('with-args').checked).toBe(true));
@@ -302,7 +303,7 @@ test('import: when the launch target of a Forge folder is an args file, the sour
     if (url === '/api/system/java') return json(javaDefault);
     return json({});
   }));
-  render(<MemoryRouter><ImportPage /></MemoryRouter>);
+  render(<MemoryRouter {...ROUTER_WITHOUT_TRANSITIONS}><ImportPage /></MemoryRouter>);
   const radio = await screen.findByRole('radio', { name: 'forge-server' }) as HTMLInputElement;
   await waitFor(() => expect(radio.checked).toBe(true));
   expect(document.getElementById(radio.getAttribute('aria-describedby')!)!.textContent).toBe('Forge 1.20.1');

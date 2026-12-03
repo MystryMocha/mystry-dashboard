@@ -13,6 +13,7 @@
 ### Security
 
 - 【依赖】经由 `@fastify/websocket` 引入的 `ws` 升级至 8.23.1，修复 GHSA-37g9-w4hg-h9qr。
+- 【依赖】React Router 由 6.30.6 升级至 7.18.7，修复 GHSA-x8j4-g9rr-8j87、GHSA-7m2v-44vx-v55w、GHSA-wrjc-x8rr-h8h6 与 GHSA-337j-9hxr-rhxg。
 
 ## [0.3.0-preview.2] - 2026-12-02
 

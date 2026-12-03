@@ -170,7 +170,7 @@ The panel listens on `127.0.0.1` by default, and access from other devices is so
 | Path | Contents |
 |---|---|
 | `apps/server/` | Fastify 5 API, `node:sqlite`, process, file, backup, LAN/frp and task services |
-| `apps/web/` | React 19, Vite 6, React Router 6 and xterm.js |
+| `apps/web/` | React 19, Vite 6, React Router 7 and xterm.js |
 | `packages/shared/` | Shared TypeScript types, JSON Schemas, JVM presets and i18n message keys |
 | `scripts/` | Launcher (`mdash`), verification scripts and portable packager |
 | `docs/` | Bilingual user documentation (`en` & `zh-CN`), and architecture/API reference |

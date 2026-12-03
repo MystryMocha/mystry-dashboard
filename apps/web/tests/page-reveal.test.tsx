@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ROUTER_WITHOUT_TRANSITIONS } from '../src/lazyPage';
 
 type Gate = {
   requested: boolean;
@@ -92,7 +93,7 @@ let stopWatching: (() => void) | undefined;
 
 /**
  * Starts the panel at `path`, with `history` as the entries before it, with its modules loaded afresh, so no page's
- * code is left over from an earlier test, and under StrictMode as in main.tsx.
+ * code is left over from an earlier test, and under StrictMode and without router transitions as in main.tsx.
  */
 async function mountApp(path: string, history: string[] = []) {
   const [{ App }, { AuthProvider }, { createMemoryRouter, RouterProvider }] = await Promise.all([
@@ -105,7 +106,7 @@ async function mountApp(path: string, history: string[] = []) {
     initialEntries: [...history, path],
     initialIndex: history.length,
   });
-  render(<StrictMode><RouterProvider router={router} /></StrictMode>, { container });
+  render(<StrictMode><RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} /></StrictMode>, { container });
   return { container, watch, goBack: () => act(() => router.navigate(-1)) };
 }
 
@@ -380,6 +381,23 @@ test('stylesheets load with the entry, not with a page', () => {
     .filter((file) => /^import\s[^;]*?['"][^'"]+\.css['"]/m.test(readFileSync(join(srcDir, file), 'utf8')))
     .map((file) => file.split(sep).join('/'));
   expect(importers).toEqual(['main.tsx']);
+});
+
+test('every router, in the app and in the tests, swaps pages without a transition', () => {
+  // A router left with React Router's default keeps the old page while the new page's code loads, so a test with one
+  // checks behaviour the app does not have.
+  const bare: string[] = [];
+  for (const dir of ['../src', '.']) {
+    const root = join(import.meta.dirname, dir);
+    for (const file of readdirSync(root, { recursive: true, encoding: 'utf8' }).filter((name) => /\.tsx?$/.test(name))) {
+      readFileSync(join(root, file), 'utf8').split('\n').forEach((line, index) => {
+        if (/<(?:MemoryRouter|RouterProvider)\b(?!\s+\{\.\.\.ROUTER_WITHOUT_TRANSITIONS\})/.test(line)) {
+          bare.push(`${join(dir, file).split(sep).join('/')}:${index + 1}`);
+        }
+      });
+    }
+  }
+  expect(bare).toEqual([]);
 });
 
 test('a failed download is not kept, so the next preload tries again', async () => {

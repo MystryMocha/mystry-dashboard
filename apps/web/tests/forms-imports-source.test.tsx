@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router-dom';
 import type { DetectedJvmConfig } from '@mystry/shared';
 import { ImportPage } from '../src/pages/ImportPage';
 import { setupFormTestEnv } from './form-test-env';
+import { ROUTER_WITHOUT_TRANSITIONS } from '../src/lazyPage';
 
 // "Copy from the imports folder": shows the real path of imports on the panel's computer with a copy button, lists the servers inside,
 // writes the detection result on each row, and rows that cannot be imported show the reason and cannot be selected. Folders cannot be picked in jsdom, so this is the page's default mode.
@@ -43,7 +44,7 @@ function mountImport(listings: Array<{ status?: number; body: unknown }>) {
     if (href === '/api/nodes') return json([]);
     return json({});
   }));
-  render(<MemoryRouter><ImportPage /></MemoryRouter>);
+  render(<MemoryRouter {...ROUTER_WITHOUT_TRANSITIONS}><ImportPage /></MemoryRouter>);
   return { calls: () => calls };
 }
 

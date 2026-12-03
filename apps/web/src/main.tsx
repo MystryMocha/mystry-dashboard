@@ -5,6 +5,7 @@ import { AuthProvider } from './auth';
 import { App } from './App';
 import { useI18n, watchBrowserLocale } from './i18n';
 import { watchSystemAppearance } from './theme';
+import { ROUTER_WITHOUT_TRANSITIONS } from './lazyPage';
 import './styles.css';
 // Every stylesheet loads here rather than with the page that uses it. Vite's preloader marks a page's stylesheet as
 // loaded before it is, so when a failed page download is tried again the stylesheet is skipped and the page opens
@@ -63,6 +64,6 @@ const router = createBrowserRouter([
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    <RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} />
   </StrictMode>,
 );

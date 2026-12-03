@@ -7,6 +7,7 @@ import { App } from '../src/App';
 import { AuthProvider } from '../src/auth';
 import { setLocalePreference } from '../src/i18n';
 import { resetRouteFocusForTests } from '../src/hooks/useRouteFocus';
+import { ROUTER_WITHOUT_TRANSITIONS } from '../src/lazyPage';
 
 vi.mock('@xterm/xterm', () => ({ Terminal: class {
   // ConsolePanel writes xterm's global screen reader strings before creating the terminal, so the mock class must have this static object.
@@ -29,7 +30,7 @@ function mountApp(path = '/') {
     [{ path: '*', element: <><AuthProvider><App /></AuthProvider><Location /></> }],
     { initialEntries: [path] },
   );
-  return render(<RouterProvider router={router} />);
+  return render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} />);
 }
 
 beforeEach(() => {

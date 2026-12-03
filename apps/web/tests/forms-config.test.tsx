@@ -8,6 +8,7 @@ import { ConfigTab } from '../src/components/ConfigTab';
 import type { RestartControl } from '../src/components/SaveBar';
 import { InstancePage } from '../src/pages/InstancePage';
 import { setupFormTestEnv } from './form-test-env';
+import { ROUTER_WITHOUT_TRANSITIONS } from '../src/lazyPage';
 
 beforeEach(() => {
   setupFormTestEnv();
@@ -29,7 +30,7 @@ function mountConfigTab(fileProps: Record<string, string>, mcVersion?: string) {
   }));
   // useBlocker needs a data router, so MemoryRouter cannot be used here.
   const router = createMemoryRouter([{ path: '/', element: <ConfigTab instanceId="test" mcVersion={mcVersion} /> }]);
-  render(<RouterProvider router={router} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} />);
   return saves;
 }
 
@@ -59,7 +60,7 @@ function mountInstancePage(tab: 'config' | 'settings', status: 'running' | 'stop
     [{ path: '/instances/:id/*', element: <InstancePage /> }],
     { initialEntries: [`/instances/test/${tab}`] },
   );
-  render(<RouterProvider router={router} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} />);
   return calls;
 }
 
@@ -385,7 +386,7 @@ test('config editor: after saving, stopping and starting the instance does not b
     const restart: RestartControl = { running, disabled: false, signal: 0, request: () => {} };
     return <ConfigTab instanceId="test" restart={restart} />;
   }
-  render(<RouterProvider router={createMemoryRouter([{ path: '/', element: <Host /> }])} />);
+  render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={createMemoryRouter([{ path: '/', element: <Host /> }])} />);
 
   const motd = await screen.findByRole('textbox', { name: '服务器简介' }) as HTMLInputElement;
   await waitFor(() => expect(motd.value).toBe('Old'));
