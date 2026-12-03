@@ -7,7 +7,7 @@
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64-bc4f1f)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522%20%28%E4%BE%BF%E6%90%BA%E7%89%88%E5%B7%B2%E5%86%85%E7%BD%AE%29-bc4f1f)
 
-**在家用电脑或云服务器上为自己与好友开服——解压即运行，不需要公网 IP，也不需要 Docker 或外部数据库。** 内置虚拟局域网与 frp 联机、Java 与服务端核心一键部署、运行中备份与崩溃后自动重启，现已支持 **Minecraft Java 版**。
+**在家用电脑或云服务器上为自己与好友开服。便携包解压即可运行，不需要公网 IP，也不需要 Docker 或外部数据库。** 内置虚拟局域网与 frp 联机、Java 与服务端核心一键部署、运行中备份与崩溃后自动重启，现已支持 **Minecraft Java 版**。
 
 [下载便携包](https://github.com/MystryMocha/mystry-dashboard/releases/latest) · [快速开始](#快速开始) · [功能](#功能) · [文档中心](docs/README.zh-CN.md) · [分步教程](docs/tutorials.zh-CN.md) · [变更日志](CHANGELOG.zh-CN.md) · [贡献指南](CONTRIBUTING.zh-CN.md)
 
@@ -23,10 +23,10 @@
 
 - **解压即用**：Windows x64 与 Linux x64 便携包内置 Node.js 22 与全部生产依赖。Windows 双击 `mdash.cmd` 即在后台启动，管理员 `admin` 的随机密码仅显示一次；关闭日志窗口不影响后台面板与服务端，重新打开后按 `Ctrl+C` 即可安全停止。
 - **无公网 IP 联机**：开启「虚拟局域网」，将加入说明发给好友即可，无需端口转发与注册，Windows 防火墙规则由面板自动配置。另支持公网 IPv6、自建中继节点与自有 **frp** 服务器；仅开放游戏端口，不暴露面板。
-- **启动失败与意外崩溃，皆有着落**：未同意 EULA 时可直接「同意并启动」；Java 版本不符时指明所需版本，并可一键安装 Eclipse Temurin。内存与 JVM 参数以表单配置，提供 G1GC 预设与 Paper 专用 Aikar 预设；开启「崩溃后自动重启」后，运行中意外崩溃的服务端可按设定自动拉起。
+- **启动失败与崩溃的处理**：未同意 EULA 时可直接「同意并启动」；Java 版本不符时指明所需版本，并可一键安装 Eclipse Temurin。内存与 JVM 参数以表单配置，提供 G1GC 预设与 Paper 专用 Aikar 预设；开启「崩溃后自动重启」后，运行中意外崩溃的服务端可按设定自动拉起。
 - **运行中备份**：备份前暂停自动保存、将存档刷写到磁盘，打包完成后再恢复，不会复制到写了一半的存档。支持每天定时备份并保留最新若干份；还原前逐一校验文件，并先备份当前服务端。
 - **适应国内网络**：在「面板设置」将下载来源切换为「国内镜像」，镜像文件须通过校验方可使用。无法连接 GitHub 时，frp 与 EasyTier 可直接上传离线包安装。
-- **多端与多语言**：全实色清晰表面，支持浅色与深色外观，手机与平板采用底部导航，控制台提供读屏模式。不加载外网字体，离线亦可打开；界面、报错与任务进度均提供简体中文、繁體中文与 English。
+- **多端与多语言**：支持浅色与深色外观，手机与平板采用底部导航，控制台提供读屏模式。不加载外网字体，离线亦可打开；界面、报错与任务进度均提供简体中文、繁體中文与 English。
 
 ### 方案对比
 
@@ -54,7 +54,7 @@
 | **Java 与 JVM** | 扫描并验证本机已安装的 Java，新建服务端时按 MC 版本匹配推荐 Java，缺失时一键安装固定校验值的 Eclipse Temurin JRE，并用 JVM 预设配置内存 |
 | **下载来源** | 「官方来源」（默认）或「国内镜像」（BMCLAPI 与 GitHub 镜像，失败时回退官方）；Java、frp 与 EasyTier 下载均按固定的 SHA-256 校验 |
 | **任务与监测** | 顶栏「任务中心」跟踪部署、导入与备份；「首页」展示运行中实例、CPU、内存与数据盘占用明细、24 小时 / 7 天 / 30 天 CPU、内存、网络与磁盘读写趋势、本机规格及实例运行与崩溃时间线；「实例」页集中管理服务端并显示实时 CPU 与内存 |
-| **账号与跨设备访问** | 单管理员账号 `admin`，修改或重置密码会使旧登录令牌、下载链接与控制台连接随即失效；默认仅监听 `127.0.0.1`，从手机或其他电脑访问需主动开启并默认启用 HTTPS |
+| **账号与跨设备访问** | 单管理员账号 `admin`，修改或重置密码会使旧登录令牌、下载链接与控制台连接随即失效；默认仅监听 `127.0.0.1`，从手机或其他电脑访问需主动开启，直接访问默认使用 HTTPS |
 | **外观与语言** | 浅色、深色或跟随系统；简体中文、繁體中文与 English，涵盖界面、服务端报错与任务进度 |
 
 ### 界面预览
@@ -71,7 +71,7 @@
 
 | 游戏 | 状态 |
 |---|---|
-| **Minecraft: Java Edition** | 已支持（提供 Windows x64 与 Linux x64 便携包） |
+| **Minecraft: Java Edition** | 当前预览版已支持，提供 Windows x64 与 Linux x64 便携包 |
 | **Left 4 Dead 2（求生之路 2）** | 计划中，首个通过 SteamCMD 支持的专用服务端 |
 | **SteamCMD 上的其他主流服务端** | 计划中 |
 
@@ -81,7 +81,7 @@
 
 | 运行方式 | 环境要求 | 入口 |
 |---|---|---|
-| **1. 便携包（推荐）** | Windows x64 / Linux x64；**包内自带 Node.js 22** | [前往 Releases 下载](https://github.com/MystryMocha/mystry-dashboard/releases/latest) · [便携版说明](docs/portable-release.zh-CN.md) |
+| **1. 便携预览版（推荐）** | Windows x64 / Linux x64；**包内自带 Node.js 22** | [前往 Releases 下载](https://github.com/MystryMocha/mystry-dashboard/releases/latest) · [便携版说明](docs/portable-release.zh-CN.md) |
 | **2. Windows 源码管理器** | Node.js ≥ 22 | 双击仓库根目录 `mdash.cmd` |
 | **3. Linux / WSL 源码管理器** | Node.js ≥ 22 | 运行 `./mdash.sh start` |
 | **4. 手动开发** | Node.js ≥ 22，两个开发终端 | [安装与配置](docs/getting-started.zh-CN.md#手动安装与首次配置)、[开发指南](docs/development.zh-CN.md) |

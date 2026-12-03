@@ -7,13 +7,13 @@
 ![Platform](https://img.shields.io/badge/platform-Windows%20x64%20%7C%20Linux%20x64-bc4f1f)
 ![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522%20%28bundled%20in%20portable%29-bc4f1f)
 
-**Host game servers for yourself and your friends on a home PC or a cloud VM — extract and run, with no public IP, Docker or external database needed.** Built-in Virtual LAN and frp multiplayer, one-click Java and server core setup, live world backups, and automatic crash recovery, now supporting **Minecraft: Java Edition**.
+**Host game servers for yourself and your friends on a home PC or a cloud VM. Extract the portable build and run it, with no public IP, Docker or external database needed.** Built-in Virtual LAN and frp multiplayer, one-click Java and server core setup, live world backups, and automatic crash recovery, now supporting **Minecraft: Java Edition**.
 
 [Download Portable Build](https://github.com/MystryMocha/mystry-dashboard/releases/latest) · [Quick Start](#quick-start) · [Features](#features) · [Documentation](docs/README.md) · [Tutorials](docs/tutorials.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 ![The Home page showing running servers, CPU, memory and disk usage, a 7-day CPU trend, machine info and an instance run timeline](docs/assets/overview-light.en.png)
 
-Manage every server on the machine from a desktop or mobile browser. Mystry Dashboard is a standalone Node.js application, not a game mod, and needs neither Fabric nor Forge on its own.
+Manage every server on the machine from a desktop or mobile browser. Mystry Dashboard is a standalone Node.js application, not a game mod, and needs neither Fabric nor Forge.
 
 ---
 
@@ -22,11 +22,11 @@ Manage every server on the machine from a desktop or mobile browser. Mystry Dash
 For players hosting servers for themselves and their friends, at home or in the cloud:
 
 - **Unzip and Run**: The portable builds for Windows x64 and Linux x64 bundle Node.js 22 and every runtime dependency. Double-clicking `mdash.cmd` starts the panel in the background and prints the one-time `admin` password. Closing the log window leaves the panel and your servers running; reopen it and press `Ctrl+C` to stop them safely.
-- **Multiplayer Without a Public IP**: Turn on **Virtual LAN** and send friends the join instructions — no port forwarding or account sign-up, and the panel adds the Windows Firewall rules for you. Public IPv6, your own relay nodes and your own **frp** server work too. Only the game port is shared, never the panel.
+- **Multiplayer Without a Public IP**: Turn on **Virtual LAN** and send friends the join instructions. There is no port forwarding or account sign-up, and the panel adds the Windows Firewall rules for you. Public IPv6, your own relay nodes and your own **frp** server work too. Only the game port is shared, never the panel.
 - **Startup Failures and Crashes, Handled**: If the EULA has not been accepted, click **Agree and Start**. If a server needs another Java version, the panel names it and installs Eclipse Temurin in one click. Memory and JVM flags use a guided form with G1GC presets and Aikar's flags for Paper, and **Restart After a Crash** can bring a crashed server back automatically.
 - **Live Backups**: Backing up a running server pauses world saving, flushes chunks to disk, archives the folder and resumes saving, so you never copy a half-written world. Scheduled daily backups keep the newest copies, and restores verify every entry and back up the current server first.
 - **Slow or Blocked Networks**: Switch the download source to **China Mirrors** in **Panel Settings**. Mirrored files are used only when their checksum can be verified, and frp or EasyTier can also be installed from an uploaded archive.
-- **Any Device, Three Languages**: Crisp light and dark appearances with solid surfaces, bottom navigation on phones and tablets, and a screen-reader mode for the console. No web fonts are fetched, so the UI opens offline in English, Simplified Chinese and Traditional Chinese.
+- **Any Device, Three Languages**: Light and dark appearances, bottom navigation on phones and tablets, and a screen-reader mode for the console. No web fonts are fetched, so the UI opens offline in English, Simplified Chinese and Traditional Chinese.
 
 ### How It Compares
 
@@ -34,7 +34,7 @@ For players hosting servers for themselves and their friends, at home or in the 
 |---|---|---|---|
 | **Setup** | Edit flags, `eula.txt` and ports by hand | Linux, Docker, MySQL, Redis and the Wings daemon | One portable folder, Node.js 22 included |
 | **Friends without a public IP** | Set up a tunnel and firewall rules yourself | Not built in | Virtual LAN (EasyTier) and frp built in |
-| **Java, EULA & crash recovery** | Read logs and swap `PATH` by hand | Pick container images by hand | Installs matching Temurin JREs, fixes EULA/whitelist snags, optional crash auto-restart |
+| **Java, EULA & crash recovery** | Read logs and swap `PATH` by hand | Pick container images by hand | Installs matching Temurin JREs, accepts the EULA in one click, warns about an empty whitelist, optional crash auto-restart |
 | **Backing up a running world** | Copy the folder while the server writes to it | Built in | Pauses saving and flushes the world before every backup |
 | **Slow or blocked downloads** | Download files by hand | No built-in mirror switch | China mirrors with checksum checks, or upload the archive yourself |
 
@@ -49,19 +49,19 @@ For players hosting servers for themselves and their friends, at home or in the 
 | **Files & Properties** | Create files and folders, jump to a folder by typing its path, stream uploads and downloads of any size, edit text files (`Ctrl+S` / `⌘S`, atomic saves, unsaved-change prompt, read-only guard on binary files), and edit `server.properties` in a grouped form that preserves comments. |
 | **Quick Deploy** | Deploy **Paper**, **Fabric**, **Forge**, **NeoForge** or **Vanilla**, from legacy releases up to Minecraft 26.x, with Paper and the latest stable release preselected. |
 | **Import Server** | Check a ZIP archive and confirm its detected settings before importing, upload an existing server folder from the browser, or copy large servers in from `imports/`. Your original folder is never modified. |
-| **Backups** | Back up a whole server folder — even while running — by hand or on a daily **Scheduled Backups** timer that keeps the newest N copies. Download, upload and delete archives, and restore after every file is verified. |
+| **Backups** | Back up a whole server folder, even while it is running, by hand or on a daily **Scheduled Backups** timer that keeps the newest N copies. Download, upload and delete archives, and restore after every file is verified. |
 | **Multiplayer** | Switch between **Direct Connection** (LAN IPv4, public IPv6 or a public domain), **Virtual LAN** (EasyTier, no public IP needed) and **frp Tunnel**. Only the chosen game port is opened. |
 | **Java & JVM** | Scan installed Java runtimes, match the recommended version for each Minecraft release, install checksum-pinned Eclipse Temurin JREs in one click, and configure memory with JVM presets. |
 | **Download Sources** | **Official** (default) or **China Mirrors** (BMCLAPI and GitHub mirrors, falling back to official). Java, frp and EasyTier downloads are verified against pinned SHA-256 hashes. |
 | **Tasks & Monitoring** | **Task Center** tracks deploys, imports and backups. **Home** displays running servers, CPU, memory and data-disk breakdowns, 24-hour / 7-day / 30-day CPU, memory, network and disk I/O trends, machine specs and an instance run/crash timeline; **Instances** shows live per-server CPU and memory. |
-| **Account & Remote Access** | Single `admin` account; changing or resetting the password revokes all active tokens, download links and console sessions. Access from phones or other computers stays off (`127.0.0.1`) until turned on with HTTPS. |
+| **Account & Remote Access** | Single `admin` account; changing or resetting the password revokes all active tokens, download links and console sessions. Access from phones or other computers stays off (`127.0.0.1`) until you turn it on; direct access uses HTTPS by default. |
 | **Appearance & Languages** | Light, dark or follow the system. English, Simplified Chinese and Traditional Chinese across the UI, server errors and task progress. |
 
 ### Screenshots
 
 ![The Survival SMP console in dark appearance with live colored logs, a banner confirming players can join, and common command shortcuts](docs/assets/console-dark.en.png)
 
-*Server Console in dark appearance — live colored output, ready-to-join status banner, and one-click common commands.*
+*The server console in dark appearance, with live colored output, a ready-to-join banner and one-click common commands.*
 
 | Quick Deploy | Multiplayer: Virtual LAN |
 |---|---|
@@ -71,7 +71,7 @@ For players hosting servers for themselves and their friends, at home or in the 
 
 | Game | Status |
 |---|---|
-| **Minecraft: Java Edition** | Supported (Windows x64 & Linux x64 portable builds available) |
+| **Minecraft: Java Edition** | Supported in the current preview, with Windows x64 and Linux x64 portable builds |
 | **Left 4 Dead 2** | Planned, the first SteamCMD dedicated server |
 | **Other mainstream SteamCMD dedicated servers** | Planned |
 
@@ -81,12 +81,12 @@ For players hosting servers for themselves and their friends, at home or in the 
 
 | Option | Requirements | How |
 |---|---|---|
-| **1. Portable build (Recommended)** | Windows x64 or Linux x64 (Node.js 22 bundled) | [Download from Releases](https://github.com/MystryMocha/mystry-dashboard/releases/latest) · [Portable guide](docs/portable-release.md) |
+| **1. Portable preview (Recommended)** | Windows x64 or Linux x64 (Node.js 22 bundled) | [Download from Releases](https://github.com/MystryMocha/mystry-dashboard/releases/latest) · [Portable guide](docs/portable-release.md) |
 | **2. Windows, from source** | Node.js 22 or later | Double-click `mdash.cmd` in the repository root |
 | **3. Linux / WSL, from source** | Node.js 22 or later | Run `./mdash.sh start` |
 | **4. Manual development** | Node.js 22 or later, two terminals | [Install & setup](docs/getting-started.md#manual-install-and-first-time-configuration) · [Development guide](docs/development.md) |
 
-### Run the Portable Build in 3 Steps
+### Run the Portable Preview in 3 Steps
 
 1. **Download and extract**: Download the Windows x64 (`.zip`) or Linux x64 (`.tar.gz`) archive from [GitHub Releases](https://github.com/MystryMocha/mystry-dashboard/releases/latest) and extract it to a new folder.
 2. **Launch and sign in**: On Windows, double-click `mdash.cmd`; on Linux, run `chmod +x mdash && ./mdash start`. Copy the one-time 16-character `admin` password shown in the window and sign in at `http://127.0.0.1:3000`. To set your own password, open **Panel Settings** (the gear at the bottom left) and click **Change Password**; if you forget it, run `reset-password` on this computer.

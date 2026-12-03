@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Do **not** report security vulnerabilities in public issues — follow [SECURITY.md](https://github.com/MystryMocha/mystry-dashboard/blob/main/SECURITY.md) ([简体中文](https://github.com/MystryMocha/mystry-dashboard/blob/main/SECURITY.zh-CN.md)) instead.
+        Do **not** report security vulnerabilities in public issues. Follow [SECURITY.md](https://github.com/MystryMocha/mystry-dashboard/blob/main/SECURITY.md) ([简体中文](https://github.com/MystryMocha/mystry-dashboard/blob/main/SECURITY.zh-CN.md)) instead.
         请**勿**在公开 Issue 披露安全漏洞，请按安全政策私下报告。
 
   - type: dropdown
@@ -14,10 +14,10 @@ body:
     attributes:
       label: How You Run the Panel / 运行方式
       options:
-        - Portable build — Windows x64 (.zip) / 便携包（Windows x64）
-        - Portable build — Linux x64 (.tar.gz) / 便携包（Linux x64）
-        - Source launcher — Windows (mdash.cmd) / 源码启动器（Windows）
-        - Source launcher — Linux or WSL (mdash.sh) / 源码启动器（Linux / WSL）
+        - Portable preview, Windows x64 (.zip) / 便携包（Windows x64）
+        - Portable preview, Linux x64 (.tar.gz) / 便携包（Linux x64）
+        - Source launcher, Windows (mdash.cmd) / 源码启动器（Windows）
+        - Source launcher, Linux or WSL (mdash.sh) / 源码启动器（Linux / WSL）
         - Manual (npm) / 手动运行（npm）
     validations:
       required: true
@@ -27,7 +27,7 @@ body:
     attributes:
       label: Panel Version or Commit / 面板版本或提交哈希
       description: Shown under Mystry Dashboard in the sidebar, or in VERSION / git rev-parse --short HEAD. / 见侧边栏左上角版本号、便携包 VERSION 文件或 git 提交号。
-      placeholder: e.g. v0.3.0-preview.1 or a1b2c3d
+      placeholder: e.g. v0.3.1 or a1b2c3d
     validations:
       required: true
 
