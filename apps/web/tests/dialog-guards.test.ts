@@ -12,7 +12,8 @@ const SRC_DIR = fileURLToPath(new URL('../src/', import.meta.url));
  * `<dialog>` is refused both, and spread props, which could carry either.
  *
  * This catches a slip back into the old habit, not a deliberate way around it. Known to pass unnoticed: a listener added through a
- * ref, a child element that covers the dialog and closes it on a click, a tag name held in a variable, and `createElement`.
+ * ref, a child element that covers the dialog and closes it on a click, a tag name held in a variable, `createElement`, and a modal
+ * built without `<dialog>`, such as `<div role="dialog" aria-modal>` with its own backdrop.
  */
 const POINTER_HANDLER = /^on(?:Click|DoubleClick|AuxClick|ContextMenu|Mouse|Pointer|Touch)/;
 const CLOSED_BY = new Set(['closedby', 'closedBy']);
@@ -80,7 +81,7 @@ describe('modal dialogs', () => {
     expect(dialog.backdropAttributes).toEqual(['onMouseDown', 'onPointerDownCapture', 'onTouchEnd', 'closedby', '{...props}']);
   });
 
-  it('match each allowed exception to exactly one dialog', () => {
+  it('allow each exception for exactly one dialog', () => {
     for (const entry of OUTSIDE_CLICK_ALLOWED) {
       expect(dialogs.filter((dialog) => `${dialog.file} ${dialog.className}` === entry), entry).toHaveLength(1);
     }
