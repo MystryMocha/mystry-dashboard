@@ -6,6 +6,10 @@ This file records notable changes to the project. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Changed
+
+- Interface: Clicking outside a dialog no longer closes it, so a stray click does not throw away what you entered. Close it with Escape or its own buttons. Menus and the Task Center still close on a click outside.
+
 ## [0.3.1] - 2026-12-03
 
 ### Added

@@ -45,7 +45,6 @@ export function ConfirmDialog({
   const cancelHandledRef = useRef(false);
 
   function handleCancel(): void {
-    // While the request is running, Escape, the backdrop and the close event are not allowed to bypass the busy lock.
     if (busy || cancelHandledRef.current) return;
     cancelHandledRef.current = true;
     onCancel();
@@ -81,9 +80,6 @@ export function ConfirmDialog({
       onCancel={(event) => {
         event.preventDefault();
         handleCancel();
-      }}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) handleCancel();
       }}
     >
       <div className="confirm-dialog-panel">

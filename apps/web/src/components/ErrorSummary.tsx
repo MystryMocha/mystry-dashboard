@@ -80,9 +80,6 @@ export function ErrorSummary({
           event.preventDefault();
           setShowDetails(false);
         }}
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget) setShowDetails(false);
-        }}
       >
         <div className="error-dialog-panel">
           <header className="error-dialog-header">

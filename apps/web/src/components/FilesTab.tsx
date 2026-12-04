@@ -837,9 +837,6 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
           event.preventDefault();
           requestCloseEditor();
         }}
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget) requestCloseEditor();
-        }}
         onKeyDown={(event) => {
           if (!isSaveShortcut(event)) return;
           // Also when there is nothing to save, or the browser offers to save the whole page instead.
@@ -910,9 +907,6 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
           event.preventDefault();
           closeRename();
         }}
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget) closeRename();
-        }}
       >
         <form
           className="confirm-dialog-panel"
@@ -960,9 +954,6 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
         onCancel={(event) => {
           event.preventDefault();
           closeCreate();
-        }}
-        onMouseDown={(event) => {
-          if (event.target === event.currentTarget) closeCreate();
         }}
       >
         <form
