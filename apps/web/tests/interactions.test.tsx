@@ -20,6 +20,7 @@ import { FilesTab } from '../src/components/FilesTab';
 import { ConfigTab } from '../src/components/ConfigTab';
 import { WhitelistNotice } from '../src/components/WhitelistNotice';
 import { ChangePasswordDialog } from '../src/components/ChangePasswordDialog';
+import { ConfirmDialog } from '../src/components/ConfirmDialog';
 import { RemoteAccessDialog } from '../src/components/RemoteAccessDialog';
 import { qrMatrix } from '../src/components/QrCode';
 import { copyText } from '../src/clipboard';
@@ -3537,7 +3538,18 @@ test('a detached process the panel cannot verify offers no stop, only refresh an
   expect(screen.getByRole('button', { name: '启动' })).toBeTruthy();
 });
 
-test('files editor: clean close exits immediately; dirty edits confirm on Close, Cancel, Escape, backdrop, and route navigation', async () => {
+test('a dialog stays open when its backdrop is pressed; Escape still cancels it', () => {
+  const onCancel = vi.fn();
+  render(<ConfirmDialog open title="删除实例？" description="删除后无法恢复。" onConfirm={() => {}} onCancel={onCancel} />);
+  const dialog = screen.getByRole<HTMLDialogElement>('dialog', { name: '删除实例？' });
+  fireEvent.mouseDown(dialog);
+  fireEvent.click(dialog);
+  expect(onCancel).not.toHaveBeenCalled();
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  expect(onCancel).toHaveBeenCalledTimes(1);
+});
+
+test('files editor: clean close exits immediately; dirty edits confirm on Close, Cancel, Escape, and route navigation, and the backdrop does nothing', async () => {
   const modifiedAt = '2026-11-25T08:00:00.000Z';
   const baseFetch = globalThis.fetch;
   vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
@@ -3577,7 +3589,6 @@ test('files editor: clean close exits immediately; dirty edits confirm on Close,
   expect(editDialog().open).toBe(false);
   expect(screen.queryByRole('dialog', { name: '放弃未保存的修改？' })).toBeNull();
 
-  // Dirty edits require confirmation across Close, Cancel, Escape (cancel event), and backdrop clicks.
   await user.click(screen.getByTitle('编辑 notes.txt'));
   const textarea = await editScope().findByRole<HTMLTextAreaElement>('textbox', { name: '文件内容：notes.txt' });
   await user.type(textarea, '-draft');
@@ -3587,7 +3598,6 @@ test('files editor: clean close exits immediately; dirty edits confirm on Close,
     () => user.click(editScope().getByRole('button', { name: '关闭编辑', exact: true })),
     () => user.click(editScope().getByRole('button', { name: '取消', exact: true })),
     () => { fireEvent(editDialog(), new Event('cancel', { cancelable: true })); return Promise.resolve(); },
-    () => { fireEvent.mouseDown(editDialog()); return Promise.resolve(); },
   ]) {
     await trigger();
     const confirm = screen.getByRole('dialog', { name: '放弃未保存的修改？' });
@@ -3596,6 +3606,11 @@ test('files editor: clean close exits immediately; dirty edits confirm on Close,
     expect(editDialog().open).toBe(true);
     expect(textarea.value).toBe('hello-draft');
   }
+  fireEvent.mouseDown(editDialog());
+  fireEvent.click(editDialog());
+  expect(screen.queryByRole('dialog', { name: '放弃未保存的修改？' })).toBeNull();
+  expect(editDialog().open).toBe(true);
+  expect(textarea.value).toBe('hello-draft');
 
   // Attempting in-app navigation while dirty opens UnsavedChangesDialog; staying keeps edits intact.
   await act(async () => {

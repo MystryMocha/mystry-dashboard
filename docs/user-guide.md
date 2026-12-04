@@ -52,7 +52,7 @@ The interface follows Apple's design style: a **sidebar** on the left and the **
 
 The top of the instance details page has five tabs: **Console / Files / Properties / Backups / Settings**.
 
-At tablet width (1024 pixels and below), the sidebar collapses into "Open navigation menu" at the top left. At phone width (768 pixels and below), a tab bar with **Home / Instances / Deploy / Import / Join** also appears at the bottom, and dialogs become sheets that rise from the bottom. Press Escape or click the backdrop to close menus, dialogs and the Task Center.
+At tablet width (1024 pixels and below), the sidebar collapses into "Open navigation menu" at the top left. At phone width (768 pixels and below), a tab bar with **Home / Instances / Deploy / Import / Join** also appears at the bottom, and dialogs become sheets that rise from the bottom. Press Escape or click outside to close menus and the Task Center. Dialogs close with Escape or their own buttons; clicking outside a dialog does nothing, so a misplaced click does not discard what you entered.
 
 > On upgrade from an older version, your saved theme is converted automatically: Mystry Dark/Light → Dark/Light + Mystry Pink, Codex → Green, Grok → Graphite.
 

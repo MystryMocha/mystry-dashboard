@@ -75,9 +75,6 @@ export function RemoteAccessDialog({ onClose }: { onClose: () => void }) {
         event.preventDefault();
         onClose();
       }}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
     >
       <div className="confirm-dialog-panel">
         <div className="remote-dialog-header">
