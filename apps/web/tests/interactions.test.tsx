@@ -3542,8 +3542,8 @@ test('a dialog stays open when its backdrop is pressed; Escape still cancels it'
   const onCancel = vi.fn();
   render(<ConfirmDialog open title="删除实例？" description="删除后无法恢复。" onConfirm={() => {}} onCancel={onCancel} />);
   const dialog = screen.getByRole<HTMLDialogElement>('dialog', { name: '删除实例？' });
-  fireEvent.mouseDown(dialog);
-  fireEvent.click(dialog);
+  fireEvent.mouseDown(dialog, { clientX: -1 });
+  fireEvent.click(dialog, { clientX: -1 });
   expect(onCancel).not.toHaveBeenCalled();
   fireEvent(dialog, new Event('cancel', { cancelable: true }));
   expect(onCancel).toHaveBeenCalledTimes(1);
@@ -3606,8 +3606,8 @@ test('files editor: clean close exits immediately; dirty edits confirm on Close,
     expect(editDialog().open).toBe(true);
     expect(textarea.value).toBe('hello-draft');
   }
-  fireEvent.mouseDown(editDialog());
-  fireEvent.click(editDialog());
+  fireEvent.mouseDown(editDialog(), { clientX: -1 });
+  fireEvent.click(editDialog(), { clientX: -1 });
   expect(screen.queryByRole('dialog', { name: '放弃未保存的修改？' })).toBeNull();
   expect(editDialog().open).toBe(true);
   expect(textarea.value).toBe('hello-draft');
