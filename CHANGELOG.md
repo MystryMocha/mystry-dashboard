@@ -10,6 +10,10 @@ This file records notable changes to the project. The format follows [Keep a Cha
 
 - Interface: Clicking outside a dialog no longer closes it, so a stray click does not throw away what you entered. Close it with Escape or its own buttons. Menus and the Task Center still close on a click outside.
 
+### Security
+
+- Multiplayer: On Linux, installing the frp client no longer passes the panel's secrets to the system `tar`.
+
 ## [0.3.1] - 2026-12-03
 
 ### Added

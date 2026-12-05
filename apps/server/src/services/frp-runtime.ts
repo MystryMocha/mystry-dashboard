@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { FRP_CLIENT_VERSION, type RuntimeArchiveInfo } from '@mystry/shared';
 import { config } from '../config.js';
+import { getMinecraftChildEnv } from '../utils/child-env.js';
 import { forceSecureSensitiveFile } from '../utils/data-dir-permissions.js';
 import { PanelError } from '../utils/errors.js';
 import { downloadFromPlan, toRuntimeDownloadError } from './core-download.js';
@@ -196,6 +197,7 @@ async function extractZipMember(archivePath: string, member: string): Promise<Bu
 function extractTarMember(archivePath: string, member: string): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const child = spawn('tar', ['-xOf', archivePath, member], {
+      env: getMinecraftChildEnv(),
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
