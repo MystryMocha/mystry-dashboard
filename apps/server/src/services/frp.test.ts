@@ -276,3 +276,32 @@ test('frp forwards only the game port, and the token does not go into the config
     tokenPath: path.join(capturedCwd, 'token'),
   }).includes('secretKey'), true);
 });
+
+test(
+  'extracting frpc from a tar archive does not pass panel secrets or the data directory to the system tar',
+  // Only the Linux package is a tar archive, and on Windows a script cannot stand in for tar.exe.
+  { skip: process.platform === 'win32' },
+  async (t) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mystry-frp-tar-'));
+    // When this test runs alone the config is not loaded yet, so it is filled in here; after the test above, the values are already set.
+    process.env.MYSTRY_DATA_DIR ??= dir;
+    process.env.JWT_SECRET ??= 'a'.repeat(64);
+    process.env.SETUP_TOKEN ??= 'b'.repeat(64);
+    process.env.LAUNCHER_TOKEN ??= 'c'.repeat(64);
+    const { extractMember } = await import('./frp-runtime.js');
+    const savedPath = process.env.PATH;
+    // A stand-in tar that prints its own environment, so the returned bytes are exactly what the child process received.
+    fs.writeFileSync(path.join(dir, 'tar'), '#!/bin/sh\nexport -p\n', { mode: 0o755 });
+    process.env.PATH = `${dir}${path.delimiter}${savedPath ?? ''}`;
+    t.after(() => {
+      process.env.PATH = savedPath;
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+    const received = (await extractMember(path.join(dir, 'frp_linux_amd64.tar.gz.partial'), 'frp_linux_amd64/frpc')).toString('utf8');
+    // PATH is on the allow list, so seeing it shows the stand-in ran and printed its environment.
+    assert.match(received, /\bPATH=/);
+    for (const name of ['JWT_SECRET', 'SETUP_TOKEN', 'LAUNCHER_TOKEN', 'DATA_DIR']) {
+      assert.equal(received.includes(name), false, `${name} reached the tar child process`);
+    }
+  },
+);
