@@ -6,6 +6,14 @@ This file records notable changes to the project. The format follows [Keep a Cha
 
 ## [Unreleased]
 
+### Upgrade notes
+
+- This release upgrades `panel.db`. The panel first saves a copy to `db-backups/` in the data directory; going back to an earlier release needs that copy.
+
+### Added
+
+- Settings: The sidebar and **Panel Settings** show the role of the signed-in account. Accounts created before this release are administrators and keep full access.
+
 ### Changed
 
 - Interface: Clicking outside a dialog no longer closes it, so a stray click does not throw away what you entered. Close it with Escape or its own buttons. Menus and the Task Center still close on a click outside.
