@@ -24,7 +24,7 @@ type AuthState = {
   setup: (username: string, password: string, setupToken: string) => Promise<void>;
   logout: () => void;
   refresh: () => Promise<void>;
-  /** Stores a reissued token together with its user, after the user changes their own password. */
+  /** Swaps in a reissued token and its user. */
   setSignedIn: (token: string, user: AuthUser) => void;
 };
 

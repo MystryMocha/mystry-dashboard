@@ -1949,7 +1949,8 @@ test('the required password form cannot be dismissed with Escape, the backdrop o
   await user.type(await screen.findByLabelText('当前密码'), 'typed-so-far');
   const dialog = document.querySelector('dialog')!;
   fireEvent(dialog, new Event('cancel', { cancelable: true }));
-  fireEvent.mouseDown(dialog);
+  fireEvent.mouseDown(dialog, { clientX: -1 });
+  fireEvent.click(dialog, { clientX: -1 });
   dialog.open = false;
   fireEvent(dialog, new Event('close'));
   expect(dialog.open).toBe(true);

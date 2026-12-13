@@ -13,7 +13,7 @@ import { PasswordInput } from './PasswordInput';
  * Changes the signed-in user's password. Mounted only when opened: the form keeps no old password, and the input's autoFocus does not steal page focus.
  * On success the server invalidates all old tokens. Normally the returned token and user are swapped in, so this page stays signed in.
  * The password box can be revealed, so the new password is no longer required to be typed twice.
- * `required`: the dialog cannot be cancelled, and after the change the user signs in again with the new password; `onClose` signs out.
+ * `required`: the dialog cannot be cancelled, and it keeps the old token, which the change invalidates, so `onClose` must sign out.
  */
 export function ChangePasswordDialog({ onClose, required = false }: { onClose: () => void; required?: boolean }) {
   const { t } = useI18n();

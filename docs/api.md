@@ -8,6 +8,8 @@ Apart from the public endpoints listed below, all `/api/*` routes require a JWT:
 Authorization: Bearer <token>
 ```
 
+Unless an endpoint says otherwise, the account must also be an administrator; see [Authentication](#authentication-apiauth).
+
 Endpoints with a request body use JSON with the header `Content-Type: application/json`; a POST without a body, such as start or stop, should omit `Content-Type` or send `{}`. Any other `Content-Type` returns **415**.
 
 Error responses are JSON:
@@ -71,7 +73,7 @@ Setup, login, password change and `GET /api/auth/me` return a `user` with `id`, 
 
 Members can read their own account, change their password and read the session duration. Other panel and instance operations require an administrator and return **403** (`server.common.forbidden`) to members. When `mustChangePassword` is true, the account can only read its own details and change its password. Other authenticated operations return **403** (`server.auth.passwordChangeRequired`). Changing to a different password clears the flag and issues a new token.
 
-A disabled account receives **403** (`server.auth.accountDisabled`) when signing in with the correct password. An incorrect password still returns **401**. Existing sessions of a disabled account receive **401**. Console and download tickets are checked against the account again when redeemed: one whose account is no longer an enabled administrator is refused. An open console also checks the account before each command, and closes with code **4401** when it no longer qualifies.
+A disabled account receives **403** (`server.auth.accountDisabled`) when signing in with the correct password. An incorrect password still returns **401**. Existing sessions of a disabled account receive **401**. Console and download tickets are checked against the account again when redeemed: one whose account is no longer an enabled administrator, or must change its password, is refused. An open console also checks the account before each command, and closes with code **4401** when it no longer qualifies.
 
 ### The setup Request
 

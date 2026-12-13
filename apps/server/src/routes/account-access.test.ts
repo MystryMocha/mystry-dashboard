@@ -18,6 +18,7 @@ test('business APIs enforce current account state, including between body parsin
   process.env.MYSTRY_CONFIG_PATH = path.join(dir, 'none.env');
   const { buildApp } = await import('../index.js');
   const { getDb, closeDb } = await import('../db.js');
+  const { config } = await import('../config.js');
   // buildApp creates the instance, so onRoute is attached through the initialization channel; it also sees automatic HEAD routes.
   const routes: { method: string; url: string; access: string | undefined }[] = [];
   const initialization = channel('fastify.initialization');
@@ -59,9 +60,10 @@ test('business APIs enforce current account state, including between body parsin
   assert.equal(betweenHooks.json().code, 'server.common.forbidden');
   assert.equal((await me()).json().user.role, 'member');
 
-  // The sign-in hook only guards /api routes, so any other route has to be one of these.
+  // The sign-in hook only guards /api routes, so any other route has to be one of these. A built frontend adds its static files.
+  const staticRoutes = fs.existsSync(config.webDist) ? ['GET /*', 'HEAD /*'] : [];
   assert.deepEqual(routes.filter(route => !route.url.startsWith('/api/')).map(route => `${route.method} ${route.url}`).sort(),
-    ['GET /ws/console/:id', 'HEAD /ws/console/:id', 'OPTIONS *']);
+    ['GET /ws/console/:id', 'HEAD /ws/console/:id', 'OPTIONS *', ...staticRoutes].sort());
   // Every /api route outside these exceptions must refuse a member with 403, and each exception keeps its declared access.
   const exceptions = new Map([
     ['GET /api/health', 'public'], ['GET /api/auth/status', 'public'], ['POST /api/auth/setup', 'public'],

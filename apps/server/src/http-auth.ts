@@ -23,7 +23,7 @@ declare module 'fastify' {
  */
 export const DOWNLOAD_ROUTE_OPTIONS = { exposeHeadRoute: false, config: { access: 'download' } } as const;
 
-/** Multipart bodies arrive after both hooks, so their handlers call this again right before committing. */
+/** A body read inside the handler arrives after both hooks, so call this again right before its change takes effect. */
 export function assertRequestAccess(req: FastifyRequest): AuthUser {
   const account = getSignedInAccount(req.user);
   if (!account) throw new PanelError('server.common.unauthorized', undefined, { statusCode: 401 });

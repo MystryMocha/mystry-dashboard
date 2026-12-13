@@ -17,7 +17,7 @@ import { lazyPage } from './lazyPage';
 const RemoteAccessDialog = lazy(() =>
   import('./components/RemoteAccessDialog').then(({ RemoteAccessDialog }) => ({ default: RemoteAccessDialog })),
 );
-// Needed only by an account that must change its password, so it stays out of the initial bundle too.
+// Loaded only when shown, so it stays out of the initial bundle too.
 const ChangePasswordDialog = lazy(() =>
   import('./components/ChangePasswordDialog').then(({ ChangePasswordDialog }) => ({ default: ChangePasswordDialog })),
 );
