@@ -174,8 +174,7 @@ test('old tokens, tickets and console connections are invalidated immediately af
   assert.equal(app.jwt.decode<{ tv: number }>(afterReset)?.tv, 2);
   assert.equal((await me(afterReset)).statusCode, 200);
 
-  // A ticket outlives the request that issued it, so redeeming one checks the account again: a demoted account cannot open
-  // the console, and a disabled one cannot start a download, even with a ticket issued before the change.
+  // Tickets issued before a demotion or disable are refused when redeemed.
   const demotedTicket = await app.inject({
     method: 'POST',
     url: `/api/instances/${instanceId}/console-ticket`,
@@ -260,7 +259,7 @@ test('old tokens, tickets and console connections are invalidated immediately af
   assert.equal(lookupSlotReleased, true);
   assert.equal(getDownloadTicketStatus(lookupFails, userId)?.status, 'failed');
 
-  // A password change required while a same-password change is hashing must not be cleared by it.
+  // must_change_password set while a same-password change hashes must survive it.
   t.mock.method(db, 'prepare', (sql: string) => {
     if (sql.startsWith('UPDATE users SET password_hash')) prepare('UPDATE users SET must_change_password = 1 WHERE id = ?').run(userId);
     return prepare(sql);

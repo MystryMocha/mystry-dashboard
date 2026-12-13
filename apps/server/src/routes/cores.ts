@@ -202,11 +202,8 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
         }
       }
       if (!zipPath) return reply.code(400).send(panelErrorBody('server.imports.zip.missing'));
-      const preview = await createImportPreview({
+      const preview = await createImportPreview({ userId: req.user.id, fileName, zipPath }, {
         beforeCommit: () => assertRequestAccess(req),
-        userId: req.user.id,
-        fileName,
-        zipPath,
       });
       handedOff = true;
       return preview;
@@ -284,7 +281,9 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
           fieldSize: 4096,
         },
       }) as AsyncIterable<FolderUploadPart>;
-      return await receiveFolderUploadBatch(req.params.id, req.user.id, parts, () => assertRequestAccess(req));
+      return await receiveFolderUploadBatch(req.params.id, req.user.id, parts, {
+        beforeCommit: () => assertRequestAccess(req),
+      });
     } catch (error) {
       return sendRouteError(reply, error);
     }

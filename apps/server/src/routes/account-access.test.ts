@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, InjectOptions } from 'fastify';
 import type { AuthUser } from '@mystry/shared';
 
 process.env.JWT_SECRET = 'a'.repeat(64);
@@ -18,14 +18,13 @@ test('business APIs enforce current account state, including between body parsin
   process.env.MYSTRY_CONFIG_PATH = path.join(dir, 'none.env');
   const { buildApp } = await import('../index.js');
   const { getDb, closeDb } = await import('../db.js');
-  // Capture the registered method and pattern directly, including Fastify's automatic HEAD routes.
-  const routes: { method: string; url: string }[] = [];
+  // buildApp creates the instance, so onRoute is attached through the initialization channel; it also sees automatic HEAD routes.
+  const routes: { method: string; url: string; access: string | undefined }[] = [];
   const initialization = channel('fastify.initialization');
   const observe = (event: unknown) => {
     const { fastify } = event as { fastify: FastifyInstance };
     fastify.addHook('onRoute', route => {
-      if (!route.url.startsWith('/api/')) return;
-      for (const method of [route.method].flat()) routes.push({ method, url: route.url });
+      for (const method of [route.method].flat()) routes.push({ method, url: route.url, access: route.config?.access });
     });
   };
   initialization.subscribe(observe);
@@ -60,18 +59,27 @@ test('business APIs enforce current account state, including between body parsin
   assert.equal(betweenHooks.json().code, 'server.common.forbidden');
   assert.equal((await me()).json().user.role, 'member');
 
-  // Discover actual registered endpoints, so new business routes are covered without editing this list.
-  const exceptions = new Set([
-    'GET /api/health', 'GET /api/auth/status', 'POST /api/auth/setup', 'POST /api/auth/login',
-    'GET /api/auth/me', 'POST /api/auth/password', 'GET /api/auth/session-duration',
-    'POST /api/launcher/shutdown', 'POST /api/launcher/reset-password', 'GET /api/launcher/remote-access',
-    'PUT /api/launcher/remote-access/direct', 'POST /api/launcher/remote-access/certificate',
+  // The sign-in hook only guards /api routes, so any other route has to be one of these.
+  assert.deepEqual(routes.filter(route => !route.url.startsWith('/api/')).map(route => `${route.method} ${route.url}`).sort(),
+    ['GET /ws/console/:id', 'HEAD /ws/console/:id', 'OPTIONS *']);
+  // Every /api route outside these exceptions must refuse a member with 403, and each exception keeps its declared access.
+  const exceptions = new Map([
+    ['GET /api/health', 'public'], ['GET /api/auth/status', 'public'], ['POST /api/auth/setup', 'public'],
+    ['POST /api/auth/login', 'public'], ['GET /api/auth/me', 'self'], ['POST /api/auth/password', 'self'],
+    ['GET /api/auth/session-duration', 'signedIn'], ['POST /api/launcher/shutdown', 'launcher'],
+    ['POST /api/launcher/reset-password', 'launcher'], ['GET /api/launcher/remote-access', 'launcher'],
+    ['PUT /api/launcher/remote-access/direct', 'launcher'], ['POST /api/launcher/remote-access/certificate', 'launcher'],
   ]);
   const covered = new Set<string>();
-  for (const { method, url: pattern } of routes) {
+  for (const { method, url: pattern, access } of routes) {
+    if (!pattern.startsWith('/api/')) continue;
     assert.ok(method === 'GET' || method === 'HEAD' || method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE',
       `Check the access policy for the new method ${method} ${pattern}`);
-    if (exceptions.has(`${method === 'HEAD' ? 'GET' : method} ${pattern}`)) continue;
+    const expectedAccess = exceptions.get(`${method === 'HEAD' ? 'GET' : method} ${pattern}`);
+    if (expectedAccess !== undefined) {
+      assert.equal(access, expectedAccess, `${method} ${pattern}`);
+      continue;
+    }
     const url = pattern.replace(/:\w+/g, 'sample');
     const response = await app.inject({ method, url, headers });
     assert.equal(response.statusCode, 403, `${method} ${pattern}`);
@@ -80,6 +88,14 @@ test('business APIs enforce current account state, including between body parsin
   }
   for (const route of ['GET /api/instances', 'GET /api/tasks', 'POST /api/instances/:id/console-ticket', 'PUT /api/auth/session-duration']) {
     assert.ok(covered.has(route), `Missing registered route: ${route}`);
+  }
+  // The sign-in hook lets 'launcher' routes through, so each must refuse a request without LAUNCHER_TOKEN by itself.
+  const launcherRoutes = routes.filter(route => route.access === 'launcher');
+  assert.ok(launcherRoutes.length > 0);
+  for (const { method, url } of launcherRoutes) {
+    const response = await app.inject({ method: method as InjectOptions['method'], url });
+    assert.equal(response.statusCode, 401, `${method} ${url}`);
+    if (method !== 'HEAD') assert.equal(response.json().code, 'server.auth.invalidLauncherToken', `${method} ${url}`);
   }
   const malformed = await app.inject({
     method: 'PUT', url: '/api/auth/session-duration', headers: { ...headers, 'content-type': 'application/json' }, payload: '{',
@@ -127,7 +143,7 @@ test('business APIs enforce current account state, including between body parsin
   assert.deepEqual((await reset()).json(), { username: 'first-admin' });
   assert.deepEqual(db.prepare('SELECT id FROM users WHERE token_version > 0 AND must_change_password = 0 ORDER BY id')
     .all().map(row => row.id).sort(), ['first', user.id].sort());
-  // With every administrator disabled, the launcher is the only way back in, so it re-enables the oldest administrator.
+  // With every administrator disabled, the oldest one is re-enabled.
   db.exec("UPDATE users SET disabled_at = CURRENT_TIMESTAMP WHERE role = 'admin'");
   assert.deepEqual((await reset()).json(), { username: 'disabled-admin' });
   assert.deepEqual(db.prepare("SELECT id FROM users WHERE role = 'admin' AND disabled_at IS NULL").all().map(row => row.id), ['disabled']);
@@ -136,7 +152,6 @@ test('business APIs enforce current account state, including between body parsin
   db.exec("UPDATE users SET role = 'member'");
   assert.deepEqual((await reset()).json(), { username: 'member' });
   assert.deepEqual(db.prepare("SELECT id FROM users WHERE role = 'admin'").all().map(row => row.id), ['member']);
-  // Only a panel without accounts, which still needs its first-time setup, has nothing to recover.
   db.exec('DELETE FROM users');
   const none = await reset();
   assert.equal(none.statusCode, 409);

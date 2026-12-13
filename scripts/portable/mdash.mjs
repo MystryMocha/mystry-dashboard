@@ -909,8 +909,8 @@ async function resetPassword() {
     const payload = await response.json().catch(() => null);
     if (payload?.code === 'server.auth.noAdministrator') {
       throw new Error(text(
-        '面板还没有管理员账号，没有可重置的密码。请在浏览器里打开面板，先完成初始设置。',
-        'The panel has no administrator account yet, so there is no password to reset. Open the panel in a browser and finish the first-time setup.',
+        '面板还没有任何账号，没有可重置的密码。请在浏览器里打开面板，先初始化管理员。',
+        'The panel has no accounts yet, so there is no password to reset. Open the panel in a browser and set up the administrator first.',
       ));
     }
     throw new Error(text(`重置密码失败：HTTP ${response.status}`, `Could not reset the password: HTTP ${response.status}`));

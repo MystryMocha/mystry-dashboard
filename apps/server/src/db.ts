@@ -459,9 +459,10 @@ function addInstanceRunProcessColumns(db: DatabaseSync): void {
 
 function addAccountRoles(db: DatabaseSync): void {
   const columns = new Set(db.prepare('PRAGMA table_info(users)').all().map(column => column.name));
+  // Every account created before roles existed is an administrator. Only a newly added column is filled, so a database
+  // replayed from user_version 0 keeps the members it already has.
   if (!columns.has('role')) {
     db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin', 'member'))");
-    // A restored SQL dump can already contain members even when user_version is zero.
     db.exec("UPDATE users SET role = 'admin'");
   }
   if (!columns.has('disabled_at')) db.exec('ALTER TABLE users ADD COLUMN disabled_at TEXT');

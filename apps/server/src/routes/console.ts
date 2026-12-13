@@ -395,8 +395,7 @@ export async function consoleRoutes(app: FastifyInstance): Promise<void> {
           const rawText = rawMessageToString(raw);
           const msg = JSON.parse(rawText) as { type?: string; data?: string };
           if (msg.type !== 'command' || typeof msg.data !== 'string') return;
-          // Changing an account's access revokes its sessions, which closes this socket. Checking here as well keeps a
-          // command from reaching the server through any other path that changed the account.
+          // The account may be demoted or disabled while this socket stays open, so each command checks it again.
           const ownerId = authenticatedSockets.get(socket);
           if (ownerId === undefined || !hasAdministratorAccess(ownerId)) {
             authenticatedSockets.delete(socket);

@@ -24,7 +24,7 @@ export default {
   'shell.password.current': 'Current Password',
   'shell.password.new': 'New Password',
   'shell.password.help': 'Use at least 12 characters.',
-  'shell.password.required': 'Set a new password before you continue.',
+  'shell.password.required': 'Change your password before you continue.',
   'shell.password.changed': "Your password has been changed. You're still signed in here; other browsers and devices must sign in again.",
   'shell.password.changedSignIn': 'Your password has been changed. Sign in again with the new password.',
   'shell.password.signInAgain': 'Sign In Again',

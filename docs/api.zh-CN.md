@@ -512,7 +512,7 @@ X-Launcher-Token: <LAUNCHER_TOKEN>
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| POST | `/api/launcher/reset-password` | 请求体 `{ password }`，重置最早创建且仍启用的管理员的密码，同时清除强制改密标记。没有启用中的管理员时，把剩下最合适的账号设为启用的管理员：停用的管理员优先于成员，启用的优先于停用的，同类取最早创建的。只有面板还没有任何账号时返回 **409**（`server.auth.noAdministrator`） |
+| POST | `/api/launcher/reset-password` | 请求体 `{ password }`，重置最早创建且仍启用的管理员的密码，同时清除强制改密标记。没有启用中的管理员时，按以下顺序取第一个账号，设为启用的管理员：停用的管理员优先于成员，启用的优先于停用的，同类取最早创建的。只有面板还没有任何账号时返回 **409**（`server.auth.noAdministrator`） |
 | GET | `/api/launcher/remote-access` | 返回 `RemoteAccessStatus` |
 | PUT | `/api/launcher/remote-access/direct` | 请求体 `UpdateDirectAccessRequest`，开关直接访问 |
 | POST | `/api/launcher/remote-access/certificate` | 重新生成证书 |

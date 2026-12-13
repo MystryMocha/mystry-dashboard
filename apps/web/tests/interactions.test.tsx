@@ -1923,7 +1923,7 @@ test('an account that must change its password sees only the password form, and 
   }));
   localStorage.setItem('mystry_token', 'stale-token');
   mount(<AuthProvider><App /></AuthProvider>);
-  expect(await screen.findByText('继续使用前，请先设置新密码。')).toBeTruthy();
+  expect(await screen.findByText('继续使用前，请先修改密码。')).toBeTruthy();
   expect(document.querySelector('.sidebar')).toBeNull();
   expect(screen.queryByRole('button', { name: '取消' })).toBeNull();
   expect(screen.queryByRole('button', { name: '退出登录' })).toBeNull();

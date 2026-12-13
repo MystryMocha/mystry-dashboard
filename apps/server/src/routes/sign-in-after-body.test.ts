@@ -274,5 +274,6 @@ test('a session revoked while the body arrives refuses the request', async (t) =
     assert.equal(fs.existsSync(path.join(defaultInstanceDir(id), 'restricted.txt')), false);
     const me = await app.inject({ url: '/api/auth/me', headers: { authorization: `Bearer ${token}` } });
     assert.equal(me.json().user.role, 'member');
+    setRole('admin');
   });
 });

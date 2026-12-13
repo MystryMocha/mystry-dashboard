@@ -17,9 +17,9 @@ import {
   startRestoreTask,
 } from '../services/backup-service.js';
 import { getBackupSchedule, noteInstanceFilesChanged, saveBackupSchedule } from '../services/backup-schedule-service.js';
-import { DOWNLOAD_ROUTE_OPTIONS, reserveDownload, streamDownload } from '../services/file-download-service.js';
+import { reserveDownload, streamDownload } from '../services/file-download-service.js';
 import { getInstance } from '../services/instance-service.js';
-import { assertRequestAccess } from '../http-auth.js';
+import { assertRequestAccess, DOWNLOAD_ROUTE_OPTIONS } from '../http-auth.js';
 import { sendRouteError } from '../http-errors.js';
 import { panelErrorBody } from '../utils/errors.js';
 import { switchToStreamingUploadTimeout } from '../utils/request-timeout.js';

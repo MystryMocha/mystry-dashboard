@@ -112,12 +112,11 @@ export function shutdownImportPreviews(): void {
 }
 
 export async function createImportPreview(input: {
-  beforeCommit?: () => void;
   userId: string;
   fileName: string;
   zipPath: string;
   now?: number;
-}): Promise<ImportPreviewInfo> {
+}, options: { beforeCommit?: () => void } = {}): Promise<ImportPreviewInfo> {
   const now = input.now ?? Date.now();
   cleanupExpiredImportPreviews(now);
   const previous = [...previews.values()].find((entry) => entry.userId === input.userId);
@@ -142,7 +141,7 @@ export async function createImportPreview(input: {
     ...(detectedJvmConfig ? { detectedJvmConfig } : {}),
     ...(eulaAccepted ? { eulaAccepted: true } : {}),
   };
-  input.beforeCommit?.();
+  options.beforeCommit?.();
   previews.set(info.id, { info, userId: input.userId, zipPath, state: 'available' });
   if (previous) removeEntry(previous);
   return info;

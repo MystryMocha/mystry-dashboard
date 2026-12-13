@@ -1,3 +1,4 @@
+import type { SQLInputValue } from 'node:sqlite';
 import type { AuthUser } from '@mystry/shared';
 import { nanoid } from 'nanoid';
 import { getDb, type UserRow } from '../db.js';
@@ -30,6 +31,19 @@ function authUser(row: AccountRow): AuthUser {
 
 function sessionUser(row: AccountRow): SessionUser {
   return { ...authUser(row), tokenVersion: row.token_version };
+}
+
+/** 'self' also lets through an account that must change its password, 'signedIn' lets through any role, 'admin' only administrators. */
+export type AccountAccess = 'admin' | 'signedIn' | 'self';
+
+/** The one access rule for an enabled account: why it is refused, or null when it may go on. */
+export function accessDenial(
+  account: AuthUser,
+  access: AccountAccess,
+): 'server.auth.passwordChangeRequired' | 'server.common.forbidden' | null {
+  if (access === 'self') return null;
+  if (account.mustChangePassword) return 'server.auth.passwordChangeRequired';
+  return access === 'admin' && account.role !== 'admin' ? 'server.common.forbidden' : null;
 }
 
 export function needsSetup(): boolean {
@@ -82,7 +96,7 @@ export async function verifyLogin(username: string, password: string): Promise<S
     | Pick<UserRow, 'id' | 'password_hash'>
     | undefined;
   // Run one bcrypt comparison off the event loop even when the user does not exist, so usernames cannot be enumerated through
-  // response time. The account is read again after the worker returns, since it may have changed meanwhile.
+  // response time. The account is re-read by id and hash because it may change while bcrypt runs.
   if (!(await verifyPassword(password, row?.password_hash ?? DUMMY_PASSWORD_HASH)) || !row) return null;
   const account = db.prepare(`SELECT ${ACCOUNT_COLUMNS}, disabled_at FROM users WHERE id = ? AND password_hash = ?`)
     .get(row.id, row.password_hash) as (AccountRow & Pick<UserRow, 'disabled_at'>) | undefined;
@@ -91,8 +105,17 @@ export async function verifyLogin(username: string, password: string): Promise<S
   return sessionUser(account);
 }
 
-/** Incrementing the version invalidates JWTs. Tickets and open consoles are revoked separately. */
-const SET_PASSWORD = 'UPDATE users SET password_hash = ?, must_change_password = 0, token_version = token_version + 1';
+/**
+ * Every password change after setup goes through here. The version bump invalidates the account's JWTs; tickets and open
+ * consoles outlive that check, so they are revoked as well.
+ */
+function storePassword<Row extends { id: string }>(hash: string, clauses: string, ...params: SQLInputValue[]): Row | undefined {
+  const row = getDb()
+    .prepare(`UPDATE users SET password_hash = ?, must_change_password = 0, token_version = token_version + 1${clauses}`)
+    .get(hash, ...params) as Row | undefined;
+  if (row) revokeUserSessions(row.id);
+  return row;
+}
 
 export async function changePassword(userId: string, currentPassword: string, newPassword: string): Promise<SessionUser> {
   const db = getDb();
@@ -106,42 +129,33 @@ export async function changePassword(userId: string, currentPassword: string, ne
   if (row.must_change_password && unchanged) throw new PanelError('server.auth.passwordUnchanged');
 
   const hash = await hashPassword(newPassword, 10);
-  // A concurrent reset or disable must win over a change authorized with the old password, and a password change required
-  // meanwhile must not be cleared by keeping the same password. Both are checked in the write itself.
-  const updated = db.prepare(`${SET_PASSWORD} WHERE id = ? AND password_hash = ? AND disabled_at IS NULL
-    AND NOT (must_change_password AND ?) RETURNING ${ACCOUNT_COLUMNS}`)
-    .get(hash, userId, row.password_hash, unchanged ? 1 : 0) as AccountRow | undefined;
+  // Hashing yields the event loop, so the write re-checks the old hash, disabled_at and must_change_password: a concurrent
+  // change wins over this one.
+  const updated = storePassword<AccountRow>(hash, ` WHERE id = ? AND password_hash = ? AND disabled_at IS NULL
+    AND NOT (must_change_password AND ?) RETURNING ${ACCOUNT_COLUMNS}`, userId, row.password_hash, unchanged ? 1 : 0);
   if (!updated) {
     const required = db.prepare('SELECT 1 FROM users WHERE id = ? AND password_hash = ? AND disabled_at IS NULL AND must_change_password')
       .get(userId, row.password_hash);
     if (required && unchanged) throw new PanelError('server.auth.passwordUnchanged');
     throw new PanelError('server.common.unauthorized', undefined, { statusCode: 401 });
   }
-  revokeUserSessions(updated.id);
   return sessionUser(updated);
 }
 
 /**
- * The launcher recovers the oldest enabled administrator, selected at the time of the write. Without one, it makes the best
- * remaining account a working administrator: a disabled administrator before a member, enabled before disabled, oldest first.
- * The launcher is the only way back in, and whoever runs it already controls this machine. Only a panel without accounts,
- * which still needs its first-time setup, has nothing to recover.
+ * May re-enable or promote an account when no enabled administrator is left: the launcher is the only way back in, and whoever
+ * runs it already controls this machine.
  */
 export async function resetAdminPassword(password: string): Promise<{ username: string }> {
   assertValidPassword(password);
   const hash = await hashPassword(password, 10);
-  const row = getDb().prepare(`${SET_PASSWORD}, role = 'admin', disabled_at = NULL WHERE id = (
+  const row = storePassword<Pick<UserRow, 'id' | 'username'>>(hash, `, role = 'admin', disabled_at = NULL WHERE id = (
     SELECT id FROM users ORDER BY role <> 'admin', disabled_at IS NOT NULL, created_at, id LIMIT 1
-  ) RETURNING id, username`).get(hash) as Pick<UserRow, 'id' | 'username'> | undefined;
+  ) RETURNING id, username`);
   if (!row) throw new PanelError('server.auth.noAdministrator', undefined, { statusCode: 409 });
-  revokeUserSessions(row.id);
   return { username: row.username };
 }
 
-/**
- * Resolve a verified JWT to the current account. Every request checks it, and an upload, whose body is read inside the
- * handler, checks it again before its change takes effect, since the session may end while the body arrives.
- */
 export function getSignedInAccount(
   user: { id: string; tv?: unknown; iat?: unknown; exp?: unknown },
   now = Date.now(),
@@ -149,9 +163,8 @@ export function getSignedInAccount(
   // Signature verification also rejects an expired token, but only at the moment it runs. Same boundary as that check: the
   // token still stands during the millisecond of exp itself.
   if (typeof user.exp === 'number' && user.exp * 1000 < now) return null;
-  // A valid signature is not enough: a password change or reset increments the version, and older tokens must be rejected
-  // before they expire too. Tokens without a version predate it and count as version zero. Role and account flags always
-  // come from the database, never from the token.
+  // Older token versions are rejected before they expire; tokens without tv predate versioning and count as 0. Role and
+  // account flags come only from the database.
   const version = user.tv === undefined ? 0 : user.tv;
   if (typeof version !== 'number' || typeof user.id !== 'string') return null;
   const row = getDb().prepare(`SELECT ${ACCOUNT_COLUMNS} FROM users WHERE id = ? AND token_version = ? AND disabled_at IS NULL`)
@@ -161,13 +174,8 @@ export function getSignedInAccount(
   return row && isWithinSessionDuration(user.iat, now) ? authUser(row) : null;
 }
 
-/**
- * Console and download tickets outlive the request that issued them, and so does an open console, so redeeming a ticket and
- * sending a console command check the account again. Only routes that require an administrator issue tickets, and using
- * one requires the same.
- */
 export function hasAdministratorAccess(userId: string): boolean {
   const row = getDb().prepare(`SELECT ${ACCOUNT_COLUMNS} FROM users WHERE id = ? AND disabled_at IS NULL`)
     .get(userId) as AccountRow | undefined;
-  return row !== undefined && row.role === 'admin' && !row.must_change_password;
+  return row !== undefined && accessDenial(authUser(row), 'admin') === null;
 }

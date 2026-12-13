@@ -21,7 +21,6 @@ function isSessionDuration(value: unknown): value is SessionDuration {
 /** The session duration row on the panel settings page: saved as soon as chosen, and this device then switches to a token issued with the new duration. */
 export function SessionDurationRow() {
   const { t } = useI18n();
-  // Everyone may read the duration, but only an administrator may change it.
   const { isAdmin } = useAuth();
   const selectId = useId();
   const helpId = useId();

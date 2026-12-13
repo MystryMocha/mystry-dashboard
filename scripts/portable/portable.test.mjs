@@ -443,15 +443,15 @@ for (const language of ['zh-CN', 'en-US']) {
   });
 }
 
-test('reset-password: explains a panel that has no administrator yet', async (t) => {
+test('reset-password: explains a panel that has no accounts yet', async (t) => {
   const panel = await startFakeManagedPanel(t, {
     status: 409,
-    body: { code: 'server.auth.noAdministrator', error: "There's no administrator account yet." },
+    body: { code: 'server.auth.noAdministrator', error: 'There are no accounts yet. Set up the administrator in the browser first.' },
   });
   const result = await runController('reset-password', panel.env, panel.terminalArgs);
   assert.equal(result.code, 1, result.output);
   assert.equal(panel.resetRequests.length, 1);
-  assert.match(result.output, /还没有管理员账号[\s\S]*初始设置/);
+  assert.match(result.output, /还没有任何账号[\s\S]*初始化管理员/);
   assert.equal(result.output.includes(panel.resetRequests[0].body.password), false, '失败时不应显示新密码');
 });
 

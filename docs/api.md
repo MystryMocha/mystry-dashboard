@@ -512,7 +512,7 @@ The same conditions (a loopback origin plus `X-Launcher-Token`) apply to:
 
 | Method | Path | Description |
 |------|------|------|
-| POST | `/api/launcher/reset-password` | Request body `{ password }`; resets the password of the earliest-created enabled administrator and clears the required password change. Without an enabled administrator, it makes the best remaining account an enabled administrator: disabled administrators before members, enabled accounts before disabled ones, oldest first. Returns **409** (`server.auth.noAdministrator`) only when the panel has no accounts yet |
+| POST | `/api/launcher/reset-password` | Request body `{ password }`; resets the password of the earliest-created enabled administrator and clears the required password change. Without an enabled administrator, it makes the first account in this order an enabled administrator: disabled administrators before members, enabled accounts before disabled ones, oldest first. Returns **409** (`server.auth.noAdministrator`) only when the panel has no accounts yet |
 | GET | `/api/launcher/remote-access` | Returns `RemoteAccessStatus` |
 | PUT | `/api/launcher/remote-access/direct` | Request body `UpdateDirectAccessRequest`; toggles direct access |
 | POST | `/api/launcher/remote-access/certificate` | Regenerates the certificate |

@@ -314,7 +314,7 @@ export async function receiveFolderUploadBatch(
   id: string,
   userId: string,
   parts: AsyncIterable<FolderUploadPart>,
-  beforeCommit: () => void,
+  options: { beforeCommit?: () => void } = {},
 ): Promise<FolderUploadInfo> {
   const session = findOwnedSession(id, userId, Date.now());
   if (session.state !== 'uploading') throw httpError('server.imports.folder.busy', 409);
@@ -343,7 +343,7 @@ export async function receiveFolderUploadBatch(
       pendingPath = null;
     }
     if (pendingPath !== null) throw httpError('server.imports.folder.missingPath', 400);
-    beforeCommit();
+    options.beforeCommit?.();
     received = true;
   } finally {
     if (!received || wasCancelled(session)) {

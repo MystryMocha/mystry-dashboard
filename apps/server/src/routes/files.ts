@@ -21,7 +21,7 @@ import {
   writeTextFile,
 } from '../services/file-service.js';
 import { cancelReservedDownloadTicket, getDownloadTicketStatus } from '../services/download-ticket-service.js';
-import { DOWNLOAD_ROUTE_OPTIONS, reserveDownload, streamDownload } from '../services/file-download-service.js';
+import { reserveDownload, streamDownload } from '../services/file-download-service.js';
 import { changeInstanceFiles, deleteInstancePath } from '../services/instance-file-changes.js';
 import { getInstance } from '../services/instance-service.js';
 import { processManager } from '../services/process-manager.js';
@@ -30,7 +30,7 @@ import {
   writeServerProperties,
   readServerProperties,
 } from '../services/config-service.js';
-import { assertRequestAccess } from '../http-auth.js';
+import { assertRequestAccess, DOWNLOAD_ROUTE_OPTIONS } from '../http-auth.js';
 import { sendRouteError } from '../http-errors.js';
 import { errorBody, isPanelError, PanelError, panelErrorBody } from '../utils/errors.js';
 import { switchToStreamingUploadTimeout } from '../utils/request-timeout.js';

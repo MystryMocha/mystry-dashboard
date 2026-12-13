@@ -47,7 +47,6 @@ async function signToken(reply: FastifyReply, { id, username, tv }: JwtUser): Pr
   return reply.jwtSign({ id, username, tv: tv ?? 0 }, expiresIn ? { expiresIn } : {});
 }
 
-/** The user in the response does not include the version. */
 async function signSession(reply: FastifyReply, { tokenVersion, ...user }: SessionUser): Promise<{ token: string; user: AuthUser }> {
   const token = await signToken(reply, { id: user.id, username: user.username, tv: tokenVersion });
   return { token, user };
@@ -166,7 +165,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(400).send(panelErrorBody('server.auth.sessionDurationInvalid'));
       }
       setSessionDuration(req.body.duration);
-      // This device gets a token reissued with the new duration, so a longer one takes effect right away too; the token version is kept, and the auth hook has already confirmed it is the current version.
+      // Reissue so a longer duration applies to this device at once; the auth hook already verified the token version.
       const token = await signToken(reply, req.user);
       const result: UpdateSessionDurationResult = { duration: getSessionDuration(), token };
       return result;
