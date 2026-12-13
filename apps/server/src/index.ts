@@ -8,7 +8,8 @@ import { config } from './config.js';
 import { getDb, initDb } from './db.js';
 import { takeStartupNotices } from './utils/data-dir-permissions.js';
 import { registerFrontendAssets } from './frontend-assets.js';
-import { authRoutes, registerAuthHooks } from './routes/auth.js';
+import { authRoutes } from './routes/auth.js';
+import { registerAuthHooks } from './http-auth.js';
 import { instanceRoutes } from './routes/instances.js';
 import { fileRoutes } from './routes/files.js';
 import { backupRoutes } from './routes/backups.js';
@@ -273,7 +274,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
   });
 
   // The process fingerprint only lets the local launcher recognize the panel it started; it is not returned to other devices.
-  app.get('/api/health', async (req) => ({
+  app.get('/api/health', { config: { access: 'public' } }, async (req) => ({
     ok: true,
     service: 'mystry-dashboard',
     ...(config.processFingerprint && isLocalRequest(req)

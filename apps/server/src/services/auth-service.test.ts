@@ -13,7 +13,7 @@ test('a token that expires while an upload arrives no longer counts as signed in
   process.env.MYSTRY_DATA_DIR = dataRoot;
   process.env.MYSTRY_CONFIG_PATH = path.join(dataRoot, 'none.env');
   const { initDb, closeDb } = await import('../db.js');
-  const { isSignInCurrent, setupAdmin } = await import('./auth-service.js');
+  const { getSignedInAccount, setupAdmin } = await import('./auth-service.js');
   initDb();
   t.after(() => {
     closeDb();
@@ -25,9 +25,9 @@ test('a token that expires while an upload arrives no longer counts as signed in
   const issuedAt = Math.floor(now / 1000) - 60;
   const user = (exp: number) => ({ id, tv: tokenVersion, iat: issuedAt, exp });
 
-  assert.equal(isSignInCurrent(user(issuedAt + 120), now), true);
+  assert.equal(getSignedInAccount(user(issuedAt + 120), now)?.id, id);
   // Same boundary as signature verification: the token still stands during the millisecond of exp itself.
-  assert.equal(isSignInCurrent(user(issuedAt + 60), Math.floor(now / 1000) * 1000), true);
+  assert.equal(getSignedInAccount(user(issuedAt + 60), Math.floor(now / 1000) * 1000)?.id, id);
   // The signature was verified when the request came in; by the time the upload is about to take effect, exp has passed.
-  assert.equal(isSignInCurrent(user(issuedAt + 30), now), false);
+  assert.equal(getSignedInAccount(user(issuedAt + 30), now), null);
 });

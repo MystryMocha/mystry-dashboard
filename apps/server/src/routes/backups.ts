@@ -17,9 +17,9 @@ import {
   startRestoreTask,
 } from '../services/backup-service.js';
 import { getBackupSchedule, noteInstanceFilesChanged, saveBackupSchedule } from '../services/backup-schedule-service.js';
-import { DOWNLOAD_ROUTE_OPTIONS, reserveDownload, streamDownload } from '../services/file-download-service.js';
+import { reserveDownload, streamDownload } from '../services/file-download-service.js';
 import { getInstance } from '../services/instance-service.js';
-import { assertStillSignedIn, requireSignInOrDownloadTicket } from '../http-auth.js';
+import { assertRequestAccess, DOWNLOAD_ROUTE_OPTIONS } from '../http-auth.js';
 import { sendRouteError } from '../http-errors.js';
 import { panelErrorBody } from '../utils/errors.js';
 import { switchToStreamingUploadTimeout } from '../utils/request-timeout.js';
@@ -31,8 +31,6 @@ function requireInstance(reply: FastifyReply, id: string): boolean {
 }
 
 export async function backupRoutes(app: FastifyInstance): Promise<void> {
-  requireSignInOrDownloadTicket(app, '/api/instances/:id/backups/:backupId/download');
-
   app.get<{ Params: { id: string } }>('/api/instances/:id/backups', async (req, reply) => {
     if (!requireInstance(reply, req.params.id)) return reply;
     try {
@@ -57,7 +55,7 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
       switchToStreamingUploadTimeout(req, reply);
       const file = await req.file({ limits: { fileSize: config.maxBackupUploadBytes } });
       if (!file) return reply.code(400).send(panelErrorBody('server.backups.upload.missing'));
-      return await saveUploadedBackup(req.params.id, file.file, { beforeCommit: () => assertStillSignedIn(req) });
+      return await saveUploadedBackup(req.params.id, file.file, { beforeCommit: () => assertRequestAccess(req) });
     } catch (err) {
       return sendRouteError(reply, err);
     }

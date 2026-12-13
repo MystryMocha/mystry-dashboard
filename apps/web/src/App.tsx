@@ -17,6 +17,10 @@ import { lazyPage } from './lazyPage';
 const RemoteAccessDialog = lazy(() =>
   import('./components/RemoteAccessDialog').then(({ RemoteAccessDialog }) => ({ default: RemoteAccessDialog })),
 );
+// Loaded only when shown, so it stays out of the initial bundle too.
+const ChangePasswordDialog = lazy(() =>
+  import('./components/ChangePasswordDialog').then(({ ChangePasswordDialog }) => ({ default: ChangePasswordDialog })),
+);
 
 /** Where signing in lands, and where old bookmarks and unknown paths lead. */
 const HOME_PATH = '/';
@@ -206,7 +210,7 @@ function Splash() {
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  const { user, logout } = useAuth();
+  const { user, isAdmin, logout } = useAuth();
   const { t } = useI18n();
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -350,7 +354,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             <div className="user-avatar" aria-hidden="true">{initial}</div>
             <div className="user-meta">
               <span className="user-name">{user?.username ?? 'admin'}</span>
-              <span className="user-role">{t('shell.user.role')}</span>
+              <span className="user-role">{t(isAdmin ? 'shell.user.role' : 'shell.user.role.member')}</span>
             </div>
           </div>
           {/* Panel settings (language, appearance, session duration, download source, change password) are all on this page; the button stays selected while on the settings page. */}
@@ -460,9 +464,17 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 function RequireAuth({ holdSplash, children }: { holdSplash: boolean; children: React.ReactNode }) {
-  const { loading, signedIn } = useAuth();
+  const { loading, signedIn, user, logout } = useAuth();
   if (loading) return <Splash />;
   if (!signedIn) return <Navigate to="/login" replace />;
+  // Every other API answers 403 until the password is changed, so only the password form is shown.
+  if (user?.mustChangePassword) {
+    return (
+      <Suspense fallback={<Splash />}>
+        <ChangePasswordDialog required onClose={logout} />
+      </Suspense>
+    );
+  }
   // Returned from the same place as the splash above, so the splash stays on screen instead of starting over.
   if (holdSplash) return <Splash />;
   return (

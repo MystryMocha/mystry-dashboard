@@ -42,7 +42,7 @@ export async function launcherRoutes(
 
   app.post(
     '/api/launcher/shutdown',
-    { preHandler: [strictLauncherLimit] },
+    { config: { access: 'launcher' }, preHandler: [strictLauncherLimit] },
     async (req, reply) => {
       if (!isLocalRequest(req)) {
         return reply.code(403).send(panelErrorBody('server.auth.launcherLocalOnly'));
@@ -67,6 +67,7 @@ export async function launcherRoutes(
   app.post<{ Body: ResetPasswordInput }>(
     '/api/launcher/reset-password',
     {
+      config: { access: 'launcher' },
       attachValidation: true,
       schema: { body: resetPasswordBodySchema },
       preHandler: [strictLauncherLimit],
@@ -115,7 +116,7 @@ export async function launcherRoutes(
 
   app.get(
     '/api/launcher/remote-access',
-    { preHandler: [remoteAccessLimit] },
+    { config: { access: 'launcher' }, preHandler: [remoteAccessLimit] },
     async (req, reply) => {
       if (rejectUnlessLauncher(req, reply)) return reply;
       try {
@@ -129,6 +130,7 @@ export async function launcherRoutes(
   app.put<{ Body: UpdateDirectAccessRequest }>(
     '/api/launcher/remote-access/direct',
     {
+      config: { access: 'launcher' },
       attachValidation: true,
       schema: { body: updateAccessModeBodySchema },
       preHandler: [remoteAccessLimit],
@@ -148,7 +150,7 @@ export async function launcherRoutes(
 
   app.post(
     '/api/launcher/remote-access/certificate',
-    { preHandler: [remoteAccessLimit] },
+    { config: { access: 'launcher' }, preHandler: [remoteAccessLimit] },
     async (req, reply) => {
       if (rejectUnlessLauncher(req, reply)) return reply;
       try {

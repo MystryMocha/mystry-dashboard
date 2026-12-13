@@ -1,4 +1,4 @@
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import {
   changePasswordBodySchema,
   loginBodySchema,
@@ -14,8 +14,6 @@ import {
 } from '@mystry/shared';
 import {
   changePassword,
-  getUserById,
-  isSignInCurrent,
   needsSetup,
   setupAdmin,
   verifyLogin,
@@ -42,15 +40,16 @@ declare module '@fastify/jwt' {
 
 /**
  * Issues a JWT carrying the token version; the expiry follows the session duration set in the panel, and exp is not written for "never expire".
- * This is the only place that issues sign-in tokens; @fastify/jwt is registered without a default expiry. The user in the response does not include the version.
+ * This is the only place that issues sign-in tokens; @fastify/jwt is registered without a default expiry.
  */
-async function signSession(reply: FastifyReply, user: SessionUser): Promise<{ token: string; user: AuthUser }> {
+async function signToken(reply: FastifyReply, { id, username, tv }: JwtUser): Promise<string> {
   const expiresIn = sessionExpiresIn(getSessionDuration());
-  const token = await reply.jwtSign(
-    { id: user.id, username: user.username, tv: user.tokenVersion },
-    expiresIn ? { expiresIn } : {},
-  );
-  return { token, user: { id: user.id, username: user.username } };
+  return reply.jwtSign({ id, username, tv: tv ?? 0 }, expiresIn ? { expiresIn } : {});
+}
+
+async function signSession(reply: FastifyReply, { tokenVersion, ...user }: SessionUser): Promise<{ token: string; user: AuthUser }> {
+  const token = await signToken(reply, { id: user.id, username: user.username, tv: tokenVersion });
+  return { token, user };
 }
 
 export async function authRoutes(app: FastifyInstance): Promise<void> {
@@ -65,12 +64,13 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     windowMs: config.authRateLimitWindowMs,
   });
 
-  app.get('/api/auth/status', async () => ({ needsSetup: needsSetup() }));
+  app.get('/api/auth/status', { config: { access: 'public' } }, async () => ({ needsSetup: needsSetup() }));
 
   app.post<{ Body: SetupInput }>(
     '/api/auth/setup',
     {
       attachValidation: true,
+      config: { access: 'public' },
       schema: { body: setupBodySchema },
       preHandler: [strictAuthLimit],
     },
@@ -96,6 +96,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     '/api/auth/login',
     {
       attachValidation: true,
+      config: { access: 'public' },
       schema: { body: loginBodySchema },
     },
     async (req, reply) => {
@@ -107,8 +108,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       try {
         user = await verifyLogin(req.body.username, req.body.password);
       } catch (err) {
-        if (err instanceof PanelError && err.statusCode === 429) {
-          return reply.code(429).send(errorBody(err));
+        if (err instanceof PanelError && err.statusCode) {
+          return reply.code(err.statusCode).send(errorBody(err));
         }
         throw err;
       }
@@ -125,8 +126,9 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     '/api/auth/password',
     {
       attachValidation: true,
+      config: { access: 'self' },
       schema: { body: changePasswordBodySchema },
-      preHandler: [app.authenticate, strictAuthLimit],
+      preHandler: [strictAuthLimit],
     },
     async (req, reply) => {
       if (req.validationError) {
@@ -147,7 +149,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
 
   app.get(
     '/api/auth/session-duration',
-    { preHandler: [app.authenticate] },
+    { config: { access: 'signedIn' } },
     async (): Promise<SessionDurationSetting> => ({ duration: getSessionDuration() }),
   );
 
@@ -157,48 +159,18 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     {
       attachValidation: true,
       schema: { body: updateSessionDurationBodySchema },
-      preHandler: [app.authenticate],
     },
     async (req, reply) => {
       if (req.validationError) {
         return reply.code(400).send(panelErrorBody('server.auth.sessionDurationInvalid'));
       }
-      const user = getUserById(req.user.id);
-      if (!user) {
-        return reply.code(401).send(panelErrorBody('server.common.unauthorized'));
-      }
       setSessionDuration(req.body.duration);
-      // This device gets a token reissued with the new duration, so a longer one takes effect right away too; the token version is kept, and authenticate has already confirmed it is the current version.
-      const { token } = await signSession(reply, { ...user, tokenVersion: req.user.tv ?? 0 });
+      // Reissue so a longer duration applies to this device at once; the auth hook already verified the token version.
+      const token = await signToken(reply, req.user);
       const result: UpdateSessionDurationResult = { duration: getSessionDuration(), token };
       return result;
     },
   );
 
-  app.get('/api/auth/me', { preHandler: [app.authenticate] }, async (req, reply) => {
-    const user = getUserById(req.user.id);
-    if (!user) {
-      return reply.code(401).send(panelErrorBody('server.common.unauthorized'));
-    }
-    return { user };
-  });
-}
-
-export function registerAuthHooks(app: FastifyInstance): void {
-  app.decorate('authenticate', async (req: FastifyRequest, reply) => {
-    try {
-      await req.jwtVerify();
-    } catch {
-      return reply.code(401).send(panelErrorBody('server.common.unauthorized'));
-    }
-    if (!isSignInCurrent(req.user)) {
-      return reply.code(401).send(panelErrorBody('server.common.unauthorized'));
-    }
-  });
-}
-
-declare module 'fastify' {
-  interface FastifyInstance {
-    authenticate: (req: FastifyRequest, reply: import('fastify').FastifyReply) => Promise<void>;
-  }
+  app.get('/api/auth/me', { config: { access: 'self' } }, async (req) => ({ user: req.account }));
 }

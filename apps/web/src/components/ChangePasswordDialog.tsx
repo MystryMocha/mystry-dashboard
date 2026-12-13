@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { ChangePasswordInput, ChangePasswordResult } from '@mystry/shared';
-import { api, setToken } from '../api';
+import { api } from '../api';
+import { useAuth } from '../auth';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
 import { newPasswordIssue } from '../validation';
@@ -9,12 +10,14 @@ import { Field, FormFeedbackProvider, focusFirstInvalidField, useFormFeedback } 
 import { PasswordInput } from './PasswordInput';
 
 /**
- * Changes the current admin's password. Mounted only when opened: the form keeps no old password, and the input's autoFocus does not steal page focus.
- * On success the server invalidates all old tokens; the new token from the response is swapped in here, so the current page stays signed in and other devices have to sign in again.
+ * Changes the signed-in user's password. Mounted only when opened: the form keeps no old password, and the input's autoFocus does not steal page focus.
+ * On success the server invalidates all old tokens. Normally the returned token and user are swapped in, so this page stays signed in.
  * The password box can be revealed, so the new password is no longer required to be typed twice.
+ * `required`: the dialog cannot be cancelled, and it keeps the old token, which the change invalidates, so `onClose` must sign out.
  */
-export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
+export function ChangePasswordDialog({ onClose, required = false }: { onClose: () => void; required?: boolean }) {
   const { t } = useI18n();
+  const { setSignedIn } = useAuth();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -43,8 +46,8 @@ export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
     try {
       const body: ChangePasswordInput = { currentPassword, newPassword };
       const result = await api<ChangePasswordResult>('/api/auth/password', { method: 'POST', json: body });
-      setToken(result.token);
       setChanged(true);
+      if (!required) setSignedIn(result.token, result.user);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -62,16 +65,17 @@ export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
     <ConfirmDialog
       open
       title={t('shell.user.changePassword')}
-      confirmLabel={changed ? t('action.close') : t('shell.user.changePassword')}
+      confirmLabel={changed ? t(required ? 'shell.password.signInAgain' : 'action.close') : t('shell.user.changePassword')}
       busy={busy}
       confirmDisabled={!changed && !canSubmit}
       error={error}
       onConfirm={() => void submit()}
-      onCancel={onClose}
+      onCancel={required ? undefined : onClose}
       description={changed ? (
-        <p className="callout callout-success" role="status">{t('shell.password.changed')}</p>
+        <p className="callout callout-success" role="status">{t(required ? 'shell.password.changedSignIn' : 'shell.password.changed')}</p>
       ) : (
         <FormFeedbackProvider value={feedback.value}>
+          {required && <p>{t('shell.password.required')}</p>}
           <div className="form-fields" ref={fieldsRef}>
             <Field label={t('shell.password.current')}>
               {(control) => (

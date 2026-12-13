@@ -7,6 +7,7 @@ export default {
   'server.common.invalidRequest': '请求参数无效：{detail}',
   'server.common.notFound': '接口不存在',
   'server.common.shuttingDown': '面板正在关闭',
+  'server.common.forbidden': '你没有权限执行此操作',
   'server.common.unauthorized': '登录已失效，请重新登录',
   'server.common.tooManyRequests': '请求过于频繁，请稍后重试',
   'server.common.requestTimeout': '请求超时',

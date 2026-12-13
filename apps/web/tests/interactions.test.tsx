@@ -120,7 +120,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     requests.push(String(url));
     const data = url === '/api/auth/status' ? { needsSetup: false }
-      : url === '/api/auth/me' ? { user: { id: 'tester', username: '测试员' } }
+      : url === '/api/auth/me' ? { user: { id: 'tester', username: '测试员', role: 'admin', mustChangePassword: false } }
       : url === '/api/instances' ? [instance]
       : url === '/api/system/metrics' ? metricSample
       : String(url).startsWith('/api/stats/overview') ? { ...statsOverviewSample, range: new URL(String(url), 'http://localhost').searchParams.get('range') || '7d' }
@@ -1896,18 +1896,80 @@ test('after a successful password change the new token is swapped in and it says
   vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
     if (url === '/api/auth/password' && options?.method === 'POST') {
       bodies.push(String(options.body));
-      return new Response(JSON.stringify({ ok: true, token: 'fresh-token', user: { id: 'tester', username: '测试员' } }));
+      return new Response(JSON.stringify({ ok: true, token: 'fresh-token', user: { id: 'tester', username: '测试员', role: 'admin', mustChangePassword: false } }));
     }
     return baseFetch(url, options);
   }));
   localStorage.setItem('mystry_token', 'stale-token');
-  render(<ChangePasswordDialog onClose={() => {}} />);
+  render(<AuthProvider><ChangePasswordDialog onClose={() => {}} /></AuthProvider>);
   await user.type(screen.getByLabelText('当前密码'), 'password1234');
   await user.type(screen.getByLabelText('新密码'), 'changed-password');
   await user.click(screen.getByRole('button', { name: '修改密码' }));
   expect(await screen.findByText('密码已修改。当前页面保持登录，其他浏览器和设备需要用新密码重新登录。')).toBeTruthy();
   expect(getToken()).toBe('fresh-token');
   expect(bodies).toEqual(['{"currentPassword":"password1234","newPassword":"changed-password"}']);
+});
+
+test('an account that must change its password sees only the password form, and after changing it signs in again', async () => {
+  const user = userEvent.setup();
+  const baseFetch = globalThis.fetch;
+  const account = { id: 'tester', username: '测试员', role: 'admin', mustChangePassword: true };
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (url === '/api/auth/me') return new Response(JSON.stringify({ user: account }));
+    if (url === '/api/auth/password' && options?.method === 'POST') {
+      return new Response(JSON.stringify({ ok: true, token: 'fresh-token', user: { ...account, mustChangePassword: false } }));
+    }
+    return baseFetch(url, options);
+  }));
+  localStorage.setItem('mystry_token', 'stale-token');
+  mount(<AuthProvider><App /></AuthProvider>);
+  expect(await screen.findByText('继续使用前，请先修改密码。')).toBeTruthy();
+  expect(document.querySelector('.sidebar')).toBeNull();
+  expect(screen.queryByRole('button', { name: '取消' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '退出登录' })).toBeNull();
+
+  await user.type(screen.getByLabelText('当前密码'), 'password1234');
+  await user.type(screen.getByLabelText('新密码'), 'changed-password');
+  await user.click(screen.getByRole('button', { name: '修改密码' }));
+  expect(await screen.findByText('密码已修改，请用新密码重新登录。')).toBeTruthy();
+  expect(document.querySelector('.sidebar')).toBeNull();
+  await user.click(screen.getByRole('button', { name: '重新登录' }));
+  await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/login'));
+  expect(getToken()).toBeNull();
+});
+
+test('the required password form cannot be dismissed with Escape, the backdrop or a native close', async () => {
+  const user = userEvent.setup();
+  const baseFetch = globalThis.fetch;
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => (url === '/api/auth/me'
+    ? new Response(JSON.stringify({ user: { id: 'tester', username: '测试员', role: 'admin', mustChangePassword: true } }))
+    : baseFetch(url, options))));
+  localStorage.setItem('mystry_token', 'test-only');
+  mount(<AuthProvider><App /></AuthProvider>);
+  await user.type(await screen.findByLabelText('当前密码'), 'typed-so-far');
+  const dialog = document.querySelector('dialog')!;
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  fireEvent.mouseDown(dialog, { clientX: -1 });
+  fireEvent.click(dialog, { clientX: -1 });
+  dialog.open = false;
+  fireEvent(dialog, new Event('close'));
+  expect(dialog.open).toBe(true);
+  expect((screen.getByLabelText('当前密码') as HTMLInputElement).value).toBe('typed-so-far');
+  expect(screen.getByTestId('location').textContent).not.toBe('/login');
+  expect(getToken()).toBe('test-only');
+});
+
+test('a member sees the member role and can read but not change the session duration', async () => {
+  const baseFetch = globalThis.fetch;
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => (url === '/api/auth/me'
+    ? new Response(JSON.stringify({ user: { id: 'tester', username: '测试员', role: 'member', mustChangePassword: false } }))
+    : baseFetch(url, options))));
+  localStorage.setItem('mystry_token', 'test-only');
+  mount(<AuthProvider><SettingsPage /></AuthProvider>);
+  expect(await screen.findByText('成员')).toBeTruthy();
+  const select = await screen.findByRole('combobox', { name: '登录有效期' }) as HTMLSelectElement;
+  await waitFor(() => expect(select.value).toBe('12h'));
+  expect(select.disabled).toBe(true);
 });
 
 test('once the token has been reissued, a 401 for a request with the old token does not clear the new token', async () => {

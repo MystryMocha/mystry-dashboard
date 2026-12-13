@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import type { UserRole } from '@mystry/shared';
 import { config } from './config.js';
 import { migrateDatabase, type DbMigration } from './db-migrations.js';
 import { STAGING_ROOT_DIR } from './services/task-staging-service.js';
@@ -12,6 +13,9 @@ import {
 export type UserRow = {
   id: string;
   username: string;
+  role: UserRole;
+  disabled_at: string | null;
+  must_change_password: number;
   password_hash: string;
   /** Token version: incremented on every password change or reset; issued JWTs carry it, and a mismatch invalidates them */
   token_version: number;
@@ -156,6 +160,7 @@ export const PANEL_DB_MIGRATIONS: readonly DbMigration[] = [
   { version: 3, name: 'overview run history and metric samples', up: createOverviewStatsTables },
   { version: 4, name: 'overview network and disk io samples', up: addMetricSampleIoColumns },
   { version: 5, name: 'instance run process tracking', up: addInstanceRunProcessColumns },
+  { version: 6, name: 'account roles and sign-in restrictions', up: addAccountRoles },
 ];
 
 export function initDb(): void {
@@ -450,6 +455,20 @@ function addInstanceRunProcessColumns(db: DatabaseSync): void {
   );
   if (!existing.has('pid')) db.exec('ALTER TABLE instance_runs ADD COLUMN pid INTEGER');
   if (!existing.has('process_identity')) db.exec('ALTER TABLE instance_runs ADD COLUMN process_identity TEXT');
+}
+
+function addAccountRoles(db: DatabaseSync): void {
+  const columns = new Set(db.prepare('PRAGMA table_info(users)').all().map(column => column.name));
+  // Every account created before roles existed is an administrator. Only a newly added column is filled, so a database
+  // replayed from user_version 0 keeps the members it already has.
+  if (!columns.has('role')) {
+    db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('admin', 'member'))");
+    db.exec("UPDATE users SET role = 'admin'");
+  }
+  if (!columns.has('disabled_at')) db.exec('ALTER TABLE users ADD COLUMN disabled_at TEXT');
+  if (!columns.has('must_change_password')) {
+    db.exec('ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0, 1))');
+  }
 }
 
 /** Backfills phase for old task rows; idempotent and safe to run repeatedly. */

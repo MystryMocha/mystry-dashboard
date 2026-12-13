@@ -49,10 +49,9 @@ import {
 import { sendRouteError } from '../http-errors.js';
 import { panelErrorBody } from '../utils/errors.js';
 import { switchToStreamingUploadTimeout } from '../utils/request-timeout.js';
+import { assertRequestAccess } from '../http-auth.js';
 
 export async function coreRoutes(app: FastifyInstance): Promise<void> {
-  app.addHook('preHandler', app.authenticate);
-
   app.get<{ Params: { type: 'vanilla' | 'paper' | 'fabric' | 'forge' | 'neoforge' } }>(
     '/api/cores/:type/versions',
     {
@@ -203,10 +202,8 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
         }
       }
       if (!zipPath) return reply.code(400).send(panelErrorBody('server.imports.zip.missing'));
-      const preview = await createImportPreview({
-        userId: req.user.id,
-        fileName,
-        zipPath,
+      const preview = await createImportPreview({ userId: req.user.id, fileName, zipPath }, {
+        beforeCommit: () => assertRequestAccess(req),
       });
       handedOff = true;
       return preview;
@@ -284,7 +281,9 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
           fieldSize: 4096,
         },
       }) as AsyncIterable<FolderUploadPart>;
-      return await receiveFolderUploadBatch(req.params.id, req.user.id, parts);
+      return await receiveFolderUploadBatch(req.params.id, req.user.id, parts, {
+        beforeCommit: () => assertRequestAccess(req),
+      });
     } catch (error) {
       return sendRouteError(reply, error);
     }

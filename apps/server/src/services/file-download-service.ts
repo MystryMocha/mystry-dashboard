@@ -14,6 +14,7 @@ import {
   type DownloadTicketTarget,
 } from './download-ticket-service.js';
 import { acquireFileDownloadSlot, isFileDownloadCapacityError } from './file-service.js';
+import { hasAdministratorAccess } from './auth-service.js';
 
 /**
  * The ticket a download request carries, or null when it carries none and must be signed in. The sign-in hook lets a request
@@ -51,12 +52,6 @@ export function reserveDownload(
 }
 
 /**
- * Route options for a download that a ticket can open. Fastify would answer HEAD by running the GET handler, which starts the
- * stream and uses up the ticket; download managers and link previews send HEAD first, and the browser's download then fails.
- */
-export const DOWNLOAD_ROUTE_OPTIONS = { exposeHeadRoute: false } as const;
-
-/**
  * Streams a download, signed in or with a ticket. A ticket brings the slot it reserved; a signed-in request takes one here.
  * `open` throws when the file cannot be served; a full panel answers 429, and any other failure goes to `sendError`.
  */
@@ -70,8 +65,17 @@ export async function streamDownload(
 ): Promise<FastifyReply> {
   const ticket = downloadTicketOf(query);
   const ticketRef = { value: ticket };
-  if (ticket !== null && !beginDownloadStream(ticket, target)) {
-    return reply.code(401).send(panelErrorBody('server.files.download.linkExpired'));
+  if (ticket !== null) {
+    const holder = beginDownloadStream(ticket, target);
+    if (!holder) return reply.code(401).send(panelErrorBody('server.files.download.linkExpired'));
+    // A streaming ticket has no expiry, so every exit from this check must end it and free its slot.
+    let allowed = false;
+    try {
+      allowed = hasAdministratorAccess(holder.userId);
+    } finally {
+      if (!allowed) failDownloadStream(ticket, { key: 'server.files.download.linkExpired' });
+    }
+    if (!allowed) return reply.code(401).send(panelErrorBody('server.files.download.linkExpired'));
   }
   let releaseDownload: (() => void) | null = null;
   try {

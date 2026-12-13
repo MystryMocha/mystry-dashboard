@@ -219,7 +219,7 @@ function PanelInfoSection() {
 
 export function SettingsPage() {
   const { t } = useI18n();
-  const { user, logout } = useAuth();
+  const { user, isAdmin, logout } = useAuth();
   const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
   const [remoteAccessOpen, setRemoteAccessOpen] = useState(false);
 
@@ -259,7 +259,7 @@ export function SettingsPage() {
           <div className="list-row">
             <div className="list-row-text">
               <span className="list-row-title">{user?.username ?? 'admin'}</span>
-              <span className="list-row-desc">{t('shell.user.role')}</span>
+              <span className="list-row-desc">{t(isAdmin ? 'shell.user.role' : 'shell.user.role.member')}</span>
             </div>
             <div className="list-row-control">
               <button className="btn" type="button" onClick={logout}>

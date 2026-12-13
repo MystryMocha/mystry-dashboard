@@ -357,7 +357,7 @@ test('the runtime state is found by DATA_DIR in the config file; LAUNCHER_TOKEN 
  * A fake panel inside the test process: the health check returns a fixed fingerprint, and password reset requests are recorded.
  * state.json points at the test process's own PID, so the controller treats it as a panel it started.
  */
-async function startFakeManagedPanel(t) {
+async function startFakeManagedPanel(t, resetReply = { status: 200, body: { username: 'admin' } }) {
   const home = await fsp.mkdtemp(path.join(os.tmpdir(), 'mystry-ctl-reset-'));
   const fingerprint = 'reset-fingerprint';
   const launcherToken = 'c'.repeat(64);
@@ -369,7 +369,8 @@ async function startFakeManagedPanel(t) {
       request.on('data', (chunk) => { body += chunk; });
       request.on('end', () => {
         resetRequests.push({ token: request.headers['x-launcher-token'], body: JSON.parse(body) });
-        response.end(JSON.stringify({ username: 'admin' }));
+        response.statusCode = resetReply.status;
+        response.end(JSON.stringify(resetReply.body));
       });
       return;
     }
@@ -441,6 +442,18 @@ for (const language of ['zh-CN', 'en-US']) {
     assert.throws(() => assertNoCredentialsShown(withoutPasswordLine, 'reset-password'), rejectsWithoutEcho);
   });
 }
+
+test('reset-password: explains a panel that has no accounts yet', async (t) => {
+  const panel = await startFakeManagedPanel(t, {
+    status: 409,
+    body: { code: 'server.auth.noAdministrator', error: 'There are no accounts yet. Set up the administrator in the browser first.' },
+  });
+  const result = await runController('reset-password', panel.env, panel.terminalArgs);
+  assert.equal(result.code, 1, result.output);
+  assert.equal(panel.resetRequests.length, 1);
+  assert.match(result.output, /还没有任何账号[\s\S]*初始化管理员/);
+  assert.equal(result.output.includes(panel.resetRequests[0].body.password), false, '失败时不应显示新密码');
+});
 
 test('the UI language follows MYSTRY_LANG and LANG, and anything not Chinese uses English', () => {
   const help = (env) => {

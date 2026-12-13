@@ -101,6 +101,29 @@ function rowCount(db: DatabaseSync, table: string): number {
   return Number((db.prepare(`SELECT COUNT(*) AS c FROM ${table}`).get() as { c: number }).c);
 }
 
+test('v6 preserves legacy administrators and never promotes members when replaying a restored database', async (t) => {
+  const s = scratch(t, 'account-roles');
+  const { PANEL_DB_MIGRATIONS } = await import('./db.js');
+  const db = openWal(s);
+  migrateDatabase(db, PANEL_DB_MIGRATIONS.filter(step => step.version < 6), runnerOptions(s));
+  const insert = "INSERT INTO users (id, username, password_hash, created_at) VALUES (?, ?, 'test-hash', '2026-01-01')";
+  db.prepare(insert).run('old', 'old-admin');
+  migrateDatabase(db, PANEL_DB_MIGRATIONS, runnerOptions(s));
+  db.prepare(insert).run('new', 'new-member');
+  db.exec("UPDATE users SET disabled_at = '2026-12-01', must_change_password = 1 WHERE id = 'new'");
+  const accounts = () => db.prepare(
+    'SELECT id, role, disabled_at, must_change_password, token_version FROM users ORDER BY id',
+  ).all().map(row => ({ ...row }));
+  const expected = [
+    { id: 'new', role: 'member', disabled_at: '2026-12-01', must_change_password: 1, token_version: 0 },
+    { id: 'old', role: 'admin', disabled_at: null, must_change_password: 0, token_version: 0 },
+  ];
+  assert.deepEqual(accounts(), expected);
+  db.exec('PRAGMA user_version = 0');
+  migrateDatabase(db, PANEL_DB_MIGRATIONS, runnerOptions(s));
+  assert.deepEqual(accounts(), expected);
+});
+
 async function freshPanelColumns(t: test.TestContext): Promise<Record<string, string[]>> {
   const s = scratch(t, 'reference');
   useDataDir(s);

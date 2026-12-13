@@ -48,7 +48,7 @@ test('the real monitoring route rejects unauthenticated requests and returns a r
   process.env.LAUNCHER_TOKEN = randomBytes(32).toString('hex');
   process.env.MYSTRY_DATA_DIR = dataRoot;
   const { systemRoutes } = await import('../routes/system.js');
-  const { registerAuthHooks } = await import('../routes/auth.js');
+  const { registerAuthHooks } = await import('../http-auth.js');
   const { initDb, closeDb } = await import('../db.js');
   const { setupAdmin } = await import('./auth-service.js');
   initDb();

@@ -15,6 +15,7 @@ import { processManager } from '../services/process-manager.js';
 import { getInstance } from '../services/instance-service.js';
 import { issueConsoleTicket, consumeConsoleTicket } from '../services/console-ticket-service.js';
 import { onUserSessionsRevoked } from '../services/session-revocation-service.js';
+import { hasAdministratorAccess } from '../services/auth-service.js';
 
 const { maxConsoleBufferBytes, maxConsoleChunkBytes } = config;
 const maxIncomingMessageBytes = config.maxConsoleIncomingBytes;
@@ -284,7 +285,6 @@ export async function consoleRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<{ Params: { id: string } }>(
     '/api/instances/:id/console-ticket',
-    { preHandler: [app.authenticate] },
     async (req, reply) => {
       if (!getInstance(req.params.id)) return reply.code(404).send(panelErrorBody('server.instance.notFound'));
       return issueConsoleTicket(req.user.id, req.params.id);
@@ -327,7 +327,7 @@ export async function consoleRoutes(app: FastifyInstance): Promise<void> {
           return;
         }
         const owner = consumeConsoleTicket(ticket, req.params.id);
-        if (!owner) {
+        if (!owner || !hasAdministratorAccess(owner.userId)) {
           sendSocketMessage(socket, errorFrame('server.instance.consoleTicketInvalid'));
           closeSocket(socket);
           terminateSocketLater(socket);
@@ -395,6 +395,14 @@ export async function consoleRoutes(app: FastifyInstance): Promise<void> {
           const rawText = rawMessageToString(raw);
           const msg = JSON.parse(rawText) as { type?: string; data?: string };
           if (msg.type !== 'command' || typeof msg.data !== 'string') return;
+          // The account may be demoted or disabled while this socket stays open, so each command checks it again.
+          const ownerId = authenticatedSockets.get(socket);
+          if (ownerId === undefined || !hasAdministratorAccess(ownerId)) {
+            authenticatedSockets.delete(socket);
+            closeSocket(socket, CONSOLE_CLOSE_SESSION_REVOKED, 'Session revoked');
+            terminateSocketLater(socket);
+            return;
+          }
 
           const now = Date.now();
           if (now - commandWindowStartedAt >= config.consoleCommandWindowMs) {

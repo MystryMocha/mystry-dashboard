@@ -42,7 +42,6 @@ import { sendRouteError } from '../http-errors.js';
 import { panelErrorBody } from '../utils/errors.js';
 
 export async function systemRoutes(app: FastifyInstance): Promise<void> {
-  app.addHook('preHandler', app.authenticate);
   const metrics = getSharedMetricsService();
   app.get('/api/system/metrics', () => metrics.get());
 

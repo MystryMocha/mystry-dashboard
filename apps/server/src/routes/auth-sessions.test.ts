@@ -136,7 +136,7 @@ test('old tokens, tickets and console connections are invalidated immediately af
   assert.equal(changed.statusCode, 200);
   const changeResult = changed.json<ChangePasswordResult>();
   assert.equal(changeResult.ok, true);
-  assert.deepEqual(changeResult.user, { id: userId, username: 'admin' });
+  assert.deepEqual(changeResult.user, { id: userId, username: 'admin', role: 'admin', mustChangePassword: false });
   assert.equal(app.jwt.decode<{ tv: number }>(changeResult.token)?.tv, 1);
 
   // The session that made the change continues with a reissued token; all old tokens, including its own, are invalidated.
@@ -173,6 +173,112 @@ test('old tokens, tickets and console connections are invalidated immediately af
   const afterReset = await login('reset-password-1234');
   assert.equal(app.jwt.decode<{ tv: number }>(afterReset)?.tv, 2);
   assert.equal((await me(afterReset)).statusCode, 200);
+
+  // Tickets issued before a demotion or disable are refused when redeemed.
+  const demotedTicket = await app.inject({
+    method: 'POST',
+    url: `/api/instances/${instanceId}/console-ticket`,
+    headers: { authorization: `Bearer ${afterReset}` },
+  });
+  assert.equal(demotedTicket.statusCode, 200);
+  getDb().prepare("UPDATE users SET role = 'member' WHERE id = ?").run(userId);
+  const refusedFrame = new Promise<{ type: string; code?: string }>((resolve) => {
+    void app.injectWS(`/ws/console/${instanceId}?ticket=${demotedTicket.json<{ ticket: string }>().ticket}`, {}, {
+      onInit(ws) {
+        ws.on('message', (raw) => resolve(JSON.parse(String(raw))));
+      },
+    });
+  });
+  const { type, code } = await refusedFrame;
+  assert.deepEqual({ type, code }, { type: 'error', code: 'server.instance.consoleTicketInvalid' });
+  getDb().prepare("UPDATE users SET role = 'admin', disabled_at = CURRENT_TIMESTAMP WHERE id = ?").run(userId);
+  let slotReleased = false;
+  const disabledDownload = reserveDownloadTicket(userId, { instanceId, kind: 'file', name: 'server.properties' }, () => {
+    slotReleased = true;
+  }).ticket;
+  const refusedDownload = await app.inject({
+    method: 'GET',
+    url: `/api/instances/${instanceId}/files/download?path=server.properties&ticket=${encodeURIComponent(disabledDownload)}`,
+  });
+  assert.equal(refusedDownload.statusCode, 401);
+  assert.equal(refusedDownload.json<{ code: string }>().code, 'server.files.download.linkExpired');
+  assert.equal(slotReleased, true, 'a refused ticket must give its download slot back');
+  assert.equal(getDownloadTicketStatus(disabledDownload, userId)?.status, 'failed');
+  getDb().prepare('UPDATE users SET disabled_at = NULL WHERE id = ?').run(userId);
+  assert.equal((await me(afterReset)).statusCode, 200);
+
+  // A console opened before the account lost access closes on its next command instead of passing it to the server.
+  const openBeforeDemotion = await app.inject({
+    method: 'POST',
+    url: `/api/instances/${instanceId}/console-ticket`,
+    headers: { authorization: `Bearer ${afterReset}` },
+  });
+  let resolveDemotedHistory!: () => void;
+  const demotedHistory = new Promise<void>((resolve) => { resolveDemotedHistory = resolve; });
+  let resolveDemotedClose!: (code: number) => void;
+  const demotedClosed = new Promise<number>((resolve) => { resolveDemotedClose = resolve; });
+  const demotedFrames: string[] = [];
+  const demotedSocket = await app.injectWS(`/ws/console/${instanceId}?ticket=${openBeforeDemotion.json<{ ticket: string }>().ticket}`, {}, {
+    onInit(ws) {
+      ws.on('message', (raw) => {
+        const frame = JSON.parse(String(raw)) as { type: string; code?: string };
+        if (frame.type === 'history') resolveDemotedHistory();
+        else demotedFrames.push(frame.code ?? frame.type);
+      });
+      ws.on('close', (code) => resolveDemotedClose(code));
+    },
+  });
+  await demotedHistory;
+  getDb().prepare("UPDATE users SET role = 'member' WHERE id = ?").run(userId);
+  demotedSocket.send(JSON.stringify({ type: 'command', data: 'stop' }));
+  const stillOpen = new Promise<string>((resolve) => { setTimeout(() => resolve('still open'), 5000).unref(); });
+  const closeCode = await Promise.race([demotedClosed, stillOpen]);
+  demotedSocket.terminate();
+  assert.equal(closeCode, 4401);
+  // Without the check the stopped instance would have answered the command with an error frame.
+  assert.deepEqual(demotedFrames.filter((code) => code !== 'status'), []);
+  getDb().prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(userId);
+
+  // A failing account lookup must still end the claimed ticket, or its download slot stays taken until restart.
+  const db = getDb();
+  const prepare = db.prepare.bind(db);
+  t.mock.method(db, 'prepare', (sql: string) => {
+    if (sql.includes('FROM users WHERE id = ? AND disabled_at IS NULL')) throw new Error('database is locked');
+    return prepare(sql);
+  });
+  let lookupSlotReleased = false;
+  const lookupFails = reserveDownloadTicket(userId, { instanceId, kind: 'file', name: 'server.properties' }, () => {
+    lookupSlotReleased = true;
+  }).ticket;
+  const failedLookup = await app.inject({
+    method: 'GET',
+    url: `/api/instances/${instanceId}/files/download?path=server.properties&ticket=${encodeURIComponent(lookupFails)}`,
+  });
+  t.mock.restoreAll();
+  assert.equal(failedLookup.statusCode, 500);
+  assert.equal(lookupSlotReleased, true);
+  assert.equal(getDownloadTicketStatus(lookupFails, userId)?.status, 'failed');
+
+  // must_change_password set while a same-password change hashes must survive it.
+  t.mock.method(db, 'prepare', (sql: string) => {
+    if (sql.startsWith('UPDATE users SET password_hash')) prepare('UPDATE users SET must_change_password = 1 WHERE id = ?').run(userId);
+    return prepare(sql);
+  });
+  const sameAgain = await app.inject({
+    method: 'POST',
+    url: '/api/auth/password',
+    headers: { authorization: `Bearer ${afterReset}` },
+    payload: { currentPassword: 'reset-password-1234', newPassword: 'reset-password-1234' },
+  });
+  t.mock.restoreAll();
+  assert.equal(sameAgain.statusCode, 400, sameAgain.body);
+  assert.equal(sameAgain.json<{ code: string }>().code, 'server.auth.passwordUnchanged');
+  const flagged = db.prepare('SELECT must_change_password, token_version FROM users WHERE id = ?').get(userId) as {
+    must_change_password: number;
+    token_version: number;
+  };
+  assert.deepEqual({ ...flagged }, { must_change_password: 1, token_version: 2 });
+  db.prepare('UPDATE users SET must_change_password = 0 WHERE id = ?').run(userId);
 
   // After the user is deleted, a token whose signature is still valid must be rejected as well.
   getDb().prepare('DELETE FROM users WHERE id = ?').run(userId);
