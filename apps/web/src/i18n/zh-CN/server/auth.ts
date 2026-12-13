@@ -4,6 +4,7 @@ import type { AUTH_MESSAGES } from '@mystry/shared';
 export default {
   'server.auth.invalidSetupToken': '初始化令牌无效',
   'server.auth.invalidCredentialFormat': '用户名或密码格式不正确',
+  'server.auth.accountDisabled': '此账号已停用',
   'server.auth.invalidCredentials': '用户名或密码错误',
   'server.auth.usernameTooShort': '用户名至少 {min} 个字符',
   'server.auth.usernameTooLong': '用户名最多 {max} 个字符',
@@ -11,6 +12,8 @@ export default {
   'server.auth.passwordTooLong': '密码最多 {max} 位',
   'server.auth.passwordTooManyBytes': '密码最多 {max} 字节',
   'server.auth.alreadyInitialized': '管理员已初始化',
+  'server.auth.passwordChangeRequired': '请先修改密码再继续',
+  'server.auth.passwordUnchanged': '新密码不能与当前密码相同',
   'server.auth.currentPasswordIncorrect': '当前密码不正确',
   'server.auth.noAdministrator': '还没有管理员账号',
   'server.auth.launcherLocalOnly': '启动器接口仅允许本机访问',

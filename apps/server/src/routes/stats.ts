@@ -5,8 +5,6 @@ import { getStatsOverview } from '../services/stats-service.js';
 import { panelErrorBody } from '../utils/errors.js';
 
 export async function statsRoutes(app: FastifyInstance): Promise<void> {
-  app.addHook('preHandler', app.authenticate);
-
   app.get<{ Querystring: { range?: StatsRange } }>(
     '/api/stats/overview',
     { attachValidation: true, schema: { querystring: statsOverviewQuerySchema } },

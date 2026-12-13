@@ -141,7 +141,7 @@ beforeEach(() => {
   });
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/api/auth/me' && !signedIn) return new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 });
-    const user = { id: 'tester', username: 'tester' };
+    const user = { id: 'tester', username: 'tester', role: 'admin', mustChangePassword: false };
     const data = url === '/api/auth/status' ? { needsSetup: false }
       : url === '/api/auth/me' ? { user }
       : url === '/api/auth/login' ? { token: 'test-only', user }

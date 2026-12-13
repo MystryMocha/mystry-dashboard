@@ -52,7 +52,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/api/auth/me' && !signedIn) return new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401 });
     const data = url === '/api/auth/status' ? { needsSetup: false }
-      : url === '/api/auth/me' ? { user: { id: 'tester', username: 'tester' } }
+      : url === '/api/auth/me' ? { user: { id: 'tester', username: 'tester', role: 'admin', mustChangePassword: false } }
       : url === '/api/instances' ? [instance]
       : url === '/api/instances/test' ? instance
       : url === '/api/tasks' ? { tasks: [] }

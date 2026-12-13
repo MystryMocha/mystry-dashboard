@@ -20,8 +20,6 @@ import { panelErrorBody } from '../utils/errors.js';
  * the remote Agent is not implemented yet, and creating remote nodes is rejected while REMOTE_NODE_CREATION_ENABLED is false.
  */
 export async function nodeRoutes(app: FastifyInstance): Promise<void> {
-  app.addHook('preHandler', app.authenticate);
-
   app.get('/api/nodes', async () => listNodes());
 
   app.get<{ Params: { id: string } }>('/api/nodes/:id', async (req, reply) => {

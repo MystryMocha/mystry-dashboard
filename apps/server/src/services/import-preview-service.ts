@@ -112,6 +112,7 @@ export function shutdownImportPreviews(): void {
 }
 
 export async function createImportPreview(input: {
+  beforeCommit?: () => void;
   userId: string;
   fileName: string;
   zipPath: string;
@@ -141,6 +142,7 @@ export async function createImportPreview(input: {
     ...(detectedJvmConfig ? { detectedJvmConfig } : {}),
     ...(eulaAccepted ? { eulaAccepted: true } : {}),
   };
+  input.beforeCommit?.();
   previews.set(info.id, { info, userId: input.userId, zipPath, state: 'available' });
   if (previous) removeEntry(previous);
   return info;

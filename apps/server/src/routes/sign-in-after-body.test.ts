@@ -221,4 +221,58 @@ test('a session revoked while the body arrives refuses the request', async (t) =
     const res = await sendWhileRevoking('POST', '/api/lan/runtime/upload', multipart('easytier.zip', Buffer.from('not an archive')));
     assert.equal(res.statusCode, 401, res.body);
   });
+
+  const { getDb } = await import('../db.js');
+  const setRole = (role: 'admin' | 'member') => {
+    getDb().prepare('UPDATE users SET role = ? WHERE id = ?').run(role, setup.json().user.id);
+  };
+
+  await t.test('a demotion during a folder import batch discards the batch and its session', async () => {
+    const started = await app.inject({
+      method: 'POST',
+      url: '/api/import/folder-uploads',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { folderName: 'world', fileCount: 1, totalBytes: 4 },
+    });
+    assert.equal(started.statusCode, 200, started.body);
+    const uploadId = started.json<{ id: string }>().id;
+    const boundary = 'mystry-folder-batch-boundary';
+    const batch = {
+      contentType: `multipart/form-data; boundary=${boundary}`,
+      body: Buffer.from([
+        `--${boundary}\r\nContent-Disposition: form-data; name="path"\r\n\r\nserver.properties\r\n`,
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="server.properties"\r\nContent-Type: application/octet-stream\r\n\r\ndata\r\n`,
+        `--${boundary}--\r\n`,
+      ].join('')),
+    };
+    const res = await sendWhile('POST', `/api/import/folder-uploads/${uploadId}/files`, batch, async () => setRole('member'));
+    setRole('admin');
+    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.json().code, 'server.common.forbidden');
+    const session = await app.inject({ url: `/api/import/folder-uploads/${uploadId}`, headers: { authorization: `Bearer ${token}` } });
+    assert.equal(session.statusCode, 404, session.body);
+  });
+
+  await t.test('a demotion during a ZIP import preview upload creates no preview', async () => {
+    // The smallest valid archive: an end-of-central-directory record and no entries.
+    const emptyZip = Buffer.alloc(22);
+    emptyZip.writeUInt32LE(0x06054b50, 0);
+    const uploads = path.join(dataRoot, 'uploads');
+    const previewTemps = () => (fs.existsSync(uploads) ? fs.readdirSync(uploads).filter((name) => name.includes('import-preview')) : []);
+    const res = await sendWhile('POST', '/api/import/previews', multipart('server.zip', emptyZip), async () => setRole('member'));
+    setRole('admin');
+    assert.equal(res.statusCode, 403, res.body);
+    assert.equal(res.json().code, 'server.common.forbidden');
+    assert.deepEqual(previewTemps(), []);
+  });
+
+  await t.test('a demotion during a file upload keeps the sign-in but discards the file', async () => {
+    const demote = async () => setRole('member');
+    const response = await sendWhile('POST', `/api/instances/${id}/files/upload`, multipart('restricted.txt', Buffer.from('data')), demote);
+    assert.equal(response.statusCode, 403);
+    assert.equal(response.json().code, 'server.common.forbidden');
+    assert.equal(fs.existsSync(path.join(defaultInstanceDir(id), 'restricted.txt')), false);
+    const me = await app.inject({ url: '/api/auth/me', headers: { authorization: `Bearer ${token}` } });
+    assert.equal(me.json().user.role, 'member');
+  });
 });

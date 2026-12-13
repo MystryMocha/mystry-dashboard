@@ -65,7 +65,13 @@ CPU is normalized to 0–100% of the total capacity of all logical cores; proces
 | POST | `/api/auth/password` | JWT | Body: `{ currentPassword, newPassword }` → `{ ok: true, token, user }`; a wrong current password returns 400. On success all previously issued JWTs are invalidated (including the one used for this request), and the caller switches to the `token` in the response; see [Token Invalidation](#token-invalidation) |
 | GET | `/api/auth/me` | Yes | `{ user }` |
 | GET | `/api/auth/session-duration` | Yes | `{ duration }`, one of `2h` / `12h` / `1d` / `7d` / `30d` / `never`, default `12h`; see [Session Duration](#session-duration) |
-| PUT | `/api/auth/session-duration` | Yes | Body: `{ duration }` → `{ duration, token }`; a value not in the list returns 400 (`server.auth.sessionDurationInvalid`). The caller switches to the `token` in the response, issued with the new duration |
+| PUT | `/api/auth/session-duration` | Admin JWT | Body: `{ duration }` → `{ duration, token }`; a value not in the list returns 400 (`server.auth.sessionDurationInvalid`). The caller switches to the `token` in the response, issued with the new duration |
+
+Setup, login, password change and `GET /api/auth/me` return a `user` with `id`, `username`, `role` (`admin` or `member`) and `mustChangePassword`. The first account and all accounts upgraded from database version 5 are administrators. The server reads the current role and account state from the database on each authenticated request.
+
+Members can read their own account, change their password and read the session duration. Other panel and instance operations require an administrator and return **403** (`server.common.forbidden`) to members. When `mustChangePassword` is true, the account can only read its own details and change its password. Other authenticated operations return **403** (`server.auth.passwordChangeRequired`). Changing to a different password clears the flag and issues a new token.
+
+A disabled account receives **403** (`server.auth.accountDisabled`) when signing in with the correct password. An incorrect password still returns **401**. Existing sessions of a disabled account receive **401**. Console and download tickets are checked against the account again when redeemed: one whose account is no longer an enabled administrator is refused. An open console also checks the account before each command, and closes with code **4401** when it no longer qualifies.
 
 ### The setup Request
 
@@ -96,7 +102,7 @@ The session duration is stored in `panel_settings` and set on the "Panel Setting
 A successful password change (`POST /api/auth/password`) or local password reset (`POST /api/launcher/reset-password`) increments the version, so:
 
 - All previously issued JWTs return 401 on their next request. The password change response carries a new token, so the session making the change can continue; a password reset issues no token, and every session must sign in again.
-- The check runs once the request body has been read, so a request still sending its body when its token is invalidated or expires also returns 401 and takes no effect. An upload reads its file only after that point, so file, backup, frp and EasyTier uploads check again right before the upload is saved or installed.
+- The check runs once the request body has been read, so a request still sending its body when its token is invalidated or expires also returns 401 and takes no effect. An upload reads its file only after that point, so file, backup, folder import, ZIP import preview, frp and EasyTier uploads check again right before the upload is saved or installed.
 - Unused console tickets issued by old tokens, and download tickets that have not opened a stream, are voided at the same time; the download ticket status becomes `failed`.
 - Open console WebSockets are closed with close code **4401**, and the client must request a new ticket with a currently valid token.
 - Downloads already transferring are not interrupted; they passed authorization when the stream opened.
@@ -506,7 +512,7 @@ The same conditions (a loopback origin plus `X-Launcher-Token`) apply to:
 
 | Method | Path | Description |
 |------|------|------|
-| POST | `/api/launcher/reset-password` | Request body `{ password }`; resets the admin password |
+| POST | `/api/launcher/reset-password` | Request body `{ password }`; resets the password of the earliest-created enabled administrator and clears the required password change. Without an enabled administrator, it makes the best remaining account an enabled administrator: disabled administrators before members, enabled accounts before disabled ones, oldest first. Returns **409** (`server.auth.noAdministrator`) only when the panel has no accounts yet |
 | GET | `/api/launcher/remote-access` | Returns `RemoteAccessStatus` |
 | PUT | `/api/launcher/remote-access/direct` | Request body `UpdateDirectAccessRequest`; toggles direct access |
 | POST | `/api/launcher/remote-access/certificate` | Regenerates the certificate |

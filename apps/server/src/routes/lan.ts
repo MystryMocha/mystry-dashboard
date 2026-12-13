@@ -5,7 +5,7 @@ import {
   type InstanceLanInput,
   type LanRuntimeInfo,
 } from '@mystry/shared';
-import { assertStillSignedIn } from '../http-auth.js';
+import { assertRequestAccess } from '../http-auth.js';
 import { sendRouteError } from '../http-errors.js';
 import { panelErrorBody } from '../utils/errors.js';
 import { switchToStreamingUploadTimeout } from '../utils/request-timeout.js';
@@ -44,8 +44,6 @@ async function runtimeInfo(): Promise<LanRuntimeInfo> {
 
 /** Virtual LAN. Only manages the official EasyTier at its pinned version; arbitrary config or executable paths are not accepted. */
 export async function lanRoutes(app: FastifyInstance): Promise<void> {
-  app.addHook('preHandler', app.authenticate);
-
   app.get('/api/lan/runtime', async () => runtimeInfo());
 
   app.post('/api/lan/runtime', async (_req, reply) => {
@@ -67,7 +65,7 @@ export async function lanRoutes(app: FastifyInstance): Promise<void> {
       const file = await req.file({ limits: { fileSize: LAN_ARCHIVE_BYTE_LIMIT } });
       if (!file) return reply.code(400).send(panelErrorBody('server.lan.uploadMissing'));
       temp = await streamToUploadTemp(file.file, 'lan-runtime', { maxBytes: LAN_ARCHIVE_BYTE_LIMIT });
-      await installLanFromArchive(temp, { beforeCommit: () => assertStillSignedIn(req) });
+      await installLanFromArchive(temp, { beforeCommit: () => assertRequestAccess(req) });
       await syncEnabledLans();
       return await runtimeInfo();
     } catch (err) {

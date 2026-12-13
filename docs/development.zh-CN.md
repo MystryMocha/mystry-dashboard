@@ -59,7 +59,7 @@ npm run build -w @mystry/shared
 
 1. 如有需要，在 `packages/shared` 中补充请求 / 响应类型，并同步 `schemas.ts` 中对应的 JSON Schema。
 2. 在 `apps/server/src/services/` 实现业务逻辑。
-3. 在 `apps/server/src/routes/` 注册路由；若需登录，挂载 `authenticate`；body schema 优先从 `@mystry/shared` 引入。
+3. 在 `apps/server/src/routes/` 注册路由；路由默认要求已登录的管理员，需要别的规则时设置 `config.access`（见 `src/http-auth.ts`）；body schema 优先从 `@mystry/shared` 引入。
 4. 在 `apps/web/src/api.ts` 或页面中调用。
 5. 确认用户可见入口、加载状态与错误反馈；新增路由模块时，更新 `apps/server/src/index.ts` 中的注册。
 6. 更新 [API 参考](api.zh-CN.md)，并核对契约与真实操作链路。

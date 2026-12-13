@@ -2,6 +2,7 @@
 export const AUTH_MESSAGES = {
   'server.auth.invalidSetupToken': 'The setup token is invalid.',
   'server.auth.invalidCredentialFormat': 'The username or password format is invalid.',
+  'server.auth.accountDisabled': 'This account is disabled.',
   'server.auth.invalidCredentials': 'The username or password is incorrect.',
   'server.auth.usernameTooShort': 'The username must be at least {min} characters.',
   'server.auth.usernameTooLong': 'The username can be at most {max} characters.',
@@ -9,6 +10,8 @@ export const AUTH_MESSAGES = {
   'server.auth.passwordTooLong': 'The password can be at most {max} characters.',
   'server.auth.passwordTooManyBytes': 'The password can be at most {max} bytes.',
   'server.auth.alreadyInitialized': 'The administrator account is already set up.',
+  'server.auth.passwordChangeRequired': 'Change your password before continuing.',
+  'server.auth.passwordUnchanged': 'Choose a password different from your current one.',
   'server.auth.currentPasswordIncorrect': 'The current password is incorrect.',
   'server.auth.noAdministrator': "There's no administrator account yet.",
   'server.auth.launcherLocalOnly': 'The launcher endpoints only accept requests from this computer.',

@@ -31,7 +31,8 @@ export function ConfirmDialog({
   /** Message for a failed action: shown inside the dialog (the rest of the page is unreachable while the modal is open), and announced by screen readers as soon as it appears. */
   error?: string;
   onConfirm: () => void;
-  onCancel: () => void;
+  /** Without it the dialog has no cancel button, and Escape does nothing. */
+  onCancel?: () => void;
 }) {
   const { t } = useI18n();
   const confirmLabel = confirmLabelProp ?? t('action.confirm');
@@ -45,7 +46,7 @@ export function ConfirmDialog({
   const cancelHandledRef = useRef(false);
 
   function handleCancel(): void {
-    if (busy || cancelHandledRef.current) return;
+    if (!onCancel || busy || cancelHandledRef.current) return;
     cancelHandledRef.current = true;
     onCancel();
   }
@@ -76,7 +77,11 @@ export function ConfirmDialog({
       className="confirm-dialog"
       aria-labelledby={titleId}
       aria-describedby={error ? errorId : undefined}
-      onClose={handleCancel}
+      onClose={() => {
+        // Chrome closes a modal on a second Escape even when cancel is prevented, so a dialog that cannot be cancelled reopens.
+        if (!onCancel && open) dialogRef.current?.showModal();
+        else handleCancel();
+      }}
       onCancel={(event) => {
         event.preventDefault();
         handleCancel();
@@ -110,9 +115,11 @@ export function ConfirmDialog({
           )}
         </div>
         <footer className="confirm-dialog-footer">
-          <button className="btn" type="button" disabled={busy} onClick={handleCancel}>
-            {t('action.cancel')}
-          </button>
+          {onCancel && (
+            <button className="btn" type="button" disabled={busy} onClick={handleCancel}>
+              {t('action.cancel')}
+            </button>
+          )}
           <button
             className={`btn ${danger ? 'btn-destructive' : 'btn-primary'}`}
             type="button"

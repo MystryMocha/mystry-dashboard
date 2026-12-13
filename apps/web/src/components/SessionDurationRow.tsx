@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { SESSION_DURATION_ENUM, type SessionDuration } from '@mystry/shared';
 import { getSessionDuration, saveSessionDuration } from '../api';
+import { useAuth } from '../auth';
 import { errorMessage } from '../errors';
 import { useI18n, type MessageKey } from '../i18n';
 
@@ -20,6 +21,8 @@ function isSessionDuration(value: unknown): value is SessionDuration {
 /** The session duration row on the panel settings page: saved as soon as chosen, and this device then switches to a token issued with the new duration. */
 export function SessionDurationRow() {
   const { t } = useI18n();
+  // Everyone may read the duration, but only an administrator may change it.
+  const { isAdmin } = useAuth();
   const selectId = useId();
   const helpId = useId();
   // null means still loading (or the value read is unrecognized), and the select is unavailable for now.
@@ -89,7 +92,7 @@ export function SessionDurationRow() {
           id={selectId}
           className="input"
           value={duration ?? ''}
-          disabled={duration === null || saving}
+          disabled={duration === null || saving || !isAdmin}
           aria-describedby={helpId}
           onChange={(event) => {
             const next = event.target.value;

@@ -685,9 +685,13 @@ export interface ResetPasswordInput {
   password: string;
 }
 
+export type UserRole = 'admin' | 'member';
+
 export interface AuthUser {
   id: string;
   username: string;
+  role: UserRole;
+  mustChangePassword: boolean;
 }
 
 /** Session duration; for the values see SESSION_DURATION_ENUM in schemas.ts; never means it does not expire (the token has no exp). */

@@ -30,7 +30,7 @@ import {
   writeServerProperties,
   readServerProperties,
 } from '../services/config-service.js';
-import { assertStillSignedIn, requireSignInOrDownloadTicket } from '../http-auth.js';
+import { assertRequestAccess } from '../http-auth.js';
 import { sendRouteError } from '../http-errors.js';
 import { errorBody, isPanelError, PanelError, panelErrorBody } from '../utils/errors.js';
 import { switchToStreamingUploadTimeout } from '../utils/request-timeout.js';
@@ -127,8 +127,6 @@ export function cancelDownloadTicketRoute(
 }
 
 export async function fileRoutes(app: FastifyInstance): Promise<void> {
-  requireSignInOrDownloadTicket(app, '/api/instances/:id/files/download');
-
   app.get<{ Params: { id: string }; Querystring: { path?: string } }>(
     '/api/instances/:id/files',
     { attachValidation: true, schema: { querystring: optionalPathQuerySchema } },
@@ -290,7 +288,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
             file.file,
             {
               beforeCommit: () => {
-                assertStillSignedIn(req);
+                assertRequestAccess(req);
                 assertNotRestoring();
               },
             },

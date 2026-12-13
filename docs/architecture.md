@@ -108,7 +108,7 @@ In the portable package, `mdash.cmd` and `mdash` only invoke the bundled Node; t
 
 All route error responses go through `sendRouteError` in `src/http-errors.ts`: known service-layer errors (too many queued tasks, panel shutting down, upload too large, preview expired, rename conflict) map to their own status codes, and everything else uses the route's default status code.
 
-Except for `auth/status`, `auth/setup`, `auth/login`, the health check and the local launcher shutdown channel, all business routes verify the JWT through `authenticate`. `auth/setup` also requires `X-Setup-Token` and is valid only while the users table is empty; the launcher channel (safe shutdown, resetting the admin password) accepts only a loopback address with a valid `X-Launcher-Token`.
+Routes under `/api/` are checked by the hooks in `src/http-auth.ts` according to the route's `config.access`; the default requires a signed-in administrator. `auth/status`, `auth/setup`, `auth/login` and the health check are `public`, and the local launcher channel is `launcher`. `auth/setup` also requires `X-Setup-Token` and is valid only while the users table is empty; the launcher channel (safe shutdown, resetting the admin password) accepts only a loopback address with a valid `X-Launcher-Token`.
 
 ### Service Layer `apps/server/src/services/`
 

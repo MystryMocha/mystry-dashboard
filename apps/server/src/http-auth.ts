@@ -1,30 +1,55 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import { isSignInCurrent } from './services/auth-service.js';
+import type { AuthUser } from '@mystry/shared';
+import { getSignedInAccount } from './services/auth-service.js';
 import { downloadTicketOf } from './services/file-download-service.js';
-import { PanelError } from './utils/errors.js';
+import { errorBody, PanelError, panelErrorBody } from './utils/errors.js';
 
-/**
- * Requires sign-in for a group of routes with one download route. That route may use a one-time ticket instead of the JWT,
- * because native browser navigation cannot send Authorization; the download itself then checks the ticket.
- *
- * Sign-in is checked twice. Before the body is read, so a request that is not signed in gets no body parsed for it. Again before
- * the handler runs, because a body that Fastify parses can take minutes to arrive and the session may have been revoked meanwhile.
- * A multipart upload is read inside the handler, after both checks, so neither covers the time its file takes to arrive; such a
- * handler calls `assertStillSignedIn` right before the upload takes effect.
- */
-export function requireSignInOrDownloadTicket(app: FastifyInstance, downloadRouteUrl: string): void {
-  const check = async (req: FastifyRequest, reply: FastifyReply) => {
-    if (req.routeOptions.url === downloadRouteUrl && downloadTicketOf(req.query) !== null) return;
-    return app.authenticate(req, reply);
-  };
-  app.addHook('onRequest', check);
-  app.addHook('preHandler', check);
+declare module 'fastify' {
+  interface FastifyContextConfig {
+    access?: 'admin' | 'public' | 'launcher' | 'download' | 'signedIn' | 'self';
+  }
+  interface FastifyRequest {
+    account: AuthUser | null;
+  }
 }
 
-/**
- * For an upload, which is read inside the handler after every sign-in hook: refuses the change if the session ended while the file
- * arrived. Call it right before the upload takes effect.
- */
-export function assertStillSignedIn(req: FastifyRequest): void {
-  if (!isSignInCurrent(req.user)) throw new PanelError('server.common.unauthorized', undefined, { statusCode: 401 });
+/** Also called immediately before committing multipart uploads, whose bodies arrive after the hooks. */
+export function assertRequestAccess(req: FastifyRequest): void {
+  const account = getSignedInAccount(req.user);
+  if (!account) throw new PanelError('server.common.unauthorized', undefined, { statusCode: 401 });
+  const access = req.routeOptions.config.access;
+  if (access !== 'self') {
+    if (account.mustChangePassword) throw new PanelError('server.auth.passwordChangeRequired', undefined, { statusCode: 403 });
+    if (access !== 'signedIn' && account.role !== 'admin') {
+      throw new PanelError('server.common.forbidden', undefined, { statusCode: 403 });
+    }
+  }
+  req.account = account;
+}
+
+export function registerAuthHooks(app: FastifyInstance): void {
+  app.decorateRequest('account', null);
+  const check = async (req: FastifyRequest, reply: FastifyReply) => {
+    if (!req.routeOptions.url?.startsWith('/api/')) return;
+    const access = req.routeOptions.config.access;
+    if (access === 'public' || access === 'launcher') return;
+    // Native browser downloads present a one-time ticket, which the download handler validates.
+    if (access === 'download' && downloadTicketOf(req.query) !== null) return;
+    if (!req.account) {
+      try {
+        await req.jwtVerify();
+      } catch {
+        return reply.code(401).send(panelErrorBody('server.common.unauthorized'));
+      }
+    }
+    try {
+      assertRequestAccess(req);
+    } catch (error) {
+      if (!(error instanceof PanelError) || !error.statusCode) throw error;
+      return reply.code(error.statusCode).send(errorBody(error));
+    }
+  };
+  app.addHook('onRequest', check);
+  // The account may have been disabled or demoted while Fastify was reading the body.
+  app.addHook('preHandler', check);
 }

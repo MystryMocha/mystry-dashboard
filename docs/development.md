@@ -59,7 +59,7 @@ Output: `packages/shared/dist/`. Add fields shared by the frontend and backend h
 
 1. If needed, add request / response types in `packages/shared`, and sync the matching JSON Schema in `schemas.ts`.
 2. Implement the business logic in `apps/server/src/services/`.
-3. Register the route in `apps/server/src/routes/`, attach `authenticate` if sign-in is required, and prefer importing the body schema from `@mystry/shared`.
+3. Register the route in `apps/server/src/routes/`, which requires a signed-in administrator by default (set `config.access` for anything else, see `src/http-auth.ts`), and prefer importing the body schema from `@mystry/shared`.
 4. Call it from `apps/web/src/api.ts` or a page.
 5. Confirm the user-visible entry, loading state and error feedback; when adding a route module, update its registration in `apps/server/src/index.ts`.
 6. Update the [API reference](api.md), then check the contract and the real operation path end to end.

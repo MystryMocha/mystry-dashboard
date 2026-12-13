@@ -53,8 +53,6 @@ function replyProcessManagerError(reply: FastifyReply, err: unknown) {
 }
 
 export async function instanceRoutes(app: FastifyInstance): Promise<void> {
-  app.addHook('preHandler', app.authenticate);
-
   app.get('/api/instances', async () => listInstances());
 
   app.get<{ Params: { id: string } }>('/api/instances/:id', async (req, reply) => {

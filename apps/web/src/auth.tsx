@@ -18,11 +18,14 @@ type AuthState = {
   needsSetup: boolean;
   /** A user is signed in and the panel is set up, so the signed-in pages may show. */
   signedIn: boolean;
+  isAdmin: boolean;
   statusError: string | null;
   login: (username: string, password: string) => Promise<void>;
   setup: (username: string, password: string, setupToken: string) => Promise<void>;
   logout: () => void;
   refresh: () => Promise<void>;
+  /** Stores a reissued token together with its user, after the user changes their own password. */
+  setSignedIn: (token: string, user: AuthUser) => void;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -110,9 +113,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  const setSignedIn = useCallback((token: string, signedInUser: AuthUser) => {
+    setToken(token);
+    setUser(signedInUser);
+  }, []);
+
   const value = useMemo(
-    () => ({ user, loading, needsSetup, signedIn: user !== null && !needsSetup, statusError, login, setup, logout, refresh }),
-    [user, loading, needsSetup, statusError, login, setup, logout, refresh],
+    () => ({
+      user,
+      loading,
+      needsSetup,
+      signedIn: user !== null && !needsSetup,
+      isAdmin: user?.role === 'admin',
+      statusError,
+      login,
+      setup,
+      logout,
+      refresh,
+      setSignedIn,
+    }),
+    [user, loading, needsSetup, statusError, login, setup, logout, refresh, setSignedIn],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

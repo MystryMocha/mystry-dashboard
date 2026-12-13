@@ -65,7 +65,13 @@ CPU 按整机逻辑核总容量归一至 0–100%；进程内存为驻留内存�
 | POST | `/api/auth/password` | JWT | Body：`{ currentPassword, newPassword }` → `{ ok: true, token, user }`；当前密码错误返回 400。成功后此前签发的 JWT 全部失效（含本次请求所用的），调用方改用响应中的 `token`，见 [令牌失效](#令牌失效) |
 | GET | `/api/auth/me` | 是 | `{ user }` |
 | GET | `/api/auth/session-duration` | 是 | `{ duration }`，取值 `2h` / `12h` / `1d` / `7d` / `30d` / `never`，默认 `12h`，见 [登录有效期](#登录有效期) |
-| PUT | `/api/auth/session-duration` | 是 | Body：`{ duration }` → `{ duration, token }`；列表以外的值返回 400（`server.auth.sessionDurationInvalid`）。调用方改用响应中按新有效期签发的 `token` |
+| PUT | `/api/auth/session-duration` | 管理员 JWT | Body：`{ duration }` → `{ duration, token }`；列表以外的值返回 400（`server.auth.sessionDurationInvalid`）。调用方改用响应中按新有效期签发的 `token` |
+
+初始化、登录、修改密码和 `GET /api/auth/me` 返回的 `user` 包含 `id`、`username`、`role`（`admin` 或 `member`）和 `mustChangePassword`。初始账号和从第 5 版数据库升级的旧账号都是管理员。服务端在每次验证登录时从数据库读取当前角色和账号状态。
+
+成员可以查看自己的账号、修改自己的密码和读取登录有效期。其余面板和实例操作需要管理员权限，成员调用时返回 **403**（`server.common.forbidden`）。当 `mustChangePassword` 为真时，账号只能查看自己的信息和修改密码，调用其他需要登录的接口返回 **403**（`server.auth.passwordChangeRequired`）。换用与当前密码不同的新密码后，服务端清除标记并签发新令牌。
+
+已停用的账号使用正确密码登录时返回 **403**（`server.auth.accountDisabled`），密码错误时返回 **401**。已停用账号的现有会话也返回 **401**。控制台与下载票据在兑换时会再核对一次账号，账号已不是启用中的管理员时拒绝兑换。已打开的控制台在每条命令前也会核对，账号不再符合时以关闭码 **4401** 断开。
 
 ### setup 请求
 
@@ -96,7 +102,7 @@ X-Setup-Token: <SETUP_TOKEN>
 修改密码（`POST /api/auth/password`）或本机重置密码（`POST /api/launcher/reset-password`）成功后，版本加 1，因此：
 
 - 此前签发的所有 JWT 在下一次请求时返回 401。修改密码的响应附带新令牌，发起修改的会话可继续使用；重置密码不签发令牌，所有会话均须重新登录。
-- 校验在读完请求体之后进行，因此令牌失效或到期时请求体仍在传输的请求同样返回 401，且不生效。上传在这之后才读取文件，所以文件、备份、frp 与 EasyTier 的上传在保存或安装前还会再校验一次。
+- 校验在读完请求体之后进行，因此令牌失效或到期时请求体仍在传输的请求同样返回 401，且不生效。上传在这之后才读取文件，所以文件、备份、文件夹导入、ZIP 导入预览、frp 与 EasyTier 的上传在保存或安装前还会再校验一次。
 - 由旧令牌签发且尚未使用的控制台 ticket，以及尚未开流的下载 ticket，同时作废；下载 ticket 状态变为 `failed`。
 - 已打开的控制台 WebSocket 以关闭码 **4401** 断开，客户端须以当前有效的令牌重新申请 ticket。
 - 已开始传输的下载不会中断，因其在开流时已通过授权。
@@ -506,7 +512,7 @@ X-Launcher-Token: <LAUNCHER_TOKEN>
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| POST | `/api/launcher/reset-password` | 请求体 `{ password }`，重置管理员密码 |
+| POST | `/api/launcher/reset-password` | 请求体 `{ password }`，重置最早创建且仍启用的管理员的密码，同时清除强制改密标记。没有启用中的管理员时，把剩下最合适的账号设为启用的管理员：停用的管理员优先于成员，启用的优先于停用的，同类取最早创建的。只有面板还没有任何账号时返回 **409**（`server.auth.noAdministrator`） |
 | GET | `/api/launcher/remote-access` | 返回 `RemoteAccessStatus` |
 | PUT | `/api/launcher/remote-access/direct` | 请求体 `UpdateDirectAccessRequest`，开关直接访问 |
 | POST | `/api/launcher/remote-access/certificate` | 重新生成证书 |

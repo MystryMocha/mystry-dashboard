@@ -7,6 +7,7 @@ import { Field, FormFeedbackProvider, focusFirstInvalidField, useFormFeedback } 
 import { NumberInput, cleanNumberText } from '../src/components/NumberInput';
 import { PasswordInput } from '../src/components/PasswordInput';
 import { ChangePasswordDialog } from '../src/components/ChangePasswordDialog';
+import { AuthProvider } from '../src/auth';
 import { setupFormTestEnv } from './form-test-env';
 
 beforeEach(setupFormTestEnv);
@@ -141,7 +142,7 @@ test('password box: hidden by default, the button shows and hides it, and the bu
 
 test('change password: the new password is entered only once, a too-short one is explained after blur, and Enter jumps back to it', async () => {
   const user = userEvent.setup();
-  render(<ChangePasswordDialog onClose={() => {}} />);
+  render(<AuthProvider><ChangePasswordDialog onClose={() => {}} /></AuthProvider>);
   expect(screen.queryByLabelText('确认新密码')).toBeNull();
   const next = screen.getByLabelText('新密码');
   const current = screen.getByLabelText('当前密码');
