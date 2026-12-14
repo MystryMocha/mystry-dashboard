@@ -99,6 +99,9 @@ test('administrators manage other accounts, and each change reaches the sessions
   expectError(await create('e\u200B\u0301mile'), 409, 'server.users.usernameTaken');
   expectError(await create('\uFF41\uFF44\uFF4D\uFF49\uFF4E'), 409, 'server.users.usernameTaken');
   expectError(await create('admin\u200B'), 409, 'server.users.usernameTaken');
+  // Lowercasing J with a combining caron leaves the two apart; folding composes them again into \u01F0.
+  assert.equal((await create('\u01F0an')).statusCode, 200);
+  expectError(await create('J\u030Can'), 409, 'server.users.usernameTaken');
   const rules: Array<[object, string, object]> = [
     [{ username: ' a ' }, 'server.auth.usernameTooShort', { min: 2 }],
     [{ username: 'u'.repeat(65) }, 'server.auth.usernameTooLong', { max: 64 }],
@@ -122,7 +125,7 @@ test('administrators manage other accounts, and each change reaches the sessions
   for (const body of [{ role: 'member' }, {}, { name: 'renamed' }]) {
     expectError(await asOwner('PATCH', `/api/users/${operator.id}`, body), 400, 'server.common.invalidRequest');
   }
-  assert.deepEqual(await usernames(), ['admin', 'operator', 'Émile']);
+  assert.deepEqual(await usernames(), ['admin', 'operator', 'Émile', '\u01F0an']);
 
   // An administrator cannot change their own account here, and an unknown id is a 404.
   const writes = (id: string): Array<[Method, string, object | undefined]> => [
@@ -154,7 +157,7 @@ test('administrators manage other accounts, and each change reaches the sessions
     }
   };
   await loseAccessInHandler('/api/users', () => create('late-account'));
-  assert.deepEqual(await usernames(), ['admin', 'operator', 'Émile']);
+  assert.deepEqual(await usernames(), ['admin', 'operator', 'Émile', '\u01F0an']);
   await loseAccessInHandler('/api/users/:id/password', () =>
     asOwner('POST', `/api/users/${operator.id}/password`, { password: 'late-password' }));
   assert.equal((await login('operator', 'operator-password')).statusCode, 200);
