@@ -111,6 +111,43 @@ A successful password change (`POST /api/auth/password`) or local password reset
 
 Tokens issued by 0.2.0-preview.3 and earlier have no `tv` and are treated as version 0: after the upgrade they remain usable until they expire, and are invalidated by the first password change or reset. Old databases gain the `token_version` column automatically at startup, and existing users start at 0.
 
+Disabling, deleting or resetting the password of another account through [User Management](#user-management-apiusers) has the same effect on that account; the table there lists each change.
+
+## User Management `/api/users`
+
+All endpoints require an administrator.
+
+| Method | Path | Description |
+|------|------|------|
+| GET | `/api/users` | `UserSummary[]`, oldest account first |
+| POST | `/api/users` | Body: `{ username, password, role }` → `UserSummary` |
+| PATCH | `/api/users/:id` | Body: `{ role?, disabled? }` with at least one field → `UserSummary` |
+| POST | `/api/users/:id/password` | Body: `{ password }` → `{ ok: true }` |
+| DELETE | `/api/users/:id` | `{ ok: true }` |
+
+`UserSummary` has `id`, `username`, `role`, `disabled`, `mustChangePassword` and `createdAt` (ISO 8601).
+
+- `role` accepts only `admin` for now. `member` or any other value returns 400 (`server.common.invalidRequest`), as does an empty `PATCH` body.
+- The username is trimmed and must be 2 to 64 characters; the password follows the setup rules (12 to 128 characters, at most 72 bytes in UTF-8). A violation returns 400 with the matching `server.auth.*` key and the limit in `params`.
+- Usernames are compared without regard to letter case, letters outside ASCII included (`Émile` and `émile` collide). Names that differ only in Unicode normalization (NFKC) or in invisible format characters also count as the same (a composed and a decomposed `É` collide, and so do `admin` and `admin` followed by U+200B). A taken username returns 409 (`server.users.usernameTaken`). Sign-in still requires the exact username.
+- A new account, and an account whose password an administrator resets, has `mustChangePassword` set until it chooses a new password.
+- An administrator cannot change their own role or status, reset their own password or delete themselves here: 409 (`server.users.cannotChangeSelf`). Their own password goes through `POST /api/auth/password`.
+- A change that would leave no enabled administrator returns 409 (`server.users.lastAdministrator`). The check is part of the write itself, so when two administrators disable each other at the same moment only one change succeeds.
+- An unknown `:id` returns 404 (`server.users.notFound`).
+- Creating an account and resetting a password check the administrator's access again once the password is hashed. An administrator disabled or demoted in the meantime receives 401 or 403, and nothing is written.
+
+Effect on the target account:
+
+| Change | Issued JWTs | Unused console and download tickets, open consoles |
+|------|------|------|
+| Disable | 401, and still invalid after the account is enabled again | Voided; consoles close with **4401** |
+| Reset password | 401 | Voided; consoles close with **4401** |
+| Delete | 401 | Voided; consoles close with **4401** |
+| Role change | Stay valid; the new role applies from the next request | Voided only when the role actually changes |
+| Enable | Unchanged | Unchanged |
+
+Downloads already transferring are not interrupted.
+
 ## System `/api/system`
 
 | Method | Path | Auth | Response |

@@ -694,6 +694,29 @@ export interface AuthUser {
   mustChangePassword: boolean;
 }
 
+/** One account as administrators see it in GET /api/users. */
+export interface UserSummary {
+  id: string;
+  username: string;
+  role: UserRole;
+  disabled: boolean;
+  mustChangePassword: boolean;
+  createdAt: string;
+}
+
+/** POST /api/users; the new account must change its password at its first sign-in. */
+export interface CreateUserInput {
+  username: string;
+  password: string;
+  role: UserRole;
+}
+
+/** PATCH /api/users/:id; at least one field. */
+export interface UpdateUserInput {
+  role?: UserRole;
+  disabled?: boolean;
+}
+
 /** Session duration; for the values see SESSION_DURATION_ENUM in schemas.ts; never means it does not expire (the token has no exp). */
 export type SessionDuration = '2h' | '12h' | '1d' | '7d' | '30d' | 'never';
 
@@ -753,6 +776,8 @@ export {
   setupBodySchema,
   changePasswordBodySchema,
   resetPasswordBodySchema,
+  createUserBodySchema,
+  updateUserBodySchema,
   loginBodySchema,
   createNodeBodySchema,
   updateNodeBodySchema,

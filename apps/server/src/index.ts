@@ -20,6 +20,7 @@ import { statsRoutes } from './routes/stats.js';
 import { nodeRoutes } from './routes/nodes.js';
 import { frpRoutes } from './routes/frp.js';
 import { lanRoutes } from './routes/lan.js';
+import { userRoutes } from './routes/users.js';
 import {
   launcherRoutes,
   type LauncherRouteOptions,
@@ -258,6 +259,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
   registerAuthHooks(app);
 
   await app.register(authRoutes);
+  await app.register(userRoutes);
   await app.register(instanceRoutes);
   await app.register(fileRoutes);
   await app.register(backupRoutes);

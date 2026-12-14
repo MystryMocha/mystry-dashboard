@@ -111,6 +111,43 @@ X-Setup-Token: <SETUP_TOKEN>
 
 0.2.0-preview.3 及更早版本签发的令牌不含 `tv`，按版本 0 处理：升级后在过期前仍可使用，首次修改或重置密码后失效。旧数据库在启动时自动添加 `token_version` 列，已有用户从 0 起计。
 
+通过 [用户管理](#用户管理-apiusers) 停用、删除其他账号或重置其密码，对该账号的效果相同，各项操作见该节的表格。
+
+## 用户管理 `/api/users`
+
+全部接口需要管理员。
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| GET | `/api/users` | `UserSummary[]`，按创建时间从早到晚排列 |
+| POST | `/api/users` | Body：`{ username, password, role }` → `UserSummary` |
+| PATCH | `/api/users/:id` | Body：`{ role?, disabled? }`，至少一项 → `UserSummary` |
+| POST | `/api/users/:id/password` | Body：`{ password }` → `{ ok: true }` |
+| DELETE | `/api/users/:id` | `{ ok: true }` |
+
+`UserSummary` 包含 `id`、`username`、`role`、`disabled`、`mustChangePassword` 和 `createdAt`（ISO 8601）。
+
+- `role` 目前只接受 `admin`。`member` 或其他值返回 400（`server.common.invalidRequest`），空的 `PATCH` 请求体同样如此。
+- 用户名去掉首尾空白后须为 2 到 64 个字符；密码规则与初始化相同（12 到 128 个字符，UTF-8 下不超过 72 字节）。不符合时返回 400，`code` 为对应的 `server.auth.*` 键，`params` 给出限值。
+- 用户名查重不区分大小写，ASCII 以外的字母同样适用（`Émile` 与 `émile` 视为重名）。只在 Unicode 规范化（NFKC）或不可见的格式字符上不同的名字也算相同（合成与分解的 `É` 视为重名，`admin` 与末尾带 U+200B 的 `admin` 也是）。重名返回 409（`server.users.usernameTaken`）。登录时用户名仍须完全一致。
+- 新建的账号，以及被管理员重置密码的账号，`mustChangePassword` 为真，直到换用新密码。
+- 管理员不能在这里修改自己的角色或状态、重置自己的密码或删除自己，返回 409（`server.users.cannotChangeSelf`）。修改自己的密码用 `POST /api/auth/password`。
+- 会导致没有启用中管理员的修改返回 409（`server.users.lastAdministrator`）。核对与写入在同一条语句里完成，两位管理员同时互相停用时只有一条成功。
+- `:id` 不存在时返回 404（`server.users.notFound`）。
+- 新建账号和重置密码在密码哈希完成后会再核对一次操作者的权限。期间被停用或降级的管理员得到 401 或 403，且不写入任何内容。
+
+对目标账号的影响：
+
+| 操作 | 已签发的 JWT | 未用的控制台与下载 ticket、已打开的控制台 |
+|------|------|------|
+| 停用 | 401，重新启用后仍然失效 | 作废；控制台以 **4401** 断开 |
+| 重置密码 | 401 | 作废；控制台以 **4401** 断开 |
+| 删除 | 401 | 作废；控制台以 **4401** 断开 |
+| 改角色 | 仍然有效，新角色从下一个请求起生效 | 角色确有变化时作废 |
+| 启用 | 不变 | 不变 |
+
+已开始传输的下载不会中断。
+
 ## 系统 `/api/system`
 
 | 方法 | 路径 | 认证 | 响应 |

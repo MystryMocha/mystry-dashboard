@@ -16,6 +16,7 @@ import { TASKS_MESSAGES } from './tasks.js';
 import { FRP_MESSAGES } from './frp.js';
 import { LAN_MESSAGES } from './lan.js';
 import { REMOTE_ACCESS_MESSAGES } from './remote-access.js';
+import { USERS_MESSAGES } from './users.js';
 
 export {
   AUTH_MESSAGES,
@@ -31,6 +32,7 @@ export {
   FRP_MESSAGES,
   LAN_MESSAGES,
   REMOTE_ACCESS_MESSAGES,
+  USERS_MESSAGES,
 };
 
 export const SERVER_MESSAGES = {
@@ -47,6 +49,7 @@ export const SERVER_MESSAGES = {
   ...FRP_MESSAGES,
   ...LAN_MESSAGES,
   ...REMOTE_ACCESS_MESSAGES,
+  ...USERS_MESSAGES,
 } as const;
 
 export type ServerMessageKey = keyof typeof SERVER_MESSAGES;

@@ -87,7 +87,7 @@ mystry-dashboard/
 ### 入口 `apps/server/src/index.ts`
 
 - 注册 CORS、JWT、multipart、WebSocket、静态资源（`frontend-assets.ts`：发送构建时生成的 `.br` / `.gz` 预压缩副本，`/assets/*` 长期缓存，`index.html` 每次重新校验）。
-- 挂载路由：`auth`、`instances`、`files`、`backups`、`cores`、`console`、`system`、`stats`、`nodes`、`frp`、`lan`、`launcher`。
+- 挂载路由：`auth`、`users`、`instances`、`files`、`backups`、`cores`、`console`、`system`、`stats`、`nodes`、`frp`、`lan`、`launcher`。
 - 健康检查：`GET /api/health`。
 
 ### 路由层 `apps/server/src/routes/`
@@ -95,6 +95,7 @@ mystry-dashboard/
 | 文件 | 前缀 / 路径 | 功能 |
 |------|-------------|------|
 | `auth.ts` | `/api/auth/*` | 初始化、登录、当前用户 |
+| `users.ts` | `/api/users/*` | 管理员管理账号 |
 | `instances.ts` | `/api/instances/*` | CRUD、接管、启停、控制台命令 |
 | `files.ts` | `/api/instances/:id/files/*` | 实例根目录内的文件与 `server.properties` |
 | `cores.ts` | `/api/cores/*`、`/api/import*` | 版本列表、部署、ZIP 导入和同机目录交接 |
@@ -114,7 +115,7 @@ mystry-dashboard/
 
 | 服务 | 说明 |
 |------|------|
-| `auth-service` | bcrypt 密码、单用户 setup |
+| `auth-service` | bcrypt 密码、初始化、登录校验与账号管理 |
 | `instance-service` | 实例 CRUD、托管目录接管，与 DB 同步 |
 | `process-manager` | 解析 PATH 或已绑定运行时、参数解析、缓冲输出、启停重启与终态快照 |
 | `file-service` | 实例根目录内的路径规范化，防止目录逃逸 |
