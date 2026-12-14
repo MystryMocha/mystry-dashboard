@@ -7,19 +7,7 @@ import { ThemeToggle } from '../components/ThemeToggle';
 import { useAuth } from '../auth';
 import { errorMessage } from '../errors';
 import { useI18n } from '../i18n';
-import { SETUP_TOKEN_LENGTH, charCount, newPasswordIssue, setupTokenIssue, type Issue } from '../validation';
-
-// Same as the server's rules for setting up the admin: the username is 2–64 characters after trimming.
-const USERNAME_MIN = 2;
-const USERNAME_MAX = 64;
-
-/** Gives the reason when the username is filled in but does not comply; an empty username only disables the button, without reporting early. */
-function usernameIssue(username: string): Issue | null {
-  const name = username.trim();
-  if (name && charCount(name) < USERNAME_MIN) return { key: 'server.auth.usernameTooShort', params: { min: USERNAME_MIN } };
-  if (charCount(name) > USERNAME_MAX) return { key: 'server.auth.usernameTooLong', params: { max: USERNAME_MAX } };
-  return null;
-}
+import { SETUP_TOKEN_LENGTH, newPasswordIssue, setupTokenIssue, usernameIssue } from '../validation';
 
 /** Joins several possibly empty ids into aria-describedby. */
 function describedBy(...ids: (string | false | null | undefined)[]): string | undefined {

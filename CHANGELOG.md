@@ -12,10 +12,11 @@ This file records notable changes to the project. The format follows [Keep a Cha
 
 ### Added
 
-- Settings: The sidebar and **Panel Settings** show the role of the signed-in account. Accounts created before this release are administrators and keep full access.
+- Settings: Administrators can add accounts for other people under **Users** in **Panel Settings**, and reset their passwords, disable or delete them. New accounts are administrators and choose their own password at their first sign-in. The sidebar and **Panel Settings** show the role of the signed-in account; accounts created before this release are administrators and keep full access.
 
 ### Changed
 
+- Interface: When you sign out or sign in as another account in one browser tab, the panel's other open tabs follow at once.
 - Interface: Clicking outside a dialog no longer closes it, so a stray click does not throw away what you entered. Close it with Escape or its own buttons. Menus and the Task Center still close on a click outside.
 
 ### Security

@@ -90,6 +90,9 @@ function start(): void {
   polling = true;
   pollingGeneration += 1;
   document.addEventListener('visibilitychange', onVisibilityChange);
+  // When the shell is swapped for another account's, the new subscriber rendered before the old one left and stop()
+  // cleared the cache, so it would keep showing the previous account's tasks until the first poll returns.
+  emit();
   void tick();
 }
 
