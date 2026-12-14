@@ -93,10 +93,12 @@ test('administrators manage other accounts, and each change reaches the sessions
   expectError(await create(' admin '), 409, 'server.users.usernameTaken');
   assert.equal((await create('Émile')).statusCode, 200);
   expectError(await create('émile'), 409, 'server.users.usernameTaken');
-  // Names that only differ in composed and decomposed accents or in an invisible character look the same in the list.
-  expectError(await create('Émile'), 409, 'server.users.usernameTaken');
-  expectError(await create('Émile'), 409, 'server.users.usernameTaken');
-  expectError(await create('admin​'), 409, 'server.users.usernameTaken');
+  // Names that only differ in composed and decomposed accents, in compatibility forms or in an invisible character look
+  // the same in the list. Escapes keep an editor from normalizing these literals.
+  expectError(await create('E\u0301mile'), 409, 'server.users.usernameTaken');
+  expectError(await create('e\u200B\u0301mile'), 409, 'server.users.usernameTaken');
+  expectError(await create('\uFF41\uFF44\uFF4D\uFF49\uFF4E'), 409, 'server.users.usernameTaken');
+  expectError(await create('admin\u200B'), 409, 'server.users.usernameTaken');
   const rules: Array<[object, string, object]> = [
     [{ username: ' a ' }, 'server.auth.usernameTooShort', { min: 2 }],
     [{ username: 'u'.repeat(65) }, 'server.auth.usernameTooLong', { max: 64 }],

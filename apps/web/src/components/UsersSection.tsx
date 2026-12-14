@@ -110,7 +110,7 @@ export function UsersSection() {
   }
 
   function menuItems(user: UserSummary): ActionMenuItem[] {
-    // Enable has no dialog to show that it is still running, so while a change is out every item says it cannot start yet.
+    // Enable has no dialog to show that it is still running, so while a change is out no item can start until it settles.
     const items: ActionMenuItem[] = [
       {
         key: 'resetPassword',
@@ -139,7 +139,7 @@ export function UsersSection() {
         onSelect: () => openDialog({ kind: 'delete', user }),
       },
     ];
-    return items.map((item) => ({ ...item, disabled: busy }));
+    return items.map((item) => ({ ...item, disabled: busy || item.disabled }));
   }
 
   const passwordTarget = dialog?.kind === 'create' || dialog?.kind === 'resetPassword' ? dialog : null;

@@ -214,7 +214,9 @@ export function listUsers(): UserSummary[] {
  * invisible format characters such as U+200B and letter case all fold away.
  */
 function foldUsername(name: string): string {
-  return name.normalize('NFKC').replace(/\p{Cf}/gu, '').toLowerCase();
+  // Format characters go first so they cannot keep an accent from composing, and the second NFKC recomposes what
+  // lowercasing leaves apart (J with a combining caron lowercases to j with the caron, which composes to \u01F0).
+  return name.replace(/\p{Cf}/gu, '').normalize('NFKC').toLowerCase().normalize('NFKC');
 }
 
 /** `beforeCommit` runs once the password is hashed, right before the account is written. */

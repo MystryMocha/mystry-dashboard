@@ -264,7 +264,9 @@ test('Delete asks with Delete Permanently, sends DELETE, drops the account and m
   await choose('carol', '删除');
   const dialog = screen.getByRole('dialog', { name: '删除 carol？' });
   expect(dialog.textContent).toContain('账号删除后不能恢复，carol 会马上退出所有设备。');
-  await user.click(within(dialog).getByRole('button', { name: '永久删除' }));
+  const confirm = within(dialog).getByRole('button', { name: '永久删除' });
+  expect(confirm.classList.contains('btn-destructive')).toBe(true);
+  await user.click(confirm);
 
   await waitFor(() => expect(within(section).queryByText('carol')).toBeNull());
   expect(changes(backend)).toEqual([{ method: 'DELETE', url: '/api/users/c%2F1' }]);
