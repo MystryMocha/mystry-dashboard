@@ -37,6 +37,9 @@ import { errorParam, PanelError } from '../utils/errors.js';
 
 const DEFAULT_JVM_ARGS = '-Xms1G -Xmx2G';
 
+/** An instance before it is shown to an account: the route adds what that account may do with it. */
+export type InstanceDetails = Omit<InstanceInfo, 'access'>;
+
 /** Validates a runtime reference: only verified runtimes in the registry may be referenced; null means the java on PATH. */
 function assertValidJavaRuntime(javaRuntimeId: string | null | undefined): void {
   if (javaRuntimeId === null || javaRuntimeId === undefined) return;
@@ -56,7 +59,7 @@ function boundJavaUnavailable(row: InstanceRow): boolean {
   return !runtime || !runtime.available;
 }
 
-function rowToInfo(row: InstanceRow): InstanceInfo {
+function rowToInfo(row: InstanceRow): InstanceDetails {
   const requiresMigration = row.install_path !== null;
   return {
     id: row.id,
@@ -105,14 +108,14 @@ function cleanupCreatedDirectory(
   }
 }
 
-export function listInstances(): InstanceInfo[] {
+export function listInstances(): InstanceDetails[] {
   const rows = getDb()
     .prepare('SELECT * FROM instances ORDER BY created_at DESC')
     .all() as InstanceRow[];
   return rows.map(rowToInfo);
 }
 
-export function getInstance(id: string): InstanceInfo | null {
+export function getInstance(id: string): InstanceDetails | null {
   const row = getDb().prepare('SELECT * FROM instances WHERE id = ?').get(id) as
     | InstanceRow
     | undefined;
@@ -190,7 +193,7 @@ function insertInstanceRow(
   }
 }
 
-export function createInstance(input: CreateInstanceInput): InstanceInfo {
+export function createInstance(input: CreateInstanceInput): InstanceDetails {
   const id = nanoid(12);
   const prepared = prepareInstanceInput(input);
   const dir = defaultInstanceDir(id);
@@ -236,7 +239,7 @@ export function commitStagedInstance(
   instanceId: string,
   input: CreateInstanceInput,
   options: { dataDir?: string; writeEulaIfAccepted?: boolean } = {},
-): InstanceInfo {
+): InstanceDetails {
   const dataDir = options.dataDir ?? config.dataDir;
   const prepared = prepareInstanceInput(input);
   const staging = taskStagingDir(taskId, instanceId, dataDir);
@@ -296,7 +299,7 @@ export function commitStagedInstance(
   return getInstance(instanceId)!;
 }
 
-export function updateInstance(id: string, input: UpdateInstanceInput): InstanceInfo {
+export function updateInstance(id: string, input: UpdateInstanceInput): InstanceDetails {
   const existing = getInstanceRow(id);
   if (!existing) throw new PanelError('server.instance.notFound');
   const name = input.name === undefined ? existing.name : normalizeInstanceName(input.name);
@@ -352,7 +355,7 @@ export function updateInstance(id: string, input: UpdateInstanceInput): Instance
  * and in that case the same instance lock as start and the restore directory swap is used, so it does not interleave with them.
  * Other saves take no lock: stopping an instance holds the lock the whole time it waits for the process to exit, and a rename must not have to wait along with it.
  */
-export async function updateInstanceSettings(id: string, input: UpdateInstanceInput): Promise<InstanceInfo> {
+export async function updateInstanceSettings(id: string, input: UpdateInstanceInput): Promise<InstanceDetails> {
   if (input.acceptEula === false && getInstanceRow(id)?.accept_eula) {
     return processManager.runExclusive(id, async () => updateInstance(id, input));
   }
@@ -403,11 +406,11 @@ export async function deleteInstance(id: string): Promise<void> {
 }
 
 /** Takes over the default directory for the same instance ID, without reading or operating on the old external directory. */
-export async function adoptManagedDirectory(id: string): Promise<InstanceInfo> {
+export async function adoptManagedDirectory(id: string): Promise<InstanceDetails> {
   return processManager.runExclusive(id, () => adoptManagedDirectoryWithinLock(id));
 }
 
-async function adoptManagedDirectoryWithinLock(id: string): Promise<InstanceInfo> {
+async function adoptManagedDirectoryWithinLock(id: string): Promise<InstanceDetails> {
   if (processManager.isRunning(id)) {
     throw new PanelError('server.instance.adoptRunning');
   }

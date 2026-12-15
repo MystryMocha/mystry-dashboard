@@ -8,7 +8,7 @@ Apart from the public endpoints listed below, all `/api/*` routes require a JWT:
 Authorization: Bearer <token>
 ```
 
-Unless an endpoint says otherwise, the account must also be an administrator; see [Authentication](#authentication-apiauth).
+Unless an endpoint says otherwise, the account must also be an administrator; see [Authentication](#authentication-apiauth). Members reach instances through grants; see [Instance Access](#instance-access).
 
 Endpoints with a request body use JSON with the header `Content-Type: application/json`; a POST without a body, such as start or stop, should omit `Content-Type` or send `{}`. Any other `Content-Type` returns **415**.
 
@@ -27,7 +27,7 @@ Error responses are JSON:
 
 ## Overview Performance Monitoring
 
-`GET /api/system/metrics` requires a JWT and returns the shared type `DashboardMetrics`:
+`GET /api/system/metrics` requires a JWT and returns the shared type `DashboardMetrics`. A member sees only the instances it has a grant on ([Instance Access](#instance-access)):
 
 - `sampledAt`: the sample time; `cpuPercent`: whole-machine CPU usage, `null` on the first sample.
 - `memory`: host `usedBytes` / `totalBytes`; `disk`: `availableBytes` / `totalBytes` of the disk holding the data root, `null` when reading fails.
@@ -38,7 +38,7 @@ CPU is normalized to 0–100% of the total capacity of all logical cores; proces
 
 ### Overview History `/api/stats/overview`
 
-`GET /api/stats/overview?range=24h|7d|30d` requires a JWT and returns the shared type `StatsOverview`. `range` defaults to `7d`; any other value or unknown query parameter returns **400** (`server.system.statsRangeInvalid`).
+`GET /api/stats/overview?range=24h|7d|30d` requires a JWT and returns the shared type `StatsOverview`; for a member, `runs` and the instance series count only the instances it has a grant on. `range` defaults to `7d`; any other value or unknown query parameter returns **400** (`server.system.statsRangeInvalid`).
 
 - `range` / `from` / `to` / `bucketSeconds`: requested range, UTC ISO-8601 window bounds (`from` is `to` minus the range duration), and bucket width in seconds (`300` for `24h`, `3600` for `7d`, `21600` for `30d`).
 - `processMetricsSupported`: `true` on Windows and Linux; `false` on platforms without per-process CPU and memory collection, where instance series stay `null`.
@@ -71,9 +71,9 @@ CPU is normalized to 0–100% of the total capacity of all logical cores; proces
 
 Setup, login, password change and `GET /api/auth/me` return a `user` with `id`, `username`, `role` (`admin` or `member`) and `mustChangePassword`. The first account and all accounts upgraded from database version 5 are administrators. The server reads the current role and account state from the database on each authenticated request.
 
-Members can read their own account, change their password and read the session duration. Other panel and instance operations require an administrator and return **403** (`server.common.forbidden`) to members. When `mustChangePassword` is true, the account can only read its own details and change its password. Other authenticated operations return **403** (`server.auth.passwordChangeRequired`). Changing to a different password clears the flag and issues a new token.
+Members can read their own account, change their password and read the session duration, and work with instances as far as their grants allow ([Instance Access](#instance-access)). Other operations require an administrator and return **403** (`server.common.forbidden`) to members. When `mustChangePassword` is true, the account can only read its own details and change its password. Other authenticated operations return **403** (`server.auth.passwordChangeRequired`). Changing to a different password clears the flag and issues a new token.
 
-A disabled account receives **403** (`server.auth.accountDisabled`) when signing in with the correct password. An incorrect password still returns **401**. Existing sessions of a disabled account receive **401**. Console and download tickets are checked against the account again when redeemed: one whose account is no longer an enabled administrator, or must change its password, is refused. An open console also checks the account before each command, and closes with code **4401** when it no longer qualifies.
+A disabled account receives **403** (`server.auth.accountDisabled`) when signing in with the correct password. An incorrect password still returns **401**. Existing sessions of a disabled account receive **401**. Console and download tickets are checked against the account again when redeemed: one whose account is disabled, must change its password, or no longer has the level its endpoint needs on that instance is refused. An open console also checks the account before each command, and closes with code **4401** when the account can no longer read that console.
 
 ### The setup Request
 
@@ -124,16 +124,19 @@ All endpoints require an administrator.
 | PATCH | `/api/users/:id` | Body: `{ role?, disabled? }` with at least one field → `UserSummary` |
 | POST | `/api/users/:id/password` | Body: `{ password }` → `{ ok: true }` |
 | DELETE | `/api/users/:id` | `{ ok: true }` |
+| GET | `/api/users/:id/grants` | `InstanceGrant[]`, each `{ instanceId, level }`, ordered by instance ID |
+| PUT | `/api/users/:id/grants` | Body: `{ grants: InstanceGrant[] }`, replacing all of the account's grants → the new `InstanceGrant[]` |
 
-`UserSummary` has `id`, `username`, `role`, `disabled`, `mustChangePassword` and `createdAt` (ISO 8601).
+`UserSummary` has `id`, `username`, `role`, `disabled`, `mustChangePassword`, `createdAt` (ISO 8601) and `grantCount`, the number of instances the account holds a grant on.
 
 - `role` accepts only `admin` for now. `member` or any other value returns 400 (`server.common.invalidRequest`), as does an empty `PATCH` body.
 - The username is trimmed and must be 2 to 64 characters; the password follows the setup rules (12 to 128 characters, at most 72 bytes in UTF-8). A violation returns 400 with the matching `server.auth.*` key and the limit in `params`.
 - Usernames are compared without regard to letter case, letters outside ASCII included (`Émile` and `émile` collide). Names that differ only in Unicode normalization (NFKC) or in invisible format characters also count as the same (a composed and a decomposed `É` collide, and so do `admin` and `admin` followed by U+200B). A taken username returns 409 (`server.users.usernameTaken`). Sign-in still requires the exact username.
 - A new account, and an account whose password an administrator resets, has `mustChangePassword` set until it chooses a new password.
-- An administrator cannot change their own role or status, reset their own password or delete themselves here: 409 (`server.users.cannotChangeSelf`). Their own password goes through `POST /api/auth/password`.
+- An administrator cannot change their own role, status or grants, reset their own password or delete themselves here: 409 (`server.users.cannotChangeSelf`). Their own password goes through `POST /api/auth/password`.
 - A change that would leave no enabled administrator returns 409 (`server.users.lastAdministrator`). The check is part of the write itself, so when two administrators disable each other at the same moment only one change succeeds.
 - An unknown `:id` returns 404 (`server.users.notFound`).
+- In `PUT /api/users/:id/grants`, an instance that does not exist returns 400 (`server.users.grantInstanceNotFound`, with `params.instanceId`), the same instance twice returns 400 (`server.common.invalidRequest`), and so does a level other than `view`, `operate` and `manage`. Grants can be set on an administrator: they are kept and apply once the account is a member. See [Instance Access](#instance-access) for what each level allows.
 - Creating an account and resetting a password check the administrator's access again once the password is hashed. An administrator disabled or demoted in the meantime receives 401 or 403, and nothing is written.
 
 Effect on the target account:
@@ -144,16 +147,55 @@ Effect on the target account:
 | Reset password | 401 | Voided; consoles close with **4401** |
 | Delete | 401 | Voided; consoles close with **4401** |
 | Role change | Stay valid; the new role applies from the next request | Voided only when the role actually changes |
+| Grant change | Stay valid; the new grants apply from the next request | Voided only when the grants actually change |
 | Enable | Unchanged | Unchanged |
 
 Downloads already transferring are not interrupted.
+
+## Instance Access
+
+Administrators can do everything. A member works only with the instances it holds a grant on, one level per instance; a higher level includes the lower ones:
+
+| Level | Allows |
+|------|------|
+| `view` | Reading the instance, its status, run history and multiplayer status, and reading the console |
+| `operate` | Starting, stopping and restarting, sending commands, making a backup, and reading backups, the backup schedule and the instance's tasks |
+| `manage` | Files and `server.properties`, instance settings (name, JVM, Java), uploading, downloading, restoring and deleting backups, changing the backup schedule, and the instructions for friends. `manage` can run code on the computer the panel runs on (upload a jar, change JVM arguments), so give it only to people you trust |
+
+Endpoints by level (`…` stands for `/api/instances/:id`):
+
+| Level | Endpoints |
+|------|------|
+| `view` | `GET …`, `GET …/local-network`, `POST …/console-ticket`, `GET …/tunnel`, `GET …/lan` |
+| `operate` | `POST …/start`, `POST …/stop`, `POST …/restart`, `POST …/command`, `POST …/detached-process/dismiss`, `DELETE …/pending-restart`, `GET …/backups`, `POST …/backups`, `GET …/backup-schedule` |
+| `manage` | `PATCH …`, every endpoint under `…/files`, `GET` and `PUT …/config/server.properties`, `POST …/backups/upload`, `POST …/backups/:backupId/restore`, `DELETE …/backups/:backupId`, `PUT …/backup-schedule`, `POST …/backups/:backupId/download-ticket`, `GET …/backups/:backupId/download`, `GET …/tunnel/friend-config`, `GET …/lan/friend` |
+
+Creating, importing and deleting instances, `PUT …/tunnel`, `PUT …/lan`, and every endpoint listed neither here nor under [Authentication](#authentication-apiauth) remain for administrators. Signed-in members can also call these, which show them only what their grants cover:
+
+- `GET /api/instances`: only the instances with a grant.
+- `GET /api/tasks` and `GET /api/tasks/:id`: only the tasks of instances the member holds `operate` or higher on now, whoever started them. A task that belongs to no instance (deploy, import, Java install) is for administrators. Any other task returns 404 (`server.tasks.notFound`), as an unknown ID does.
+- `GET /api/system/metrics`: `instances` holds only the instances with a grant.
+- `GET /api/stats/overview`: `runs` and the instance series count only the instances with a grant; the host series, `host` and `diskBreakdown` describe the whole machine.
+- `GET /api/system/java` and `GET /api/system/java-runtimes`: for a member with `manage` on at least one instance, to choose a runtime. `path` is `null`, and `?refresh=1` is for administrators.
+
+Refusals:
+
+- An instance without a grant returns **404** (`server.instance.notFound`), the same response as an instance that does not exist. The grant is checked before whether the instance exists.
+- A grant below the endpoint's level returns **403** (`server.common.forbidden`).
+- The check runs before the request body is read and again after it, so a refused request has its body ignored, and a grant lowered while the body arrives refuses the request too. An upload checks once more right before it is saved.
+
+`InstanceInfo.access` is `admin` for administrators and the level of the grant for members. Members get `installPath` as `null`. In the messages a member receives (error responses, task progress and failures, `autoRestartState.reason`, the backup schedule's `lastFailure`, and the `detail` of tunnel and virtual LAN status, `params` included), an absolute path keeps only its last name, the file or folder name. Console output, including the lines the panel writes there, is passed on as written and may contain paths.
+
+Grants are read from the database on each request. A console ticket needs `view` when it is issued and redeemed and before each command, and a command needs `operate`: a console connection with only `view` gets an `error` frame (`server.common.forbidden`) for a command and stays open. A download ticket is checked against the level of its download endpoint when it is issued and when it is redeemed.
+
+Grants are set per account through [User Management](#user-management-apiusers). Deleting an instance or an account removes its grants.
 
 ## System `/api/system`
 
 | Method | Path | Auth | Response |
 |------|------|------|------|
-| GET | `/api/system/java` | Yes | Java status object |
-| GET | `/api/system/java-runtimes` | Yes | `{ runtimes: JavaRuntimeInfo[], installable: number[] }` |
+| GET | `/api/system/java` | Admin, or a member with `manage` on an instance | Java status object |
+| GET | `/api/system/java-runtimes` | Admin, or a member with `manage` on an instance; `?refresh=1` admin only | `{ runtimes: JavaRuntimeInfo[], installable: number[] }` |
 | POST | `/api/system/java-runtimes/install` | Yes | Request body `{ major }` (8, 17, 21, 25); returns the background task `TaskInfo`; on completion `result.javaRuntimeId` is the new runtime |
 | POST | `/api/system/java-runtimes/install/:taskId/cancel` | Yes | Cancels a one-click Java install task still queued or running and returns the task's current state; 409 when it is not a Java install task in progress (`server.jvm.javaInstall.notCancellable`) |
 | GET | `/api/system/panel-info` | Yes | `PanelInfo`: `{ host, port, dataDir, backupDir, configPath, maxTextFileBytes }`, the listen address, directories (absolute paths) and text file limit (`MAX_TEXT_FILE_BYTES`) the panel read from the config file at startup. Read-only, without secrets. The address and directories are shown as "Runtime Info" on the "Panel Settings" page; the file manager offers editing for files up to `maxTextFileBytes` |
@@ -207,7 +249,7 @@ When Java is not found, it returns `{ "available": false, "version": null, "majo
 | Field | Type | Description |
 |------|------|------|
 | `id` | string | Runtime registry ID; requests may submit only this value |
-| `path` | string | Absolute path of the Java executable the panel found, returned only to authenticated users |
+| `path` | string \| null | Absolute path of the Java executable the panel found; `null` for members |
 | `version` / `majorVersion` | string / number | Full version and major version from the latest verification |
 | `source` | `env \| scan \| panel` | `JAVA_HOME`, the scan of common install directories, or a Java the panel installed into the data directory |
 | `verifiedAt` | string | Time of the latest successful verification |
@@ -217,7 +259,7 @@ When Java is not found, it returns `{ "available": false, "version": null, "majo
 
 | Method | Path | Description |
 |------|------|------|
-| GET | `/api/instances` | Instance list `InstanceInfo[]` |
+| GET | `/api/instances` | Instance list `InstanceInfo[]`; a member gets only the instances it has a grant on |
 | GET | `/api/instances/:id` | A single instance |
 | POST | `/api/instances` | Creates an empty instance; Body: see `CreateInstanceInput` |
 | PATCH | `/api/instances/:id` | Updates with `UpdateInstanceInput`, changing only the submitted fields. When `acceptEula` goes from `true` to `false`, `eula.txt` in the instance directory is rewritten to `eula=false`; while the instance is being backed up or restored this change returns **409** |
@@ -286,6 +328,7 @@ A successful takeover returns the updated `InstanceInfo`. The endpoint returns a
 | `status` | `InstanceStatus` | Run status |
 | `acceptEula` | boolean | When `true`, `eula=true` is written on every start; when `false`, a start does not change `eula.txt` (an imported server may come with its own acceptance record), and only the save that changes it from `true` to `false` writes `eula=false` |
 | `autoRestartState` | object \| null | The restart waiting after a crash, or why the latest crash was not restarted; see above |
+| `access` | `admin \| view \| operate \| manage` | What the signed-in account may do with the instance: `admin` for administrators, the level of the grant for members ([Instance Access](#instance-access)) |
 | `createdAt` / `updatedAt` | string | ISO time |
 
 `jvmArgs` goes through the same validation in `@mystry/shared` before saving and before starting: there must be exactly one `Xms` and one `Xmx`; unclosed quotes, duplicate or conflicting GC settings and `Xms > Xmx` are rejected, as are launch arguments the panel is responsible for, such as `-jar`, classpath, module launch, `@argfile` and `nogui`. When a request omits `jvmArgs`, create, deploy and import still use the compatible default `-Xms1G -Xmx2G`. Reading legacy instance text does not rewrite it, but an invalid legacy value must be fixed before the instance can be saved or started.
@@ -382,7 +425,7 @@ Each instance has one daily schedule. `time` is a 24-hour time of day on the clo
 | POST | `/api/import/folder-uploads/:id/confirm` | Body: `ConfirmZipImportInput`; confirms the config and returns `TaskInfo` |
 | DELETE | `/api/import/folder-uploads/:id` | Cancels the upload and deletes the temp folder |
 | GET | `/api/tasks/:id` | Queries task progress `TaskInfo` |
-| GET | `/api/tasks` | Task center list, the latest 50 in descending creation time, `{ tasks: TaskInfo[] }` |
+| GET | `/api/tasks` | Task center list, the latest 50 in descending creation time, `{ tasks: TaskInfo[] }`. Members see only some tasks; see [Instance Access](#instance-access) |
 
 Deploy and import always write content into `DATA_DIR/instances/<id>` of the new instance, and accept neither a custom directory nor a Java executable path. Instances start with the `java` on PATH by default and can bind a currently available runtime from the registry through `javaRuntimeId`; the binding in a deploy request is also used for the Forge/NeoForge installer. Version fields such as Paper's `build` and Fabric / Forge / NeoForge's `loaderVersion` take the latest stable version when left empty; if the given version does not exist, the task fails and no other version is substituted.
 
@@ -516,7 +559,7 @@ POST /api/instances/<id>/console-ticket
 Authorization: Bearer <token>
 ```
 
-Then connect: `ws://<host>:<port>/ws/console/:instanceId?ticket=<ticket>`. A ticket is valid for 60 seconds by default and can establish only one connection. After a password change or reset, unused tickets are voided and established connections are closed with close code 4401; see [Token Invalidation](#token-invalidation).
+Then connect: `ws://<host>:<port>/ws/console/:instanceId?ticket=<ticket>`. A ticket is valid for 60 seconds by default and can establish only one connection. After a password change or reset, unused tickets are voided and established connections are closed with close code 4401; see [Token Invalidation](#token-invalidation). A change of the account's grants does the same. Sending a command needs `operate` on the instance; see [Instance Access](#instance-access).
 
 Limits on connection count, inbound message size, command length and send rate are set by `MAX_CONSOLE_*` and related variables in [Configuration](configuration.md); when a limit is exceeded, the server does not write to the instance's stdin. A connection that sends commands faster than the allowed rate is closed with close code 4429. A client that falls so far behind the output that the send buffer fills is closed with 4503; the browser reconnects and receives a fresh history snapshot.
 

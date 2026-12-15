@@ -8,6 +8,7 @@ import {
   updatePanelNetworkBodySchema,
   updatePublicHostBodySchema,
   type AutoRestartSettings,
+  type DashboardMetrics,
   type DownloadSourceSetting,
   type InstallJavaRequest,
   type JavaRuntimeListResult,
@@ -38,12 +39,20 @@ import {
   type AccessMode,
 } from '../services/remote-access-service.js';
 import { config } from '../config.js';
+import { assertAdministrator } from '../http-auth.js';
 import { sendRouteError } from '../http-errors.js';
+import { instanceScope } from '../services/access-service.js';
 import { panelErrorBody } from '../utils/errors.js';
 
 export async function systemRoutes(app: FastifyInstance): Promise<void> {
   const metrics = getSharedMetricsService();
-  app.get('/api/system/metrics', () => metrics.get());
+  app.get('/api/system/metrics', { config: { access: 'signedIn' } }, async (req): Promise<DashboardMetrics> => {
+    const sample = await metrics.get();
+    const shown = instanceScope(req.account!).instancesWith('instance.view');
+    // The sample is cached and shared between requests, so the instances a member may not see are left out of a copy.
+    const instances = Object.entries(sample.instances).filter(([id]) => shown === null || shown.includes(id));
+    return { ...sample, instances: Object.fromEntries(instances) };
+  });
 
   // Panel runtime info: the listen address and directories shown on the "Panel Settings" page, and the limits the web UI follows.
   // Read-only, returning only non-secret items from the config file.
@@ -179,7 +188,10 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  app.get('/api/system/java', async (_req, reply) => {
+  // Members choose a Java runtime in the settings of an instance they manage.
+  const javaChoice = { config: { access: { anyInstance: 'settings' } } } as const;
+
+  app.get('/api/system/java', javaChoice, async (_req, reply) => {
     try {
       return await detectJava();
     } catch (err) {
@@ -189,10 +201,14 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
 
   app.get<{ Querystring: { refresh?: string } }>(
     '/api/system/java-runtimes',
+    javaChoice,
     async (req, reply) => {
       try {
+        // A forced rescan runs every java it finds and skips the cache, so only administrators may ask for one.
+        if (req.query.refresh === '1') assertAdministrator(req);
         const runtimes = await scanJavaRuntimes(req.query.refresh === '1');
-        return { runtimes, installable: installableJavaMajors() } satisfies JavaRuntimeListResult;
+        const shown = req.account!.role === 'admin' ? runtimes : runtimes.map((runtime) => ({ ...runtime, path: null }));
+        return { runtimes: shown, installable: installableJavaMajors() } satisfies JavaRuntimeListResult;
       } catch (err) {
         return sendRouteError(reply, err, 500);
       }

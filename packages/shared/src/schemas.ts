@@ -1,6 +1,7 @@
 /** Request JSON Schemas used by Fastify AJV; when fields change, keep the matching types in index.ts in sync. */
 
 import { AUTO_RESTART_LIMITS } from './auto-restart.js';
+import { INSTANCE_ACCESS_LEVELS } from './instance-access.js';
 
 /** Core type enum (including custom) */
 export const CORE_TYPE_ENUM = [
@@ -237,6 +238,27 @@ export const updateUserBodySchema = {
   properties: {
     role: { type: 'string', enum: [...ASSIGNABLE_ROLE_ENUM] },
     disabled: { type: 'boolean' },
+  },
+} as const;
+
+/** The same instance twice is refused by the service, since it can come with two different levels. */
+export const setUserGrantsBodySchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['grants'],
+  properties: {
+    grants: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['instanceId', 'level'],
+        properties: {
+          instanceId: { type: 'string', minLength: 1, maxLength: 64 },
+          level: { type: 'string', enum: [...INSTANCE_ACCESS_LEVELS] },
+        },
+      },
+    },
   },
 } as const;
 

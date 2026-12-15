@@ -269,11 +269,38 @@ test('a session revoked while the body arrives refuses the request', async (t) =
   await t.test('a demotion during a file upload keeps the sign-in but discards the file', async () => {
     const demote = async () => setRole('member');
     const response = await sendWhile('POST', `/api/instances/${id}/files/upload`, multipart('restricted.txt', Buffer.from('data')), demote);
-    assert.equal(response.statusCode, 403);
-    assert.equal(response.json().code, 'server.common.forbidden');
+    // A member without a grant cannot tell this instance from one that does not exist.
+    assert.equal(response.statusCode, 404);
+    assert.equal(response.json().code, 'server.instance.notFound');
     assert.equal(fs.existsSync(path.join(defaultInstanceDir(id), 'restricted.txt')), false);
     const me = await app.inject({ url: '/api/auth/me', headers: { authorization: `Bearer ${token}` } });
     assert.equal(me.json().user.role, 'member');
     setRole('admin');
+  });
+
+  await t.test('a grant lowered during a file upload keeps the sign-in but discards the file', async () => {
+    const userId = setup.json().user.id as string;
+    const grant = getDb().prepare(`INSERT INTO instance_grants (user_id, instance_id, level, created_at, updated_at)
+      VALUES (?, ?, ?, '2026-01-01', '2026-01-01') ON CONFLICT (user_id, instance_id) DO UPDATE SET level = excluded.level`);
+    setRole('member');
+    grant.run(userId, id, 'manage');
+    try {
+      // Written straight to the table, so nothing but the check before the upload takes effect can notice it.
+      const lower = async () => { grant.run(userId, id, 'operate'); };
+      const response = await sendWhile('POST', `/api/instances/${id}/files/upload`, multipart('lowered.txt', Buffer.from('data')), lower);
+      assert.equal(response.statusCode, 403, response.body);
+      assert.equal(response.json().code, 'server.common.forbidden');
+      assert.equal(fs.existsSync(path.join(defaultInstanceDir(id), 'lowered.txt')), false);
+      const me = await app.inject({ url: '/api/auth/me', headers: { authorization: `Bearer ${token}` } });
+      assert.equal(me.statusCode, 200);
+
+      grant.run(userId, id, 'manage');
+      const kept = await sendWhile('POST', `/api/instances/${id}/files/upload`, multipart('kept.txt', Buffer.from('data')), async () => {});
+      assert.equal(kept.statusCode, 200, kept.body);
+      assert.equal(fs.readFileSync(path.join(defaultInstanceDir(id), 'kept.txt'), 'utf8'), 'data');
+    } finally {
+      getDb().prepare('DELETE FROM instance_grants WHERE user_id = ?').run(userId);
+      setRole('admin');
+    }
   });
 });

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import type { UserRole } from '@mystry/shared';
+import type { InstanceAccessLevel, UserRole } from '@mystry/shared';
 import { config } from './config.js';
 import { migrateDatabase, type DbMigration } from './db-migrations.js';
 import { STAGING_ROOT_DIR } from './services/task-staging-service.js';
@@ -81,6 +81,17 @@ export type TaskRow = {
   error: string | null;
   /** Failure reason message key and params (JSON); NULL for old tasks and raw errors that cannot be classified */
   error_i18n: string | null;
+  /** Instance the task works on (backups and restores); NULL for deploys, imports, Java installs and tasks from before v7 */
+  instance_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/** What one member may do with one instance; removed together with the account or the instance */
+export type InstanceGrantRow = {
+  user_id: string;
+  instance_id: string;
+  level: InstanceAccessLevel;
   created_at: string;
   updated_at: string;
 };
@@ -161,6 +172,7 @@ export const PANEL_DB_MIGRATIONS: readonly DbMigration[] = [
   { version: 4, name: 'overview network and disk io samples', up: addMetricSampleIoColumns },
   { version: 5, name: 'instance run process tracking', up: addInstanceRunProcessColumns },
   { version: 6, name: 'account roles and sign-in restrictions', up: addAccountRoles },
+  { version: 7, name: 'instance grants and task instances', up: addInstanceGrants },
 ];
 
 export function initDb(): void {
@@ -469,6 +481,26 @@ function addAccountRoles(db: DatabaseSync): void {
   if (!columns.has('must_change_password')) {
     db.exec('ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0, 1))');
   }
+}
+
+/**
+ * Version 7: members' per-instance grants, and the instance each task works on. A database rebuilt from a dump replays this
+ * at user_version 0 with the table and column already present, so neither is created twice.
+ */
+function addInstanceGrants(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS instance_grants (
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE,
+      level TEXT NOT NULL CHECK (level IN ('view', 'operate', 'manage')),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, instance_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_instance_grants_instance ON instance_grants(instance_id);
+  `);
+  const taskColumns = new Set(db.prepare('PRAGMA table_info(tasks)').all().map(column => column.name));
+  if (!taskColumns.has('instance_id')) db.exec('ALTER TABLE tasks ADD COLUMN instance_id TEXT');
 }
 
 /** Backfills phase for old task rows; idempotent and safe to run repeatedly. */

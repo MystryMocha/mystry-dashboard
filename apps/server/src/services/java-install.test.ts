@@ -171,6 +171,7 @@ test('one-click Java install: endpoints, task reuse, registration and cleanup on
   assert.equal(runtime.source, 'panel');
   assert.equal(runtime.majorVersion, 21);
   assert.equal(runtime.available, true);
+  assert.ok(runtime.path, 'administrators see where the runtime is');
   const command = await resolveJavaRuntimeCommand(runtimeId);
   assert.equal(fs.realpathSync(command), fs.realpathSync(runtime.path));
 

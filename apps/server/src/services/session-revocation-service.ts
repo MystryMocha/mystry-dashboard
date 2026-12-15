@@ -14,8 +14,8 @@ export function onUserSessionsRevoked(listener: RevocationListener): () => void 
 }
 
 /**
- * Called after a password change or reset, a disable, a deletion or a role change. The next request already sees each of those
- * (a new token version, a disabled or missing account, the role read from the database), but credentials issued by the old sign-in that work on a ticket alone do not, so this clears them:
+ * Called after a password change or reset, a disable, a deletion, a role change or a change of instance grants. The next request
+ * already sees each of those (a new token version, a disabled or missing account, the role and grants read from the database), but credentials issued by the old sign-in that work on a ticket alone do not, so this clears them:
  * unconsumed console tickets, download tickets that have not opened a stream yet, and console connections already open.
  * Downloads already transferring are not interrupted: they passed authorization when the stream opened, and the content is already being sent.
  */

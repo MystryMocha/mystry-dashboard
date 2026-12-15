@@ -6,4 +6,5 @@ export default {
   'server.users.usernameTaken': '使用者名稱已被使用',
   'server.users.lastAdministrator': '至少要保留一位啟用中的管理員',
   'server.users.cannotChangeSelf': '不能對自己的帳號進行這項操作，請由另一位管理員處理',
+  'server.users.grantInstanceNotFound': '找不到實例 {instanceId}',
 } satisfies Record<keyof typeof USERS_MESSAGES, string>;

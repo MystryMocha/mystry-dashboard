@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import type { CreateInstanceInput, UpdateInstanceInput } from '@mystry/shared';
-import { createInstanceBodySchema, updateInstanceBodySchema } from '@mystry/shared';
+import type { CreateInstanceInput, InstanceAccess, InstanceInfo, UpdateInstanceInput } from '@mystry/shared';
+import { accessAllows, createInstanceBodySchema, updateInstanceBodySchema } from '@mystry/shared';
 import { config } from '../config.js';
 import {
   adoptManagedDirectory,
@@ -10,7 +10,9 @@ import {
   getInstanceRow,
   listInstances,
   updateInstanceSettings,
+  type InstanceDetails,
 } from '../services/instance-service.js';
+import { instanceScope } from '../services/access-service.js';
 import { deleteInstanceBackups } from '../services/backup-service.js';
 import { noteInstanceFilesChanged } from '../services/backup-schedule-service.js';
 import { removeInstanceFrp } from '../services/frp-manager.js';
@@ -34,6 +36,12 @@ const commandBodySchema = {
   },
 } as const;
 
+/** An instance as the signed-in account sees it: what it may do there, and the absolute directory only for administrators. */
+function shownTo(info: InstanceDetails | null, access: InstanceAccess | null): InstanceInfo | null {
+  if (!info || !access || !accessAllows(access, 'instance.view')) return null;
+  return { ...info, access, installPath: access === 'admin' ? info.installPath : null };
+}
+
 function replyProcessManagerError(reply: FastifyReply, err: unknown) {
   if (isInstanceStopPendingError(err)) {
     // `code` is the stable identifier for a stop still in progress (the frontend checks stillStopping); the translatable message goes in errorI18n.
@@ -53,16 +61,21 @@ function replyProcessManagerError(reply: FastifyReply, err: unknown) {
 }
 
 export async function instanceRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/api/instances', async () => listInstances());
+  app.get('/api/instances', { config: { access: 'signedIn' } }, async (req) => {
+    const scope = instanceScope(req.account!);
+    return listInstances().flatMap((info) => shownTo(info, scope.accessTo(info.id)) ?? []);
+  });
 
-  app.get<{ Params: { id: string } }>('/api/instances/:id', async (req, reply) => {
-    const inst = getInstance(req.params.id);
+  app.get<{ Params: { id: string } }>('/api/instances/:id', { config: { access: { instance: 'instance.view' } } }, async (req, reply) => {
+    const inst = shownTo(getInstance(req.params.id), req.instanceAccess);
     if (!inst) return reply.code(404).send(panelErrorBody('server.instance.notFound'));
     return inst;
   });
 
   // Direct connection on the same network: read-only, returns this machine's LAN addresses and the game port without opening ports or changing config.
-  app.get<{ Params: { id: string } }>('/api/instances/:id/local-network', async (req, reply) => {
+  app.get<{ Params: { id: string } }>('/api/instances/:id/local-network', {
+    config: { access: { instance: 'instance.view' } },
+  }, async (req, reply) => {
     if (!getInstanceRow(req.params.id)) return reply.code(404).send(panelErrorBody('server.instance.notFound'));
     try {
       return describeLocalNetwork(req.params.id);
@@ -78,7 +91,7 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send(panelErrorBody('server.instance.invalidParams'));
     }
     try {
-      return createInstance(req.body);
+      return shownTo(createInstance(req.body), 'admin');
     } catch (err) {
       return sendRouteError(reply, err);
     }
@@ -87,7 +100,11 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
   app.patch<{
     Params: { id: string };
     Body: UpdateInstanceInput;
-  }>('/api/instances/:id', { attachValidation: true, schema: { body: updateInstanceBodySchema } }, async (req, reply) => {
+  }>('/api/instances/:id', {
+    attachValidation: true,
+    schema: { body: updateInstanceBodySchema },
+    config: { access: { instance: 'settings' } },
+  }, async (req, reply) => {
     if (req.validationError) {
       return reply.code(400).send(panelErrorBody('server.instance.invalidParams'));
     }
@@ -99,7 +116,7 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
     // schedule service already depends on through backup-service.
     const withdrawsEula = req.body?.acceptEula === false && Boolean(row.accept_eula);
     try {
-      return await updateInstanceSettings(req.params.id, req.body);
+      return shownTo(await updateInstanceSettings(req.params.id, req.body), req.instanceAccess);
     } catch (err) {
       // Withdrawing EULA acceptance while a backup is being restored gets a 409 conflict; everything else is returned as a common error.
       return replyProcessManagerError(reply, err);
@@ -113,7 +130,7 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
     '/api/instances/:id/adopt-managed-directory',
     async (req, reply) => {
       try {
-        return await adoptManagedDirectory(req.params.id);
+        return shownTo(await adoptManagedDirectory(req.params.id), 'admin');
       } catch (err) {
         return sendRouteError(reply, err);
       }
@@ -142,12 +159,14 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
     return { ok: true };
   });
 
-  app.post<{ Params: { id: string } }>('/api/instances/:id/start', async (req, reply) => {
+  const power = { config: { access: { instance: 'power' } } } as const;
+
+  app.post<{ Params: { id: string } }>('/api/instances/:id/start', power, async (req, reply) => {
     const row = getInstanceRow(req.params.id);
     if (!row) return reply.code(404).send(panelErrorBody('server.instance.notFound'));
     try {
       await processManager.start(row);
-      return getInstance(row.id);
+      return shownTo(getInstance(row.id), req.instanceAccess);
     } catch (err) {
       return replyProcessManagerError(reply, err);
     }
@@ -155,13 +174,14 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<{ Params: { id: string }; Querystring: { force?: string } }>(
     '/api/instances/:id/stop',
+    power,
     async (req, reply) => {
       if (!getInstanceRow(req.params.id)) {
         return reply.code(404).send(panelErrorBody('server.instance.notFound'));
       }
       try {
         await processManager.stop(req.params.id, req.query.force === '1');
-        return getInstance(req.params.id);
+        return shownTo(getInstance(req.params.id), req.instanceAccess);
       } catch (err) {
         return replyProcessManagerError(reply, err);
       }
@@ -169,29 +189,29 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
   );
 
   // Clears a detached process the panel cannot inspect, after the user has checked its PID is not this server.
-  app.post<{ Params: { id: string } }>('/api/instances/:id/detached-process/dismiss', async (req, reply) => {
+  app.post<{ Params: { id: string } }>('/api/instances/:id/detached-process/dismiss', power, async (req, reply) => {
     if (!getInstanceRow(req.params.id)) return reply.code(404).send(panelErrorBody('server.instance.notFound'));
     try {
       await processManager.dismissOrphan(req.params.id);
-      return getInstance(req.params.id);
+      return shownTo(getInstance(req.params.id), req.instanceAccess);
     } catch (err) {
       return replyProcessManagerError(reply, err);
     }
   });
 
   // Cancels the restart the panel scheduled after a crash; succeeds when none is waiting, so a late click is not an error.
-  app.delete<{ Params: { id: string } }>('/api/instances/:id/pending-restart', async (req, reply) => {
+  app.delete<{ Params: { id: string } }>('/api/instances/:id/pending-restart', power, async (req, reply) => {
     if (!getInstanceRow(req.params.id)) return reply.code(404).send(panelErrorBody('server.instance.notFound'));
     autoRestartService.cancel(req.params.id);
-    return getInstance(req.params.id);
+    return shownTo(getInstance(req.params.id), req.instanceAccess);
   });
 
-  app.post<{ Params: { id: string } }>('/api/instances/:id/restart', async (req, reply) => {
+  app.post<{ Params: { id: string } }>('/api/instances/:id/restart', power, async (req, reply) => {
     const row = getInstanceRow(req.params.id);
     if (!row) return reply.code(404).send(panelErrorBody('server.instance.notFound'));
     try {
       await processManager.restart(row);
-      return getInstance(row.id);
+      return shownTo(getInstance(row.id), req.instanceAccess);
     } catch (err) {
       return replyProcessManagerError(reply, err);
     }
@@ -199,7 +219,7 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<{ Params: { id: string }; Body: { command: string } }>(
     '/api/instances/:id/command',
-    { attachValidation: true, schema: { body: commandBodySchema } },
+    { attachValidation: true, schema: { body: commandBodySchema }, config: { access: { instance: 'console.command' } } },
     async (req, reply) => {
       if (req.validationError) {
         return reply.code(400).send(panelErrorBody('server.instance.commandInvalid'));

@@ -2,7 +2,7 @@ import type { FastifyReply } from 'fastify';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { FileDownloadTicketResult } from '@mystry/shared';
+import { accessAllows, type FileDownloadTicketResult, type InstancePermission } from '@mystry/shared';
 import { config } from '../config.js';
 import { errorBody, errorMessage, PanelError, panelErrorBody, toPanelMessage } from '../utils/errors.js';
 import {
@@ -14,7 +14,7 @@ import {
   type DownloadTicketTarget,
 } from './download-ticket-service.js';
 import { acquireFileDownloadSlot, isFileDownloadCapacityError } from './file-service.js';
-import { hasAdministratorAccess } from './auth-service.js';
+import { ticketHolderAccess } from './auth-service.js';
 
 /**
  * The ticket a download request carries, or null when it carries none and must be signed in. The sign-in hook lets a request
@@ -53,12 +53,14 @@ export function reserveDownload(
 
 /**
  * Streams a download, signed in or with a ticket. A ticket brings the slot it reserved; a signed-in request takes one here.
- * `open` throws when the file cannot be served; a full panel answers 429, and any other failure goes to `sendError`.
+ * A ticket skips the sign-in hook, so its holder must still have `permission`, the one the route declares, when the download
+ * starts. `open` throws when the file cannot be served; a full panel answers 429, and any other failure goes to `sendError`.
  */
 export async function streamDownload(
   reply: FastifyReply,
   query: unknown,
   target: DownloadTicketTarget & {
+    permission: InstancePermission;
     open: () => { abs: string; downloadName: string };
     sendError: (err: unknown) => FastifyReply;
   },
@@ -71,7 +73,8 @@ export async function streamDownload(
     // A streaming ticket has no expiry, so every exit from this check must end it and free its slot.
     let allowed = false;
     try {
-      allowed = hasAdministratorAccess(holder.userId);
+      const access = ticketHolderAccess(holder.userId, target.instanceId);
+      allowed = access !== null && accessAllows(access, target.permission);
     } finally {
       if (!allowed) failDownloadStream(ticket, { key: 'server.files.download.linkExpired' });
     }

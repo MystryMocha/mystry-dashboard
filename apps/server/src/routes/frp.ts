@@ -118,7 +118,9 @@ export async function frpRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.get<{ Params: { id: string } }>('/api/instances/:id/tunnel', async (req, reply) => {
+  app.get<{ Params: { id: string } }>('/api/instances/:id/tunnel', {
+    config: { access: { instance: 'multiplayer.read' } },
+  }, async (req, reply) => {
     if (!getInstanceRow(req.params.id)) return reply.code(404).send(panelErrorBody('server.frp.instanceNotFound'));
     try {
       return describeInstanceTunnel(req.params.id);
@@ -141,7 +143,9 @@ export async function frpRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  app.get<{ Params: { id: string } }>('/api/instances/:id/tunnel/friend-config', async (req, reply) => {
+  app.get<{ Params: { id: string } }>('/api/instances/:id/tunnel/friend-config', {
+    config: { access: { instance: 'multiplayer.friend' } },
+  }, async (req, reply) => {
     if (!getInstanceRow(req.params.id)) return reply.code(404).send(panelErrorBody('server.frp.instanceNotFound'));
     try {
       const body = renderFriendConfig(req.params.id);

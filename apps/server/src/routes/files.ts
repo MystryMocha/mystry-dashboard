@@ -30,7 +30,7 @@ import {
   writeServerProperties,
   readServerProperties,
 } from '../services/config-service.js';
-import { assertRequestAccess, DOWNLOAD_ROUTE_OPTIONS } from '../http-auth.js';
+import { assertRequestAccess, downloadRouteOptions } from '../http-auth.js';
 import { sendRouteError } from '../http-errors.js';
 import { errorBody, isPanelError, PanelError, panelErrorBody } from '../utils/errors.js';
 import { switchToStreamingUploadTimeout } from '../utils/request-timeout.js';
@@ -126,10 +126,13 @@ export function cancelDownloadTicketRoute(
   return { statusCode: 404, error: panelErrorBody('server.files.download.ticketNotFoundCancel') };
 }
 
+/** Every route here is the file manager's, which can change what the server runs. */
+const filesAccess = { access: { instance: 'files' } } as const;
+
 export async function fileRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string }; Querystring: { path?: string } }>(
     '/api/instances/:id/files',
-    { attachValidation: true, schema: { querystring: optionalPathQuerySchema } },
+    { attachValidation: true, schema: { querystring: optionalPathQuerySchema }, config: filesAccess },
     async (req, reply) => {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.path');
       if (!getInstance(req.params.id)) return reply.code(404).send(panelErrorBody('server.files.instanceNotFound'));
@@ -143,7 +146,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
 
   app.get<{ Params: { id: string }; Querystring: { path: string } }>(
     '/api/instances/:id/files/content',
-    { attachValidation: true, schema: { querystring: requiredPathQuerySchema } },
+    { attachValidation: true, schema: { querystring: requiredPathQuerySchema }, config: filesAccess },
     async (req, reply) => {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.path');
       if (!getInstance(req.params.id)) return reply.code(404).send(panelErrorBody('server.files.instanceNotFound'));
@@ -158,7 +161,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
 
   app.put<{ Params: { id: string }; Body: TextFileSaveRequest }>(
     '/api/instances/:id/files/content',
-    { attachValidation: true, bodyLimit: textContentBodyLimit, schema: { body: textContentBodySchema } },
+    { attachValidation: true, bodyLimit: textContentBodyLimit, schema: { body: textContentBodySchema }, config: filesAccess },
     async (req, reply) => {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.textBody');
       if (!getInstance(req.params.id)) return reply.code(404).send(panelErrorBody('server.files.instanceNotFound'));
@@ -177,7 +180,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
 
   app.delete<{ Params: { id: string }; Querystring: { path: string } }>(
     '/api/instances/:id/files',
-    { attachValidation: true, schema: { querystring: requiredPathQuerySchema } },
+    { attachValidation: true, schema: { querystring: requiredPathQuerySchema }, config: filesAccess },
     async (req, reply) => {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.path');
       try {
@@ -191,7 +194,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<{ Params: { id: string }; Body: { path: string } }>(
     '/api/instances/:id/files/mkdir',
-    { attachValidation: true, schema: { body: pathBodySchema } },
+    { attachValidation: true, schema: { body: pathBodySchema }, config: filesAccess },
     async (req, reply) => {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.dirBody');
       try {
@@ -205,7 +208,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<{ Params: { id: string }; Body: { from: string; to: string } }>(
     '/api/instances/:id/files/rename',
-    { attachValidation: true, schema: { body: renameBodySchema } },
+    { attachValidation: true, schema: { body: renameBodySchema }, config: filesAccess },
     async (req, reply) => {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.renameBody');
       try {
@@ -219,7 +222,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<{ Params: { id: string }; Body: { path: string } }>(
     '/api/instances/:id/files/download-ticket',
-    { attachValidation: true, schema: { body: fileDownloadTicketBodySchema } },
+    { attachValidation: true, schema: { body: fileDownloadTicketBodySchema }, config: filesAccess },
     async (req, reply) => {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.pathBody');
       if (!getInstance(req.params.id)) return reply.code(404).send(panelErrorBody('server.files.instanceNotFound'));
@@ -235,6 +238,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
 
   app.get<{ Params: { id: string; ticket: string } }>(
     '/api/instances/:id/files/download-ticket/:ticket/status',
+    { config: filesAccess },
     async (req, reply) => {
       if (!getInstance(req.params.id)) return reply.code(404).send(panelErrorBody('server.files.instanceNotFound'));
       const status = getDownloadTicketStatus(req.params.ticket, req.user.id);
@@ -245,6 +249,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
 
   app.delete<{ Params: { id: string; ticket: string } }>(
     '/api/instances/:id/files/download-ticket/:ticket',
+    { config: filesAccess },
     async (req, reply) => {
       const result = cancelDownloadTicketRoute(req.params.ticket, req.user.id, req.params.id);
       if (result.statusCode === 204) return reply.code(204).send();
@@ -254,10 +259,11 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
 
   app.get<{ Params: { id: string }; Querystring: { path: string; ticket?: string } }>(
     '/api/instances/:id/files/download',
-    { ...DOWNLOAD_ROUTE_OPTIONS, attachValidation: true, schema: { querystring: fileDownloadQuerySchema } },
+    { ...downloadRouteOptions(filesAccess.access.instance), attachValidation: true, schema: { querystring: fileDownloadQuerySchema } },
     async (req, reply) => {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.path');
       return streamDownload(reply, req.query, {
+        permission: filesAccess.access.instance,
         instanceId: req.params.id,
         kind: 'file',
         name: req.query.path,
@@ -272,7 +278,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<{ Params: { id: string }; Querystring: { path?: string } }>(
     '/api/instances/:id/files/upload',
-    { attachValidation: true, schema: { querystring: optionalPathQuerySchema } },
+    { attachValidation: true, schema: { querystring: optionalPathQuerySchema }, config: filesAccess },
     async (req, reply) => {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.dirPath');
       if (!getInstance(req.params.id)) return reply.code(404).send(panelErrorBody('server.files.instanceNotFound'));
@@ -301,7 +307,9 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  app.get<{ Params: { id: string } }>('/api/instances/:id/config/server.properties', async (req, reply) => {
+  app.get<{ Params: { id: string } }>('/api/instances/:id/config/server.properties', {
+    config: { ...filesAccess, fileContent: true },
+  }, async (req, reply) => {
     if (!getInstance(req.params.id)) return reply.code(404).send(panelErrorBody('server.files.instanceNotFound'));
     try {
       assertTextFileWithinLimit(req.params.id, 'server.properties');
@@ -313,7 +321,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
 
   app.put<{ Params: { id: string }; Body: Record<string, string> }>(
     '/api/instances/:id/config/server.properties',
-    { attachValidation: true, schema: { body: serverPropertiesBodySchema } },
+    { attachValidation: true, schema: { body: serverPropertiesBodySchema }, config: filesAccess },
     async (req, reply) => {
       const instance = getInstance(req.params.id);
       if (!instance) return reply.code(404).send(panelErrorBody('server.files.instanceNotFound'));

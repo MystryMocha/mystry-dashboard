@@ -1,9 +1,10 @@
 import type { SQLInputValue } from 'node:sqlite';
-import type { AuthUser, CreateUserInput, UpdateUserInput, UserSummary } from '@mystry/shared';
+import type { AuthUser, CreateUserInput, InstanceAccess, UpdateUserInput, UserSummary } from '@mystry/shared';
 import { nanoid } from 'nanoid';
 import { getDb, type UserRow } from '../db.js';
 import { nowIso } from '../utils/path.js';
 import { PanelError } from '../utils/errors.js';
+import { grantCounts, instanceScope } from './access-service.js';
 import { hashPassword, verifyPassword } from './password-hash.js';
 import { isWithinSessionDuration } from './session-duration-service.js';
 import { revokeUserSessions } from './session-revocation-service.js';
@@ -184,16 +185,22 @@ export function getSignedInAccount(
   return row && isWithinSessionDuration(user.iat, now) ? authUser(row) : null;
 }
 
-export function hasAdministratorAccess(userId: string): boolean {
+/**
+ * What the account behind a ticket may do with the instance now. A ticket outlives the request that issued it, so this is read
+ * again on every use: null once the account is disabled or deleted, must change its password, or holds no grant there.
+ */
+export function ticketHolderAccess(userId: string, instanceId: string): InstanceAccess | null {
   const row = getDb().prepare(`SELECT ${ACCOUNT_COLUMNS} FROM users WHERE id = ? AND disabled_at IS NULL`)
     .get(userId) as AccountRow | undefined;
-  return row !== undefined && accessDenial(authUser(row), 'admin') === null;
+  const account = row && authUser(row);
+  if (!account || accessDenial(account, 'signedIn') !== null) return null;
+  return instanceScope(account).accessTo(instanceId);
 }
 
 type SummaryRow = Pick<UserRow, 'id' | 'username' | 'role' | 'disabled_at' | 'must_change_password' | 'created_at'>;
 const SUMMARY_COLUMNS = 'id, username, role, disabled_at, must_change_password, created_at';
 
-function userSummary(row: SummaryRow): UserSummary {
+function userSummary(row: SummaryRow, counts = grantCounts()): UserSummary {
   return {
     id: row.id,
     username: row.username,
@@ -201,12 +208,21 @@ function userSummary(row: SummaryRow): UserSummary {
     disabled: row.disabled_at !== null,
     mustChangePassword: Boolean(row.must_change_password),
     createdAt: row.created_at,
+    grantCount: counts.get(row.id) ?? 0,
   };
 }
 
 export function listUsers(): UserSummary[] {
   const rows = getDb().prepare(`SELECT ${SUMMARY_COLUMNS} FROM users ORDER BY created_at, id`).all() as SummaryRow[];
-  return rows.map(userSummary);
+  const counts = grantCounts();
+  return rows.map((row) => userSummary(row, counts));
+}
+
+/** The 404 every account route answers for an id that names no account. */
+export function assertAccountExists(userId: string): void {
+  if (!getDb().prepare('SELECT 1 FROM users WHERE id = ?').get(userId)) {
+    throw new PanelError('server.users.notFound', undefined, { statusCode: 404 });
+  }
 }
 
 /**
@@ -234,7 +250,7 @@ export async function createUser(input: CreateUserInput, options: { beforeCommit
     throw new PanelError('server.users.usernameTaken', undefined, { statusCode: 409 });
   }
   const user: UserSummary = {
-    id: nanoid(12), username, role: input.role, disabled: false, mustChangePassword: true, createdAt: nowIso(),
+    id: nanoid(12), username, role: input.role, disabled: false, mustChangePassword: true, createdAt: nowIso(), grantCount: 0,
   };
   db.prepare('INSERT INTO users (id, username, password_hash, created_at, role, must_change_password) VALUES (?, ?, ?, ?, ?, 1)')
     .run(user.id, username, hash, user.createdAt, user.role);
@@ -249,17 +265,15 @@ const ANOTHER_ADMINISTRATOR_REMAINS = `EXISTS (SELECT 1 FROM users AS other
   WHERE other.role = 'admin' AND other.disabled_at IS NULL AND other.id <> users.id)`;
 
 /** An administrator changes their own account through POST /api/auth/password, or asks another administrator. */
-function assertOtherAccount(actorId: string, userId: string): void {
+export function assertOtherAccount(actorId: string, userId: string): void {
   if (actorId === userId) throw new PanelError('server.users.cannotChangeSelf', undefined, { statusCode: 409 });
 }
 
 /** A guarded write that changed nothing either missed the account or would have left no enabled administrator. */
 function changedAccount<Row>(row: Row | undefined, userId: string): Row {
   if (row) return row;
-  if (getDb().prepare('SELECT 1 FROM users WHERE id = ?').get(userId)) {
-    throw new PanelError('server.users.lastAdministrator', undefined, { statusCode: 409 });
-  }
-  throw new PanelError('server.users.notFound', undefined, { statusCode: 404 });
+  assertAccountExists(userId);
+  throw new PanelError('server.users.lastAdministrator', undefined, { statusCode: 409 });
 }
 
 export function updateUser(actorId: string, userId: string, input: UpdateUserInput): UserSummary {

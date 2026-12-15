@@ -75,7 +75,9 @@ export async function lanRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.get<{ Params: { id: string } }>('/api/instances/:id/lan', async (req, reply) => {
+  app.get<{ Params: { id: string } }>('/api/instances/:id/lan', {
+    config: { access: { instance: 'multiplayer.read' } },
+  }, async (req, reply) => {
     if (!getInstanceRow(req.params.id)) return reply.code(404).send(panelErrorBody('server.lan.instanceNotFound'));
     return describeInstanceLan(req.params.id);
   });
@@ -94,7 +96,9 @@ export async function lanRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  app.get<{ Params: { id: string } }>('/api/instances/:id/lan/friend', async (req, reply) => {
+  app.get<{ Params: { id: string } }>('/api/instances/:id/lan/friend', {
+    config: { access: { instance: 'multiplayer.friend' } },
+  }, async (req, reply) => {
     if (!getInstanceRow(req.params.id)) return reply.code(404).send(panelErrorBody('server.lan.instanceNotFound'));
     try {
       const body = renderLanFriendConfig(req.params.id);
