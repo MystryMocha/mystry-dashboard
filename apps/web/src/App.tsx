@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { matchRoutes, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { FolderDown, Globe, House, LayoutGrid, LogOut, Menu, MonitorSmartphone, PanelLeftClose, PanelLeftOpen, Rocket, Settings, Terminal, X } from 'lucide-react';
-import { useAuth } from './auth';
+import { useAuth, USER_ROLE_LABEL_KEYS } from './auth';
 import { useI18n, type MessageKey } from './i18n';
 import { BrandMark } from './components/BrandMark';
 import { LanguageToggle } from './components/LanguageToggle';
@@ -25,17 +25,25 @@ const ChangePasswordDialog = lazy(() =>
 /** Where signing in lands, and where old bookmarks and unknown paths lead. */
 const HOME_PATH = '/';
 
-/** The signed-in pages; both the routes and the preloading come from this list. */
-const PAGE_ROUTES = [
+type PageRoute = {
+  path: string;
+  page: ReturnType<typeof lazyPage>;
+  /** Only administrators see an entry to it. The server still decides what the page may load. */
+  adminOnly?: boolean;
+};
+
+/** The signed-in pages; the routes and the preloading come from this list, and the navigation reads adminOnly from it. */
+const PAGE_ROUTES: PageRoute[] = [
   { path: HOME_PATH, page: lazyPage(() => import('./pages/HomePage').then((m) => m.HomePage)) },
   { path: '/instances', page: lazyPage(() => import('./pages/DashboardPage').then((m) => m.DashboardPage)) },
   { path: '/instances/:id/*', page: lazyPage(() => import('./pages/InstancePage').then((m) => m.InstancePage)) },
-  { path: '/deploy', page: lazyPage(() => import('./pages/DeployPage').then((m) => m.DeployPage)) },
-  { path: '/import', page: lazyPage(() => import('./pages/ImportPage').then((m) => m.ImportPage)) },
+  { path: '/deploy', page: lazyPage(() => import('./pages/DeployPage').then((m) => m.DeployPage)), adminOnly: true },
+  { path: '/import', page: lazyPage(() => import('./pages/ImportPage').then((m) => m.ImportPage)), adminOnly: true },
   { path: '/multiplayer', page: lazyPage(() => import('./pages/MultiplayerPage').then((m) => m.MultiplayerPage)) },
   { path: '/settings', page: lazyPage(() => import('./pages/SettingsPage').then((m) => m.SettingsPage)) },
 ];
 const HOME_PAGE = PAGE_ROUTES.find((route) => route.path === HOME_PATH)!.page;
+const ADMIN_ONLY_PATHS = new Set(PAGE_ROUTES.filter((route) => route.adminOnly).map((route) => route.path));
 
 /** How long the splash waits in all for the first page's code; after that a stalled download shows the shell and its placeholder. */
 const FIRST_PAGE_HOLD_MS = 2000;
@@ -226,6 +234,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   const topbarToolsRef = useRef<HTMLDivElement>(null);
   const tabBarRef = useRef<HTMLElement>(null);
   const onInstancePage = /^\/instances\/[^/]+/.test(location.pathname);
+  const hasEntry = (path: string) => isAdmin || !ADMIN_ONLY_PATHS.has(path);
 
   const closeSidebar = useCallback((restoreFocus = true) => {
     mainRef.current?.removeAttribute('inert');
@@ -335,14 +344,18 @@ function Shell({ children }: { children: React.ReactNode }) {
             </NavLink>
           )}
 
-          <NavLink to="/deploy" className={navClass} data-label={t('nav.deploy')}>
-            <Rocket size={17} aria-hidden="true" />
-            <span>{t('nav.deploy')}</span>
-          </NavLink>
-          <NavLink to="/import" className={navClass} data-label={t('nav.import')}>
-            <FolderDown size={17} aria-hidden="true" />
-            <span>{t('nav.import')}</span>
-          </NavLink>
+          {hasEntry('/deploy') && (
+            <NavLink to="/deploy" className={navClass} data-label={t('nav.deploy')}>
+              <Rocket size={17} aria-hidden="true" />
+              <span>{t('nav.deploy')}</span>
+            </NavLink>
+          )}
+          {hasEntry('/import') && (
+            <NavLink to="/import" className={navClass} data-label={t('nav.import')}>
+              <FolderDown size={17} aria-hidden="true" />
+              <span>{t('nav.import')}</span>
+            </NavLink>
+          )}
           <NavLink to="/multiplayer" className={navClass} data-label={t('nav.multiplayer')}>
             <Globe size={17} aria-hidden="true" />
             <span>{t('nav.multiplayer')}</span>
@@ -354,7 +367,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             <div className="user-avatar" aria-hidden="true">{initial}</div>
             <div className="user-meta">
               <span className="user-name">{user?.username ?? 'admin'}</span>
-              <span className="user-role">{t(isAdmin ? 'shell.user.role' : 'shell.user.role.member')}</span>
+              <span className="user-role">{t(USER_ROLE_LABEL_KEYS[user?.role ?? 'member'])}</span>
             </div>
           </div>
           {/* Panel settings (language, appearance, session duration, download source, change password) are all on this page; the button stays selected while on the settings page. */}
@@ -444,14 +457,18 @@ function Shell({ children }: { children: React.ReactNode }) {
             <LayoutGrid size={21} aria-hidden="true" />
             <span>{t('shell.tabBar.instances')}</span>
           </NavLink>
-          <NavLink to="/deploy" className={tabClass}>
-            <Rocket size={21} aria-hidden="true" />
-            <span>{t('shell.tabBar.deploy')}</span>
-          </NavLink>
-          <NavLink to="/import" className={tabClass}>
-            <FolderDown size={21} aria-hidden="true" />
-            <span>{t('shell.tabBar.import')}</span>
-          </NavLink>
+          {hasEntry('/deploy') && (
+            <NavLink to="/deploy" className={tabClass}>
+              <Rocket size={21} aria-hidden="true" />
+              <span>{t('shell.tabBar.deploy')}</span>
+            </NavLink>
+          )}
+          {hasEntry('/import') && (
+            <NavLink to="/import" className={tabClass}>
+              <FolderDown size={21} aria-hidden="true" />
+              <span>{t('shell.tabBar.import')}</span>
+            </NavLink>
+          )}
           <NavLink to="/multiplayer" className={tabClass}>
             <Globe size={21} aria-hidden="true" />
             <span>{t('shell.tabBar.multiplayer')}</span>
@@ -477,8 +494,9 @@ function RequireAuth({ holdSplash, children }: { holdSplash: boolean; children: 
   }
   // Returned from the same place as the splash above, so the splash stays on screen instead of starting over.
   if (holdSplash) return <Splash />;
+  // Keyed by account: when another tab signs in as someone else, the open page and the task center start over.
   return (
-    <Shell>
+    <Shell key={user?.id}>
       <Suspense fallback={<PageLoading />}>{children}</Suspense>
     </Shell>
   );

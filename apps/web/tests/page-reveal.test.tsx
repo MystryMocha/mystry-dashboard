@@ -148,6 +148,7 @@ beforeEach(() => {
       : url === '/api/instances' ? []
       : url === '/api/tasks' ? { tasks: [] }
       : url === '/api/nodes' ? []
+      : url === '/api/users' ? [{ ...user, disabled: false, createdAt: '2026-11-01T00:00:00.000Z' }]
       : String(url).startsWith('/api/stats/overview') ? {
         range: '7d', from: '2026-11-19T12:00:00.000Z', to: '2026-11-26T12:00:00.000Z', bucketSeconds: 3600,
         processMetricsSupported: true, ioMetricsSupported: true, ioReadFailed: { network: false, disk: false }, buckets: [], runs: [],

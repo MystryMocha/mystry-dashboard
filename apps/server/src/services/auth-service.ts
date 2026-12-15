@@ -1,5 +1,5 @@
 import type { SQLInputValue } from 'node:sqlite';
-import type { AuthUser } from '@mystry/shared';
+import type { AuthUser, CreateUserInput, UpdateUserInput, UserSummary } from '@mystry/shared';
 import { nanoid } from 'nanoid';
 import { getDb, type UserRow } from '../db.js';
 import { nowIso } from '../utils/path.js';
@@ -51,26 +51,31 @@ export function needsSetup(): boolean {
   return row.c === 0;
 }
 
+function validUsername(username: string): string {
+  const trimmed = username.trim();
+  if (trimmed.length < USERNAME_MIN_LENGTH) {
+    throw new PanelError('server.auth.usernameTooShort', { min: USERNAME_MIN_LENGTH }, { statusCode: 400 });
+  }
+  if (trimmed.length > USERNAME_MAX_LENGTH) {
+    throw new PanelError('server.auth.usernameTooLong', { max: USERNAME_MAX_LENGTH }, { statusCode: 400 });
+  }
+  return trimmed;
+}
+
 function assertValidPassword(password: string): void {
   if (password.length < PASSWORD_MIN_LENGTH) {
-    throw new PanelError('server.auth.passwordTooShort', { min: PASSWORD_MIN_LENGTH });
+    throw new PanelError('server.auth.passwordTooShort', { min: PASSWORD_MIN_LENGTH }, { statusCode: 400 });
   }
   if (password.length > PASSWORD_MAX_LENGTH) {
-    throw new PanelError('server.auth.passwordTooLong', { max: PASSWORD_MAX_LENGTH });
+    throw new PanelError('server.auth.passwordTooLong', { max: PASSWORD_MAX_LENGTH }, { statusCode: 400 });
   }
   if (Buffer.byteLength(password, 'utf8') > BCRYPT_MAX_BYTES) {
-    throw new PanelError('server.auth.passwordTooManyBytes', { max: BCRYPT_MAX_BYTES });
+    throw new PanelError('server.auth.passwordTooManyBytes', { max: BCRYPT_MAX_BYTES }, { statusCode: 400 });
   }
 }
 
 export async function setupAdmin(username: string, password: string): Promise<SessionUser> {
-  const normalizedUsername = username.trim();
-  if (normalizedUsername.length < USERNAME_MIN_LENGTH) {
-    throw new PanelError('server.auth.usernameTooShort', { min: USERNAME_MIN_LENGTH });
-  }
-  if (normalizedUsername.length > USERNAME_MAX_LENGTH) {
-    throw new PanelError('server.auth.usernameTooLong', { max: USERNAME_MAX_LENGTH });
-  }
+  const normalizedUsername = validUsername(username);
   assertValidPassword(password);
 
   const id = nanoid(12);
@@ -109,10 +114,15 @@ export async function verifyLogin(username: string, password: string): Promise<S
  * Every password change after setup goes through here. The version bump invalidates the account's JWTs; tickets and open
  * consoles outlive that check, so they are revoked as well.
  */
-function storePassword<Row extends { id: string }>(hash: string, clauses: string, ...params: SQLInputValue[]): Row | undefined {
+function storePassword<Row extends { id: string }>(
+  hash: string,
+  mustChangePassword: boolean,
+  clauses: string,
+  ...params: SQLInputValue[]
+): Row | undefined {
   const row = getDb()
-    .prepare(`UPDATE users SET password_hash = ?, must_change_password = 0, token_version = token_version + 1${clauses}`)
-    .get(hash, ...params) as Row | undefined;
+    .prepare(`UPDATE users SET password_hash = ?, must_change_password = ?, token_version = token_version + 1${clauses}`)
+    .get(hash, mustChangePassword ? 1 : 0, ...params) as Row | undefined;
   if (row) revokeUserSessions(row.id);
   return row;
 }
@@ -131,7 +141,7 @@ export async function changePassword(userId: string, currentPassword: string, ne
   const hash = await hashPassword(newPassword, 10);
   // Hashing yields the event loop, so the write re-checks the old hash, disabled_at and must_change_password: a concurrent
   // change wins over this one.
-  const updated = storePassword<AccountRow>(hash, ` WHERE id = ? AND password_hash = ? AND disabled_at IS NULL
+  const updated = storePassword<AccountRow>(hash, false, ` WHERE id = ? AND password_hash = ? AND disabled_at IS NULL
     AND NOT (must_change_password AND ?) RETURNING ${ACCOUNT_COLUMNS}`, userId, row.password_hash, unchanged ? 1 : 0);
   if (!updated) {
     const required = db.prepare('SELECT 1 FROM users WHERE id = ? AND password_hash = ? AND disabled_at IS NULL AND must_change_password')
@@ -149,7 +159,7 @@ export async function changePassword(userId: string, currentPassword: string, ne
 export async function resetAdminPassword(password: string): Promise<{ username: string }> {
   assertValidPassword(password);
   const hash = await hashPassword(password, 10);
-  const row = storePassword<Pick<UserRow, 'id' | 'username'>>(hash, `, role = 'admin', disabled_at = NULL WHERE id = (
+  const row = storePassword<Pick<UserRow, 'id' | 'username'>>(hash, false, `, role = 'admin', disabled_at = NULL WHERE id = (
     SELECT id FROM users ORDER BY role <> 'admin', disabled_at IS NOT NULL, created_at, id LIMIT 1
   ) RETURNING id, username`);
   if (!row) throw new PanelError('server.auth.noAdministrator', undefined, { statusCode: 409 });
@@ -178,4 +188,112 @@ export function hasAdministratorAccess(userId: string): boolean {
   const row = getDb().prepare(`SELECT ${ACCOUNT_COLUMNS} FROM users WHERE id = ? AND disabled_at IS NULL`)
     .get(userId) as AccountRow | undefined;
   return row !== undefined && accessDenial(authUser(row), 'admin') === null;
+}
+
+type SummaryRow = Pick<UserRow, 'id' | 'username' | 'role' | 'disabled_at' | 'must_change_password' | 'created_at'>;
+const SUMMARY_COLUMNS = 'id, username, role, disabled_at, must_change_password, created_at';
+
+function userSummary(row: SummaryRow): UserSummary {
+  return {
+    id: row.id,
+    username: row.username,
+    role: row.role,
+    disabled: row.disabled_at !== null,
+    mustChangePassword: Boolean(row.must_change_password),
+    createdAt: row.created_at,
+  };
+}
+
+export function listUsers(): UserSummary[] {
+  const rows = getDb().prepare(`SELECT ${SUMMARY_COLUMNS} FROM users ORDER BY created_at, id`).all() as SummaryRow[];
+  return rows.map(userSummary);
+}
+
+/**
+ * Two names that look the same in the list must not both exist: compatibility forms, composed and decomposed accents,
+ * invisible format characters such as U+200B and letter case all fold away.
+ */
+function foldUsername(name: string): string {
+  // Format characters go first so they cannot keep an accent from composing, and the second NFKC recomposes what
+  // lowercasing leaves apart (J with a combining caron lowercases to j with the caron, which composes to \u01F0).
+  return name.replace(/\p{Cf}/gu, '').normalize('NFKC').toLowerCase().normalize('NFKC');
+}
+
+/** `beforeCommit` runs once the password is hashed, right before the account is written. */
+export async function createUser(input: CreateUserInput, options: { beforeCommit?: () => void } = {}): Promise<UserSummary> {
+  const username = validUsername(input.username);
+  assertValidPassword(input.password);
+  const hash = await hashPassword(input.password, 10);
+  options.beforeCommit?.();
+  // Nothing awaits from here to the insert, so two creates cannot both pass the check. The comparison runs in JavaScript
+  // because SQLite's lower() and NOCASE leave letters outside ASCII as they are.
+  const db = getDb();
+  const folded = foldUsername(username);
+  const names = db.prepare('SELECT username FROM users').all() as Pick<UserRow, 'username'>[];
+  if (names.some(row => foldUsername(row.username) === folded)) {
+    throw new PanelError('server.users.usernameTaken', undefined, { statusCode: 409 });
+  }
+  const user: UserSummary = {
+    id: nanoid(12), username, role: input.role, disabled: false, mustChangePassword: true, createdAt: nowIso(),
+  };
+  db.prepare('INSERT INTO users (id, username, password_hash, created_at, role, must_change_password) VALUES (?, ?, ?, ?, ?, 1)')
+    .run(user.id, username, hash, user.createdAt, user.role);
+  return user;
+}
+
+/**
+ * Condition of every write to another account, inside the write itself: two administrators disabling each other at the same
+ * moment cannot both succeed and leave no enabled administrator.
+ */
+const ANOTHER_ADMINISTRATOR_REMAINS = `EXISTS (SELECT 1 FROM users AS other
+  WHERE other.role = 'admin' AND other.disabled_at IS NULL AND other.id <> users.id)`;
+
+/** An administrator changes their own account through POST /api/auth/password, or asks another administrator. */
+function assertOtherAccount(actorId: string, userId: string): void {
+  if (actorId === userId) throw new PanelError('server.users.cannotChangeSelf', undefined, { statusCode: 409 });
+}
+
+/** A guarded write that changed nothing either missed the account or would have left no enabled administrator. */
+function changedAccount<Row>(row: Row | undefined, userId: string): Row {
+  if (row) return row;
+  if (getDb().prepare('SELECT 1 FROM users WHERE id = ?').get(userId)) {
+    throw new PanelError('server.users.lastAdministrator', undefined, { statusCode: 409 });
+  }
+  throw new PanelError('server.users.notFound', undefined, { statusCode: 404 });
+}
+
+export function updateUser(actorId: string, userId: string, input: UpdateUserInput): UserSummary {
+  assertOtherAccount(actorId, userId);
+  const db = getDb();
+  const before = db.prepare('SELECT role FROM users WHERE id = ?').get(userId) as Pick<UserRow, 'role'> | undefined;
+  const disabled = input.disabled === undefined ? null : Number(input.disabled);
+  // Disabling also bumps the token version: disabled_at alone blocks the account's JWTs only until it is enabled again.
+  const row = changedAccount(db.prepare(`UPDATE users SET role = COALESCE(?, role),
+      disabled_at = CASE ? WHEN 1 THEN COALESCE(disabled_at, ?) WHEN 0 THEN NULL ELSE disabled_at END,
+      token_version = token_version + ?
+    WHERE id = ? AND ${ANOTHER_ADMINISTRATOR_REMAINS} RETURNING ${SUMMARY_COLUMNS}`)
+    .get(input.role ?? null, disabled, nowIso(), input.disabled ? 1 : 0, userId) as SummaryRow | undefined, userId);
+  // A new role applies from the next request on; tickets and open consoles outlive that check.
+  if (input.disabled || row.role !== before?.role) revokeUserSessions(userId);
+  return userSummary(row);
+}
+
+/** The account has to choose a new password at its next sign-in. `beforeCommit` runs once the password is hashed. */
+export async function resetUserPassword(
+  actorId: string,
+  userId: string,
+  password: string,
+  options: { beforeCommit?: () => void } = {},
+): Promise<void> {
+  assertOtherAccount(actorId, userId);
+  assertValidPassword(password);
+  const hash = await hashPassword(password, 10);
+  options.beforeCommit?.();
+  changedAccount(storePassword(hash, true, ` WHERE id = ? AND ${ANOTHER_ADMINISTRATOR_REMAINS} RETURNING id`, userId), userId);
+}
+
+export function deleteUser(actorId: string, userId: string): void {
+  assertOtherAccount(actorId, userId);
+  changedAccount(getDb().prepare(`DELETE FROM users WHERE id = ? AND ${ANOTHER_ADMINISTRATOR_REMAINS} RETURNING id`).get(userId), userId);
+  revokeUserSessions(userId);
 }

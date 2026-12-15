@@ -44,8 +44,18 @@ import type {
   TaskInfo,
   TaskListResult,
   TextFileSaveRequest,
+  CreateUserInput,
+  ResetPasswordInput,
+  UpdateUserInput,
+  UserSummary,
 } from '@mystry/shared';
-import { isInstanceStopPendingResult, isServerMessageKey, type PanelMessage, type PanelMessageParams } from '@mystry/shared';
+import {
+  isInstanceStopPendingResult,
+  isServerMessageKey,
+  type PanelMessage,
+  type PanelMessageParams,
+  type ServerMessageKey,
+} from '@mystry/shared';
 import { isAbortError } from './errors';
 import { t } from './i18n';
 
@@ -58,6 +68,11 @@ export function getToken(): string | null {
 export function setToken(token: string | null): void {
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
+}
+
+/** Whether another tab changed the token; a null key means that tab cleared all of storage. */
+export function isTokenStorageEvent(event: StorageEvent): boolean {
+  return event.key === TOKEN_KEY || event.key === null;
 }
 
 export class ApiError extends Error {
@@ -82,6 +97,15 @@ function responseMessage(data: unknown): PanelMessage | undefined {
 
 /** Session-expired event: auth.tsx listens for it, clears the user and redirects back to the login page automatically. */
 export const UNAUTHORIZED_EVENT = 'mystry:unauthorized';
+
+/** Account-changed event: auth.tsx listens for it and reads the signed-in user again, since the role or the password state changed on the server. */
+export const FORBIDDEN_EVENT = 'mystry:forbidden';
+
+/** Other 403s (such as server.system.remoteNodeCreationDisabled) are about the request, not the account, so they are matched by key. */
+const ACCOUNT_CHANGED_KEYS: ReadonlySet<ServerMessageKey> = new Set([
+  'server.auth.passwordChangeRequired',
+  'server.common.forbidden',
+]);
 
 /** A 401 on these paths is a business result (such as a wrong password) and must not be handled as an expired session. */
 const AUTH_EXEMPT_PATHS = ['/api/auth/login', '/api/auth/setup', '/api/auth/status'];
@@ -122,11 +146,15 @@ export async function api<T>(
 
   if (!res.ok) {
     if (res.status === 401) handleUnauthorized(path, token);
+    const messageI18n = responseMessage(data);
+    if (res.status === 403 && messageI18n && ACCOUNT_CHANGED_KEYS.has(messageI18n.key)) {
+      window.dispatchEvent(new CustomEvent(FORBIDDEN_EVENT));
+    }
     const message =
       typeof data === 'object' && data && 'error' in data
         ? String((data as { error: string }).error)
         : t('request.failed', { status: String(res.status) });
-    throw new ApiError(res.status, message, responseMessage(data));
+    throw new ApiError(res.status, message, messageI18n);
   }
 
   return data as T;
@@ -449,6 +477,29 @@ export async function saveSessionDuration(duration: SessionDuration) {
   const result = await api<UpdateSessionDurationResult>('/api/auth/session-duration', { method: 'PUT', json: { duration } });
   setToken(result.token);
   return result;
+}
+
+/** Every account, oldest first; administrators only. */
+export async function listUsers(): Promise<UserSummary[]> {
+  return api<UserSummary[]>('/api/users');
+}
+
+export async function createUser(input: CreateUserInput): Promise<UserSummary> {
+  return api<UserSummary>('/api/users', { method: 'POST', json: input });
+}
+
+/** Disabling signs the account out everywhere at once; an administrator cannot change their own account here. */
+export async function updateUser(id: string, input: UpdateUserInput): Promise<UserSummary> {
+  return api<UserSummary>(`/api/users/${encodeURIComponent(id)}`, { method: 'PATCH', json: input });
+}
+
+/** Signs the account out everywhere; it must choose its own password at the next sign-in. */
+export async function resetUserPassword(id: string, input: ResetPasswordInput): Promise<{ ok: true }> {
+  return api<{ ok: true }>(`/api/users/${encodeURIComponent(id)}/password`, { method: 'POST', json: input });
+}
+
+export async function deleteUser(id: string): Promise<{ ok: true }> {
+  return api<{ ok: true }>(`/api/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
 /** Status of accessing the panel from other devices: interfaces, URLs, security options and the panel's built-in network. Interfaces are re-enumerated on every read. */

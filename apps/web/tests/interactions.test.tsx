@@ -126,6 +126,7 @@ beforeEach(() => {
       : String(url).startsWith('/api/stats/overview') ? { ...statsOverviewSample, range: new URL(String(url), 'http://localhost').searchParams.get('range') || '7d' }
       : url === '/api/tasks' ? { tasks: [{ id: 'task', type: 'import', status: 'running', progress: 30, createdAt: new Date().toISOString() }] }
       : url === '/api/nodes' ? []
+      : url === '/api/users' ? [{ id: 'tester', username: '测试员', role: 'admin', disabled: false, mustChangePassword: false, createdAt: '2026-09-01T00:00:00.000Z' }]
       : url === '/api/system/download-source' ? { source: 'official' }
       : url === '/api/auth/session-duration' ? { duration: '12h' }
       : url === '/api/system/panel-info' ? { host: '127.0.0.1', port: 3000, dataDir: '/srv/mystry/data', backupDir: '/srv/mystry/data/backups', configPath: '/srv/mystry/config/panel.env', maxTextFileBytes: 1_048_576 }

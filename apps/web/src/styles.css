@@ -1193,6 +1193,11 @@ input[type='radio'] {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* A whole row that is one button, such as an entry that opens a dialog. The focus ring is drawn inside, since the group clips its edges. */
+.list-row-button { width: 100%; align-items: center; gap: 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.list-row-button:hover { background: var(--fill-2); }
+.list-row-button:focus-visible { outline-offset: -3px; }
+.list-row-button-icon { flex-shrink: 0; color: var(--label-2); }
 
 .config-row-text .list-row-control,
 .config-row-select .list-row-control { flex: 0 1 280px; }
@@ -2896,10 +2901,6 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.3); animation: fade-in 0.2s var(-
 .remote-advanced { display: flex; flex-direction: column; gap: 8px; }
 .remote-cert[open] > *:not(summary),
 .remote-advanced[open] > *:not(summary) { margin-top: 8px; }
-.remote-entry-row { width: 100%; align-items: center; gap: 12px; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.remote-entry-row:hover { background: var(--fill-2); }
-.remote-entry-icon { flex-shrink: 0; color: var(--label-2); }
-.remote-entry-chevron { flex-shrink: 0; color: var(--label-2); }
 .is-spinning { animation: spin 0.9s linear infinite; }
 
 /* Start failure reason notice: the title, description and action buttons are stacked vertically */
@@ -3359,6 +3360,15 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.3); animation: fade-in 0.2s var(-
 /* A path is far longer than one row, so it goes under the name, left-aligned, still starting from the same left edge after wrapping. */
 .settings-path-row { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: center; gap: 2px; }
 .settings-path-row .settings-path { text-align: start; }
+/* Accounts: the tags and the menu stay beside the name at any width. A long name wraps, and two tags stack before the name gets narrower than 6em. */
+.users-row { flex-wrap: nowrap; gap: 12px; }
+.users-row .list-row-text { flex: 1 1 0; min-width: 6em; }
+.users-row .list-row-control { flex: 0 1 auto; min-width: auto; gap: 6px; }
+.users-row .action-menu-trigger { --btn-bg: transparent; --btn-fg: var(--label-2); --btn-edge: none; }
+.users-name { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.users-username { min-width: 0; overflow-wrap: anywhere; }
+.users-self { font-size: var(--text-small); font-weight: 400; color: var(--label-2); }
+.users-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; }
 
 @container page (min-width: 820px) {
   /* Two columns: the group name on the left, inset surface panels on the right. */

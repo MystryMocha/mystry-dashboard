@@ -5,6 +5,7 @@ import loginMessages from './login';
 import dashboardMessages from './dashboard';
 import homeMessages from './home';
 import settingsMessages from './settings';
+import usersMessages from './users';
 import deployMessages from './deploy';
 import importMessages from './import';
 import jvmMessages from './jvm';
@@ -25,6 +26,7 @@ export default {
   ...dashboardMessages,
   ...homeMessages,
   ...settingsMessages,
+  ...usersMessages,
   ...deployMessages,
   ...importMessages,
   ...jvmMessages,

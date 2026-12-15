@@ -4,13 +4,19 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
-import type { AuthSetupStatus, AuthUser } from '@mystry/shared';
-import { api, ApiError, getToken, setToken, UNAUTHORIZED_EVENT } from './api';
+import type { AuthSetupStatus, AuthUser, UserRole } from '@mystry/shared';
+import { api, ApiError, FORBIDDEN_EVENT, getToken, isTokenStorageEvent, setToken, UNAUTHORIZED_EVENT } from './api';
 import { errorMessage } from './errors';
-import { useI18n } from './i18n';
+import { useI18n, type MessageKey } from './i18n';
+
+export const USER_ROLE_LABEL_KEYS: Record<UserRole, MessageKey> = {
+  admin: 'shell.user.role',
+  member: 'shell.user.role.member',
+};
 
 type AuthState = {
   user: AuthUser | null;
@@ -24,6 +30,8 @@ type AuthState = {
   setup: (username: string, password: string, setupToken: string) => Promise<void>;
   logout: () => void;
   refresh: () => Promise<void>;
+  /** Reads the signed-in user again without the splash, so the open page stays mounted. */
+  syncUser: () => Promise<void>;
   /** Swaps in a reissued token and its user. */
   setSignedIn: (token: string, user: AuthUser) => void;
 };
@@ -85,6 +93,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, []);
 
+  // Several requests refused at once share one read per token.
+  const syncing = useRef<{ token: string; done: Promise<void> } | null>(null);
+  const syncUser = useCallback((): Promise<void> => {
+    const token = getToken();
+    if (!token) {
+      setUser(null);
+      return Promise.resolve();
+    }
+    if (syncing.current?.token === token) return syncing.current.done;
+    const done = (async () => {
+      try {
+        const me = await api<{ user: AuthUser }>('/api/auth/me');
+        // A sign-out or another account's sign-in while the request was out makes this answer stale.
+        if (getToken() !== token) return;
+        setUser(me.user);
+        // Another tab may have finished the first-run setup while this one still showed it.
+        setNeedsSetup(false);
+        // The server answered, so a connection error from an earlier status check no longer applies after a sign-out.
+        setStatusError(null);
+      } catch {
+        // A 401 goes through UNAUTHORIZED_EVENT; any other failure, such as being offline, keeps the user signed in.
+      } finally {
+        if (syncing.current?.token === token) syncing.current = null;
+      }
+    })();
+    syncing.current = { token, done };
+    return done;
+  }, []);
+
+  // The role or the password state changed on the server, or another tab signed in or out, or this tab was in the background meanwhile.
+  useEffect(() => {
+    const onForbidden = () => void syncUser();
+    const onStorage = (event: StorageEvent) => {
+      if (isTokenStorageEvent(event)) void syncUser();
+    };
+    const onVisibilityChange = () => {
+      if (!document.hidden) void syncUser();
+    };
+    window.addEventListener(FORBIDDEN_EVENT, onForbidden);
+    window.addEventListener('storage', onStorage);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.removeEventListener(FORBIDDEN_EVENT, onForbidden);
+      window.removeEventListener('storage', onStorage);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [syncUser]);
+
   const login = useCallback(async (username: string, password: string) => {
     const res = await api<{ token: string; user: AuthUser }>('/api/auth/login', {
       method: 'POST',
@@ -130,9 +186,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setup,
       logout,
       refresh,
+      syncUser,
       setSignedIn,
     }),
-    [user, loading, needsSetup, statusError, login, setup, logout, refresh, setSignedIn],
+    [user, loading, needsSetup, statusError, login, setup, logout, refresh, syncUser, setSignedIn],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

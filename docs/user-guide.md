@@ -44,7 +44,7 @@ The interface follows Apple's design style: a **sidebar** on the left and the **
 | Quick Deploy | `/deploy` | Downloads and installs a core from the official source |
 | Import Server | `/import` | Turns an uploaded server folder or zip, or a folder copied into imports, into an instance |
 | Multiplayer | `/multiplayer` | Opens an instance's game port to friends, through your own frp server or a virtual LAN |
-| Panel Settings (the gear at the bottom left) | `/settings` | **This Device**: language and appearance, for this browser only. **Panel**: sign-in duration, download source and Open on Another Device, for every device that signs in. **Instances**: [Restart After a Crash](#restart-after-a-crash), for every instance. **Account**: change the password or sign out. **Panel Info**: the version, listening address, data folder, backup folder and config file location, read-only; to change them, edit the config file and restart the panel |
+| Panel Settings (the gear at the bottom left) | `/settings` | **This Device**: language and appearance, for this browser only. **Panel**: sign-in duration, download source and Open on Another Device, for every device that signs in. **Instances**: [Restart After a Crash](#restart-after-a-crash), for every instance. **Account**: change the password or sign out. **Users**: add, disable and delete accounts, and reset their passwords; see [Users](#users). **Panel Info**: the version, listening address, data folder, backup folder and config file location, read-only; to change them, edit the config file and restart the panel |
 | Task Center (top right) | — | Slides in from the right with recent deploy and import tasks, and keeps updating after you leave the deploy page until each task completes or fails. The number on the button counts tasks in progress and is hidden when none are running. A task you cancelled shows as "Cancelled" |
 | Language (top right) | — | Choose **Auto / English / 简体中文 / 繁體中文**. With Auto, the panel follows your browser language: Traditional Chinese (Taiwan, Hong Kong, Macau) shows 繁體中文, other Chinese shows 简体中文, and every other language shows English. The choice is saved in this browser and can also be changed at the top right of the sign-in page or in Panel Settings |
 | Appearance (top right) | — | Choose the **Auto / Light / Dark** appearance (Auto follows the system). The choice is saved in this browser and can also be changed in Panel Settings |
@@ -60,7 +60,7 @@ At tablet width (1024 pixels and below), the sidebar collapses into "Open naviga
 
 ## Sign-In and Account
 
-On the first run through the launcher, the administrator `admin` is created automatically with a random password, and both are shown in the launcher window. When you run the panel by hand, you create the administrator yourself; see [Set Up Administrator](getting-started.md#set-up-administrator) for the steps. The current version allows only one administrator; once it exists, no second account can be registered.
+On the first run through the launcher, the administrator `admin` is created automatically with a random password, and both are shown in the launcher window. When you run the panel by hand, you create the administrator yourself; see [Set Up Administrator](getting-started.md#set-up-administrator) for the steps. Accounts for other people are added afterwards under **Panel Settings**; see [Users](#users).
 
 ### Signing In
 
@@ -68,6 +68,16 @@ On the first run through the launcher, the administrator `admin` is created auto
 - The sign-in is saved in the current browser and expires after 12 hours by default. After it expires, or after you clear site data, you must sign in again. To change how long it lasts, see [Sign-In Duration](#sign-in-duration).
 - To change your password, click the gear at the bottom left to open **Panel Settings**, click **Change Password** under **Account**, then enter your current password and a new one (at least 12 characters).
 - Changing the password signs out every other browser and device at once; they must sign in again with the new password. The page where you changed it stays signed in, and an open console reconnects automatically.
+
+### Users
+
+Administrators manage the panel's accounts on the **Panel Settings** page, under **Users**. Every account is an administrator with full access.
+
+- **New User** → enter a username (2 to 64 characters) and an initial password (at least 12 characters) → **Create**. Hand the password over in private. At the first sign-in, the new account must choose its own password before it can use the panel.
+- The **⋯** menu on each row offers **Reset Password**, **Disable** (**Enable** for a disabled account) and **Delete**. After a reset, the account chooses its own password at the next sign-in, as a new account does.
+- Disabling, deleting or resetting the password of an account signs it out on every device at once and closes its open consoles. A disabled account cannot sign in until it is enabled again. A deleted account cannot be restored.
+- Your own row has no menu. Change your own password under **Account**; disabling or deleting your account takes another administrator. The panel always keeps at least one enabled administrator.
+- Usernames must differ in more than letter case: `Alice` and `alice` cannot both exist. Signing in still takes the username exactly as it was created.
 
 ### Sign-In Duration
 
@@ -491,7 +501,7 @@ If there's no notice:
 
 ### You Forgot the Administrator Password
 
-While the panel is running, run the `reset-password` command on the computer that runs the panel: `.\mdash.cmd reset-password` on Windows, and on Linux `./mdash reset-password` for the portable build or `./mdash.sh reset-password` for the source build. On Windows you can also double-click `mdash.cmd` and choose **Reset the administrator password** in the menu; the sign-in page gives the same pointer. The window shows a new random password, only once. Run it directly in a terminal window: if its output is redirected to a file or piped, the command refuses and the old password stays valid. After signing in, open **Panel Settings** (the gear at the bottom left) and click **Change Password** to set your own.
+While the panel is running, run the `reset-password` command on the computer that runs the panel: `.\mdash.cmd reset-password` on Windows, and on Linux `./mdash reset-password` for the portable build or `./mdash.sh reset-password` for the source build. On Windows you can also double-click `mdash.cmd` and choose **Reset the administrator password** in the menu; the sign-in page gives the same pointer. The window shows the username and a new random password, only once. With several administrators, the command resets the one created first that is not disabled; another administrator can also reset your password under [Users](#users). Run it directly in a terminal window: if its output is redirected to a file or piped, the command refuses and the old password stays valid. After signing in, open **Panel Settings** (the gear at the bottom left) and click **Change Password** to set your own.
 
 Resetting the password signs out every browser and device, including the ones you're using. Open the panel again and sign in with the new password.
 

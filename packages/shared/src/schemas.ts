@@ -194,8 +194,8 @@ export const loginBodySchema = {
   },
 } as const;
 
-/** Password length rules are validated by the server; this only blocks oversized input, so users get to see the specific length hint. */
-const newPasswordSchema = { type: 'string', maxLength: 1024 } as const;
+/** Length rules for a new username or password are validated by the server; this only blocks oversized input, so users get to see the specific length hint. */
+const newCredentialSchema = { type: 'string', maxLength: 1024 } as const;
 
 export const changePasswordBodySchema = {
   type: 'object',
@@ -203,7 +203,7 @@ export const changePasswordBodySchema = {
   required: ['currentPassword', 'newPassword'],
   properties: {
     currentPassword: { type: 'string', minLength: 1, maxLength: 128 },
-    newPassword: newPasswordSchema,
+    newPassword: newCredentialSchema,
   },
 } as const;
 
@@ -212,7 +212,31 @@ export const resetPasswordBodySchema = {
   additionalProperties: false,
   required: ['password'],
   properties: {
-    password: newPasswordSchema,
+    password: newCredentialSchema,
+  },
+} as const;
+
+/** Only 'admin' for now: 'member' opens up once accounts can be granted instances, since a member without grants could do nothing. */
+const ASSIGNABLE_ROLE_ENUM = ['admin'] as const;
+
+export const createUserBodySchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['username', 'password', 'role'],
+  properties: {
+    username: newCredentialSchema,
+    password: newCredentialSchema,
+    role: { type: 'string', enum: [...ASSIGNABLE_ROLE_ENUM] },
+  },
+} as const;
+
+export const updateUserBodySchema = {
+  type: 'object',
+  additionalProperties: false,
+  minProperties: 1,
+  properties: {
+    role: { type: 'string', enum: [...ASSIGNABLE_ROLE_ENUM] },
+    disabled: { type: 'boolean' },
   },
 } as const;
 

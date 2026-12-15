@@ -12,6 +12,7 @@ import backupsMessages from './server/backups';
 import frpMessages from './server/frp';
 import lanMessages from './server/lan';
 import remoteAccessMessages from './server/remote-access';
+import usersMessages from './server/users';
 import type en from '../en/server';
 
 export default {
@@ -28,4 +29,5 @@ export default {
   ...frpMessages,
   ...lanMessages,
   ...remoteAccessMessages,
+  ...usersMessages,
 } satisfies Record<keyof typeof en, string>;

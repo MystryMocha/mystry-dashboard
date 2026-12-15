@@ -2,12 +2,13 @@ import { lazy, Suspense, useEffect, useId, useState } from 'react';
 import { ChevronRight, LogOut } from 'lucide-react';
 import type { PanelInfo } from '@mystry/shared';
 import { getPanelInfo } from '../api';
-import { useAuth } from '../auth';
+import { useAuth, USER_ROLE_LABEL_KEYS } from '../auth';
 import { AutoRestartRows } from '../components/AutoRestartRows';
 import { ChangePasswordDialog } from '../components/ChangePasswordDialog';
 import { DownloadSourceRow } from '../components/DownloadSourceSection';
 import { PageHeader } from '../components/PageHeader';
 import { SessionDurationRow } from '../components/SessionDurationRow';
+import { UsersSection } from '../components/UsersSection';
 import { errorMessage } from '../errors';
 import {
   getLocalePreference,
@@ -238,12 +239,12 @@ export function SettingsPage() {
         <div className="list-group">
           <SessionDurationRow />
           <DownloadSourceRow />
-          <button type="button" className="list-row remote-entry-row" onClick={() => setRemoteAccessOpen(true)}>
+          <button type="button" className="list-row list-row-button" onClick={() => setRemoteAccessOpen(true)}>
             <span className="list-row-text">
               <span className="list-row-title">{t('remoteAccess.entry')}</span>
               <span className="list-row-desc">{t('remoteAccess.entry.desc')}</span>
             </span>
-            <ChevronRight size={16} aria-hidden="true" className="remote-entry-chevron" />
+            <ChevronRight size={16} aria-hidden="true" className="list-row-button-icon" />
           </button>
         </div>
       </SettingsSection>
@@ -259,7 +260,7 @@ export function SettingsPage() {
           <div className="list-row">
             <div className="list-row-text">
               <span className="list-row-title">{user?.username ?? 'admin'}</span>
-              <span className="list-row-desc">{t(isAdmin ? 'shell.user.role' : 'shell.user.role.member')}</span>
+              <span className="list-row-desc">{t(USER_ROLE_LABEL_KEYS[user?.role ?? 'member'])}</span>
             </div>
             <div className="list-row-control">
               <button className="btn" type="button" onClick={logout}>
@@ -281,6 +282,12 @@ export function SettingsPage() {
           </div>
         </div>
       </SettingsSection>
+
+      {isAdmin && (
+        <SettingsSection title={t('users.title')}>
+          <UsersSection />
+        </SettingsSection>
+      )}
 
       <PanelInfoSection />
 

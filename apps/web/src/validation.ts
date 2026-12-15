@@ -52,6 +52,18 @@ export function utf8Length(value: string): number {
   return new TextEncoder().encode(value).length;
 }
 
+// Same as the server's username rules: 2–64 characters after trimming.
+const USERNAME_MIN = 2;
+const USERNAME_MAX = 64;
+
+/** Gives the reason when the username is filled in but does not comply; an empty username only disables the button, without reporting early. */
+export function usernameIssue(username: string): Issue | null {
+  const name = username.trim();
+  if (name && charCount(name) < USERNAME_MIN) return { key: 'server.auth.usernameTooShort', params: { min: USERNAME_MIN } };
+  if (charCount(name) > USERNAME_MAX) return { key: 'server.auth.usernameTooLong', params: { max: USERNAME_MAX } };
+  return null;
+}
+
 // Same as the server's admin password rules: 12–128 characters, and no more than the 72 bytes bcrypt actually uses (about 24 Chinese characters).
 export const PASSWORD_MIN = 12;
 const PASSWORD_MAX = 128;

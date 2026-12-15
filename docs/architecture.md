@@ -87,7 +87,7 @@ In the portable package, `mdash.cmd` and `mdash` only invoke the bundled Node; t
 ### Entry `apps/server/src/index.ts`
 
 - Registers CORS, JWT, multipart, WebSocket and static assets (`frontend-assets.ts`: serves the `.br` / `.gz` precompressed copies generated at build time, caches `/assets/*` long-term, and revalidates `index.html` on every request).
-- Mounts routes: `auth`, `instances`, `files`, `backups`, `cores`, `console`, `system`, `stats`, `nodes`, `frp`, `lan`, `launcher`.
+- Mounts routes: `auth`, `users`, `instances`, `files`, `backups`, `cores`, `console`, `system`, `stats`, `nodes`, `frp`, `lan`, `launcher`.
 - Health check: `GET /api/health`.
 
 ### Route Layer `apps/server/src/routes/`
@@ -95,6 +95,7 @@ In the portable package, `mdash.cmd` and `mdash` only invoke the bundled Node; t
 | File | Prefix / path | Function |
 |------|-------------|------|
 | `auth.ts` | `/api/auth/*` | Setup, sign-in, current user |
+| `users.ts` | `/api/users/*` | Account management by administrators |
 | `instances.ts` | `/api/instances/*` | CRUD, takeover, start/stop, console commands |
 | `files.ts` | `/api/instances/:id/files/*` | Files inside the instance root and `server.properties` |
 | `cores.ts` | `/api/cores/*`, `/api/import*` | Version lists, deploy, ZIP import and same-machine directory handoff |
@@ -114,7 +115,7 @@ Routes under `/api/` are checked by the hooks in `src/http-auth.ts` according to
 
 | Service | Description |
 |------|------|
-| `auth-service` | bcrypt passwords, single-user setup |
+| `auth-service` | bcrypt passwords, setup, sign-in checks and account management |
 | `instance-service` | Instance CRUD, managed directory takeover, synced with the DB |
 | `process-manager` | PATH or bound-runtime resolution, argument parsing, buffered output, start/stop/restart and final-state snapshots |
 | `file-service` | Path normalization inside the instance root, protection against directory escape |

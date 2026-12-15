@@ -54,7 +54,7 @@ For players hosting servers for themselves and their friends, at home or in the 
 | **Java & JVM** | Scan installed Java runtimes, match the recommended version for each Minecraft release, install checksum-pinned Eclipse Temurin JREs in one click, and configure memory with JVM presets. |
 | **Download Sources** | **Official** (default) or **China Mirrors** (BMCLAPI and GitHub mirrors, falling back to official). Java, frp and EasyTier downloads are verified against pinned SHA-256 hashes. |
 | **Tasks & Monitoring** | **Task Center** tracks deploys, imports and backups. **Home** displays running servers, CPU, memory and data-disk breakdowns, 24-hour / 7-day / 30-day CPU, memory, network and disk I/O trends, machine specs and an instance run/crash timeline; **Instances** shows live per-server CPU and memory. |
-| **Account & Remote Access** | A single `admin` account. Access from phones or other computers is off until you turn it on; see [Security](#security). |
+| **Account & Remote Access** | Several administrator accounts, managed under **Users** in **Panel Settings**. Access from phones or other computers is off until you turn it on; see [Security](#security). |
 | **Appearance & Languages** | Light, dark or follow the system. English, Simplified Chinese and Traditional Chinese across the UI, server errors and task progress. |
 
 ### Screenshots
@@ -164,7 +164,7 @@ In the docs, `DATA_DIR/...` means the resolved data root; see [Data Directory](d
 - **In-memory task execution**: Task metadata is stored in SQLite, while tasks run in memory. If the panel restarts, unfinished tasks are marked as failed and their staging folders are cleaned up.
 - **Per-instance backups**: Backups cover one server folder at a time, made by hand or on a daily schedule. Backups of the whole panel, including its database (`panel.db`), are not included yet. See [backup and migration](docs/tutorials.md#tutorial-8-backup-and-migration).
 - **Multiplayer requirements**: On Windows, Virtual LAN requires starting the panel as administrator, and friends must run their join command as administrator too. When direct P2P fails, encrypted traffic is relayed through shared community nodes (or your custom nodes). frp requires your own frp server. Share the network secret or **Player Config** only with people you trust. See [multiplayer](docs/user-guide.md#multiplayer).
-- **Single admin account**: Changing or resetting the password revokes existing tokens, download links and console connections, while multi-user roles, session listing and 2FA are not implemented yet.
+- **Administrators only**: Every account has full access. Changing or resetting a password, or disabling or deleting an account, revokes its tokens, download links and console connections. Limited roles, per-instance permissions, session listing and 2FA are not implemented yet.
 
 ## Security
 
