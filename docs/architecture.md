@@ -109,13 +109,14 @@ In the portable package, `mdash.cmd` and `mdash` only invoke the bundled Node; t
 
 All route error responses go through `sendRouteError` in `src/http-errors.ts`: known service-layer errors (too many queued tasks, panel shutting down, upload too large, preview expired, rename conflict) map to their own status codes, and everything else uses the route's default status code.
 
-Routes under `/api/` are checked by the hooks in `src/http-auth.ts` according to the route's `config.access`; the default requires a signed-in administrator. `auth/status`, `auth/setup`, `auth/login` and the health check are `public`, and the local launcher channel is `launcher`. `auth/setup` also requires `X-Setup-Token` and is valid only while the users table is empty; the launcher channel (safe shutdown, resetting the admin password) accepts only a loopback address with a valid `X-Launcher-Token`.
+Routes under `/api/` are checked by the hooks in `src/http-auth.ts` according to the route's `config.access`; the default requires a signed-in administrator. `auth/status`, `auth/setup`, `auth/login` and the health check are `public`, and the local launcher channel is `launcher`. An instance route declares `{ instance: <permission> }`, and the hook asks `access-service` for the account's level on the instance in `:id`: no grant answers 404 like a missing instance, a lower level 403. Each permission's level is defined once, in `INSTANCE_PERMISSION_LEVELS` of `@mystry/shared`, and every check asks `accessAllows`. The same check runs again in `preHandler`, after the body is read, and before an upload is saved. For everyone but administrators and the launcher, a `preSerialization` hook in the same file reduces each absolute path in a response's messages to its last name (`utils/path-redaction.ts`); a route whose body is built from a file's own keys, such as `server.properties`, sets `config.fileContent`, so those values go out unchanged. `auth/setup` also requires `X-Setup-Token` and is valid only while the users table is empty; the launcher channel (safe shutdown, resetting the admin password) accepts only a loopback address with a valid `X-Launcher-Token`.
 
 ### Service Layer `apps/server/src/services/`
 
 | Service | Description |
 |------|------|
 | `auth-service` | bcrypt passwords, setup, sign-in checks and account management |
+| `access-service` | The only reader and writer of `instance_grants`: each account's level on each instance, the instances it may see, and replacing an account's grants, which voids its tickets and closes its consoles when they change |
 | `instance-service` | Instance CRUD, managed directory takeover, synced with the DB |
 | `process-manager` | PATH or bound-runtime resolution, argument parsing, buffered output, start/stop/restart and final-state snapshots |
 | `file-service` | Path normalization inside the instance root, protection against directory escape |
@@ -156,9 +157,10 @@ All deploys and imports finish the same way: "atomic landing from staging → re
 
 SQLite tables:
 
-- `users` — administrators
+- `users` — accounts, administrators and members
+- `instance_grants` — one level per member and instance (schema version 7; cascades on account or instance delete)
 - `instances` — instance metadata, jar, JVM arguments, managed state, `node_id`, `java_runtime_id`, etc.
-- `tasks` — deploy / import tasks
+- `tasks` — background tasks; `instance_id` names the instance a task works on, which decides who else sees it
 - `nodes` — execution node metadata and secret hashes (including the built-in `local`)
 - `java_runtimes` — Java runtimes the panel scanned and verified, with their current availability
 - `instance_backup_schedules` — daily scheduled backup settings and state per instance (cascades on instance delete)

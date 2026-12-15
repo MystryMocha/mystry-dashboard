@@ -3,6 +3,7 @@ import {
   CONSOLE_CLOSE_RATE_LIMITED,
   CONSOLE_CLOSE_SEND_BACKLOG,
   CONSOLE_CLOSE_SESSION_REVOKED,
+  accessAllows,
   renderPanelMessage,
   type ConsoleMessage,
   type InstanceStatus,
@@ -12,10 +13,10 @@ import {
 import { config } from '../config.js';
 import { errorMessage, panelErrorBody, toPanelMessage } from '../utils/errors.js';
 import { processManager } from '../services/process-manager.js';
-import { getInstance } from '../services/instance-service.js';
+import { getInstanceRow } from '../services/instance-service.js';
 import { issueConsoleTicket, consumeConsoleTicket } from '../services/console-ticket-service.js';
 import { onUserSessionsRevoked } from '../services/session-revocation-service.js';
-import { hasAdministratorAccess } from '../services/auth-service.js';
+import { ticketHolderAccess } from '../services/auth-service.js';
 
 const { maxConsoleBufferBytes, maxConsoleChunkBytes } = config;
 const maxIncomingMessageBytes = config.maxConsoleIncomingBytes;
@@ -285,8 +286,9 @@ export async function consoleRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<{ Params: { id: string } }>(
     '/api/instances/:id/console-ticket',
+    { config: { access: { instance: 'console.read' } } },
     async (req, reply) => {
-      if (!getInstance(req.params.id)) return reply.code(404).send(panelErrorBody('server.instance.notFound'));
+      if (!getInstanceRow(req.params.id)) return reply.code(404).send(panelErrorBody('server.instance.notFound'));
       return issueConsoleTicket(req.user.id, req.params.id);
     },
   );
@@ -327,7 +329,8 @@ export async function consoleRoutes(app: FastifyInstance): Promise<void> {
           return;
         }
         const owner = consumeConsoleTicket(ticket, req.params.id);
-        if (!owner || !hasAdministratorAccess(owner.userId)) {
+        const access = owner && ticketHolderAccess(owner.userId, req.params.id);
+        if (!owner || !access || !accessAllows(access, 'console.read')) {
           sendSocketMessage(socket, errorFrame('server.instance.consoleTicketInvalid'));
           closeSocket(socket);
           terminateSocketLater(socket);
@@ -342,7 +345,7 @@ export async function consoleRoutes(app: FastifyInstance): Promise<void> {
       }
 
       const instanceId = req.params.id;
-      if (!getInstance(instanceId)) {
+      if (!getInstanceRow(instanceId)) {
         sendSocketMessage(socket, errorFrame('server.instance.notFound'));
         closeSocket(socket);
         terminateSocketLater(socket);
@@ -395,9 +398,10 @@ export async function consoleRoutes(app: FastifyInstance): Promise<void> {
           const rawText = rawMessageToString(raw);
           const msg = JSON.parse(rawText) as { type?: string; data?: string };
           if (msg.type !== 'command' || typeof msg.data !== 'string') return;
-          // The account may be demoted or disabled while this socket stays open, so each command checks it again.
+          // The account may lose its grant or be disabled while this socket stays open, so each command checks it again.
           const ownerId = authenticatedSockets.get(socket);
-          if (ownerId === undefined || !hasAdministratorAccess(ownerId)) {
+          const access = ownerId === undefined ? null : ticketHolderAccess(ownerId, instanceId);
+          if (!access || !accessAllows(access, 'console.read')) {
             authenticatedSockets.delete(socket);
             closeSocket(socket, CONSOLE_CLOSE_SESSION_REVOKED, 'Session revoked');
             terminateSocketLater(socket);
@@ -415,6 +419,11 @@ export async function consoleRoutes(app: FastifyInstance): Promise<void> {
             return;
           }
           commandCount += 1;
+          // Someone who may only read the console keeps it open; closing would only make the client connect again.
+          if (!accessAllows(access, 'console.command')) {
+            sendSocketMessage(socket, errorFrame('server.common.forbidden'));
+            return;
+          }
           processManager.sendCommand(instanceId, msg.data);
         } catch (err) {
           const message = toPanelMessage(err);

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type {
   ConfirmZipImportInput,
   CreateFolderUploadInput,
@@ -39,6 +39,7 @@ import {
   listExistingServerSources,
 } from '../services/existing-server-import-service.js';
 import { getTask, listTasks } from '../services/task-service.js';
+import { instanceScope } from '../services/access-service.js';
 import { removeUploadTemp, streamToUploadTemp } from '../services/upload-service.js';
 import {
   cancelImportPreview,
@@ -139,10 +140,15 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.get('/api/tasks', async () => ({ tasks: listTasks(50) }));
+  // A member sees the tasks of the instances where the grant reaches them now, whoever started them.
+  const taskAccess = { config: { access: 'signedIn' } } as const;
+  const visibleTaskInstances = (account: NonNullable<FastifyRequest['account']>) =>
+    instanceScope(account).instancesWith('task.read');
 
-  app.get<{ Params: { id: string } }>('/api/tasks/:id', async (req, reply) => {
-    const task = getTask(req.params.id);
+  app.get('/api/tasks', taskAccess, async (req) => ({ tasks: listTasks(50, visibleTaskInstances(req.account!)) }));
+
+  app.get<{ Params: { id: string } }>('/api/tasks/:id', taskAccess, async (req, reply) => {
+    const task = getTask(req.params.id, visibleTaskInstances(req.account!));
     if (!task) return reply.code(404).send(panelErrorBody('server.tasks.notFound'));
     return task;
   });

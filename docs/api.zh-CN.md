@@ -8,7 +8,7 @@
 Authorization: Bearer <token>
 ```
 
-除非接口另有说明，账号还须是管理员，见 [认证](#认证-apiauth)。
+除非接口另有说明，账号还须是管理员，见 [认证](#认证-apiauth)。成员通过授权使用实例，见 [实例授权](#实例授权)。
 
 带请求体的接口使用 JSON，请求头为 `Content-Type: application/json`；启动、停止等无请求体的 POST 不应带 `Content-Type`，或发送 `{}`。其他 `Content-Type` 返回 **415**。
 
@@ -27,7 +27,7 @@ Authorization: Bearer <token>
 
 ## 总览性能监测
 
-`GET /api/system/metrics` 需 JWT，返回共享类型 `DashboardMetrics`：
+`GET /api/system/metrics` 需 JWT，返回共享类型 `DashboardMetrics`。成员只看到有授权的实例（[实例授权](#实例授权)）：
 
 - `sampledAt`：采样时间；`cpuPercent`：整机 CPU 使用率，首次采样为 `null`。
 - `memory`：主机 `usedBytes` / `totalBytes`；`disk`：数据根所在磁盘的 `availableBytes` / `totalBytes`，读取失败为 `null`。
@@ -38,7 +38,7 @@ CPU 按整机逻辑核总容量归一至 0–100%；进程内存为驻留内存�
 
 ### 总览历史统计 `/api/stats/overview`
 
-`GET /api/stats/overview?range=24h|7d|30d` 需 JWT，返回共享类型 `StatsOverview`。`range` 缺省为 `7d`；非法取值或多余查询参数返回 **400**（`server.system.statsRangeInvalid`）。
+`GET /api/stats/overview?range=24h|7d|30d` 需 JWT，返回共享类型 `StatsOverview`；对成员，`runs` 与实例曲线只统计有授权的实例。`range` 缺省为 `7d`；非法取值或多余查询参数返回 **400**（`server.system.statsRangeInvalid`）。
 
 - `range` / `from` / `to` / `bucketSeconds`：请求的时间范围、UTC ISO-8601 起止时刻（`from` 为 `to` 减去范围时长）与单个时间桶的宽度秒数（`24h` 为 `300`，`7d` 为 `3600`，`30d` 为 `21600`）。
 - `processMetricsSupported`：Windows 与 Linux 为 `true`；不支持逐进程采集的平台为 `false`，此时实例序列恒为 `null`。
@@ -71,9 +71,9 @@ CPU 按整机逻辑核总容量归一至 0–100%；进程内存为驻留内存�
 
 初始化、登录、修改密码和 `GET /api/auth/me` 返回的 `user` 包含 `id`、`username`、`role`（`admin` 或 `member`）和 `mustChangePassword`。初始账号和从第 5 版数据库升级的旧账号都是管理员。服务端在每次验证登录时从数据库读取当前角色和账号状态。
 
-成员可以查看自己的账号、修改自己的密码和读取登录有效期。其余面板和实例操作需要管理员权限，成员调用时返回 **403**（`server.common.forbidden`）。当 `mustChangePassword` 为真时，账号只能查看自己的信息和修改密码，调用其他需要登录的接口返回 **403**（`server.auth.passwordChangeRequired`）。换用与当前密码不同的新密码后，服务端清除标记并签发新令牌。
+成员可以查看自己的账号、修改自己的密码和读取登录有效期，并在授权范围内使用实例（[实例授权](#实例授权)）。其余操作需要管理员权限，成员调用时返回 **403**（`server.common.forbidden`）。当 `mustChangePassword` 为真时，账号只能查看自己的信息和修改密码，调用其他需要登录的接口返回 **403**（`server.auth.passwordChangeRequired`）。换用与当前密码不同的新密码后，服务端清除标记并签发新令牌。
 
-已停用的账号使用正确密码登录时返回 **403**（`server.auth.accountDisabled`），密码错误时返回 **401**。已停用账号的现有会话也返回 **401**。控制台与下载票据在兑换时会再核对一次账号，账号已不是启用中的管理员或须修改密码时，拒绝兑换。已打开的控制台在每条命令前也会核对，账号不再符合时以关闭码 **4401** 断开。
+已停用的账号使用正确密码登录时返回 **403**（`server.auth.accountDisabled`），密码错误时返回 **401**。已停用账号的现有会话也返回 **401**。控制台与下载票据在兑换时会再核对一次账号，账号已停用、须修改密码，或在该实例上已没有其接口要求的档位时，拒绝兑换。已打开的控制台在每条命令前也会核对，账号不能再查看该控制台时以关闭码 **4401** 断开。
 
 ### setup 请求
 
@@ -124,16 +124,19 @@ X-Setup-Token: <SETUP_TOKEN>
 | PATCH | `/api/users/:id` | Body：`{ role?, disabled? }`，至少一项 → `UserSummary` |
 | POST | `/api/users/:id/password` | Body：`{ password }` → `{ ok: true }` |
 | DELETE | `/api/users/:id` | `{ ok: true }` |
+| GET | `/api/users/:id/grants` | `InstanceGrant[]`，每项为 `{ instanceId, level }`，按实例 ID 排列 |
+| PUT | `/api/users/:id/grants` | Body：`{ grants: InstanceGrant[] }`，整体替换该账号的授权 → 新的 `InstanceGrant[]` |
 
-`UserSummary` 包含 `id`、`username`、`role`、`disabled`、`mustChangePassword` 和 `createdAt`（ISO 8601）。
+`UserSummary` 包含 `id`、`username`、`role`、`disabled`、`mustChangePassword`、`createdAt`（ISO 8601）和 `grantCount`（该账号有授权的实例数）。
 
 - `role` 目前只接受 `admin`。`member` 或其他值返回 400（`server.common.invalidRequest`），空的 `PATCH` 请求体同样如此。
 - 用户名去掉首尾空白后须为 2 到 64 个字符；密码规则与初始化相同（12 到 128 个字符，UTF-8 下不超过 72 字节）。不符合时返回 400，`code` 为对应的 `server.auth.*` 键，`params` 给出限值。
 - 用户名查重不区分大小写，ASCII 以外的字母同样适用（`Émile` 与 `émile` 视为重名）。只在 Unicode 规范化（NFKC）或不可见的格式字符上不同的名字也算相同（合成与分解的 `É` 视为重名，`admin` 与末尾带 U+200B 的 `admin` 也是）。重名返回 409（`server.users.usernameTaken`）。登录时用户名仍须完全一致。
 - 新建的账号，以及被管理员重置密码的账号，`mustChangePassword` 为真，直到换用新密码。
-- 管理员不能在这里修改自己的角色或状态、重置自己的密码或删除自己，返回 409（`server.users.cannotChangeSelf`）。修改自己的密码用 `POST /api/auth/password`。
+- 管理员不能在这里修改自己的角色、状态或授权，重置自己的密码或删除自己，返回 409（`server.users.cannotChangeSelf`）。修改自己的密码用 `POST /api/auth/password`。
 - 会导致没有启用中管理员的修改返回 409（`server.users.lastAdministrator`）。核对与写入在同一条语句里完成，两位管理员同时互相停用时只有一条成功。
 - `:id` 不存在时返回 404（`server.users.notFound`）。
+- `PUT /api/users/:id/grants` 中实例不存在时返回 400（`server.users.grantInstanceNotFound`，`params.instanceId` 为该实例），同一实例出现两次返回 400（`server.common.invalidRequest`），档位不是 `view`、`operate`、`manage` 之一时同样返回 400。可以给管理员设置授权：授权会保存，账号成为成员后生效。各档位的范围见 [实例授权](#实例授权)。
 - 新建账号和重置密码在密码哈希完成后会再核对一次操作者的权限。期间被停用或降级的管理员得到 401 或 403，且不写入任何内容。
 
 对目标账号的影响：
@@ -144,16 +147,55 @@ X-Setup-Token: <SETUP_TOKEN>
 | 重置密码 | 401 | 作废；控制台以 **4401** 断开 |
 | 删除 | 401 | 作废；控制台以 **4401** 断开 |
 | 改角色 | 仍然有效，新角色从下一个请求起生效 | 角色确有变化时作废 |
+| 改授权 | 仍然有效，新授权从下一个请求起生效 | 授权确有变化时作废 |
 | 启用 | 不变 | 不变 |
 
 已开始传输的下载不会中断。
+
+## 实例授权
+
+管理员可以做一切。成员只能操作被授权的实例，每个实例一档，高档包含低档：
+
+| 档位 | 允许 |
+|------|------|
+| `view` | 查看实例、状态、运行记录与联机状态，只读控制台 |
+| `operate` | 启动、停止、重启，发送命令，手动备份，查看备份列表、备份计划与该实例的任务 |
+| `manage` | 文件与 `server.properties`，实例设置（名称、JVM、Java），备份的上传、下载、还原、删除，修改备份计划，以及发给朋友的联机说明。`manage` 能在面板所在的电脑上运行代码（上传 jar、改 JVM 参数），只授予信得过的人 |
+
+各档对应的接口（`…` 表示 `/api/instances/:id`）：
+
+| 档位 | 接口 |
+|------|------|
+| `view` | `GET …`、`GET …/local-network`、`POST …/console-ticket`、`GET …/tunnel`、`GET …/lan` |
+| `operate` | `POST …/start`、`POST …/stop`、`POST …/restart`、`POST …/command`、`POST …/detached-process/dismiss`、`DELETE …/pending-restart`、`GET …/backups`、`POST …/backups`、`GET …/backup-schedule` |
+| `manage` | `PATCH …`、`…/files` 下的全部接口、`GET` 与 `PUT …/config/server.properties`、`POST …/backups/upload`、`POST …/backups/:backupId/restore`、`DELETE …/backups/:backupId`、`PUT …/backup-schedule`、`POST …/backups/:backupId/download-ticket`、`GET …/backups/:backupId/download`、`GET …/tunnel/friend-config`、`GET …/lan/friend` |
+
+新建、导入、删除实例，`PUT …/tunnel`、`PUT …/lan`，以及本节和 [认证](#认证-apiauth) 都未列出的接口，仍只限管理员。登录的成员还可以调用下列接口，只看到授权范围内的内容：
+
+- `GET /api/instances`：只含有授权的实例。
+- `GET /api/tasks` 与 `GET /api/tasks/:id`：只含成员当前持有 `operate` 及以上档位的实例上的任务，不论由谁发起。不属于任何实例的任务（部署、导入、Java 安装）只给管理员。其他任务返回 404（`server.tasks.notFound`），与不存在的 ID 相同。
+- `GET /api/system/metrics`：`instances` 只含有授权的实例。
+- `GET /api/stats/overview`：`runs` 与实例曲线只统计有授权的实例；整机曲线、`host` 与 `diskBreakdown` 仍是整台机器。
+- `GET /api/system/java` 与 `GET /api/system/java-runtimes`：对至少一个实例有 `manage` 的成员可以调用，用于选择运行时。`path` 为 `null`，`?refresh=1` 只限管理员。
+
+拒绝方式：
+
+- 没有授权的实例返回 **404**（`server.instance.notFound`），与不存在的实例响应相同。先查授权，不先查实例是否存在。
+- 档位低于接口要求时返回 **403**（`server.common.forbidden`）。
+- 读取请求体之前和之后各检查一次：被拒绝的请求不解析请求体，请求体传输期间被降档同样拒绝。上传在保存前再检查一次。
+
+`InstanceInfo.access` 对管理员为 `admin`，对成员为所授档位。成员拿到的 `installPath` 为 `null`。成员收到的消息（错误响应、任务进度与失败原因、`autoRestartState.reason`、备份计划的 `lastFailure`、隧道与虚拟局域网状态的 `detail`，含 `params`）中，绝对路径只保留最后一级的文件名或文件夹名。控制台输出（包括面板写进控制台的行）原样转发，可能含路径。
+
+授权在每次请求时从数据库读取。控制台票据在签发、兑换和每条命令前都要求 `view`，发送命令要求 `operate`：只有 `view` 的控制台连接发送命令时收到 `error` 帧（`server.common.forbidden`），连接保持。下载票据在签发和兑换时按其下载接口的档位核对。
+
+授权通过 [用户管理](#用户管理-apiusers) 按账号设置。删除实例或账号时，相关授权一并删除。
 
 ## 系统 `/api/system`
 
 | 方法 | 路径 | 认证 | 响应 |
 |------|------|------|------|
-| GET | `/api/system/java` | 是 | Java 状态对象 |
-| GET | `/api/system/java-runtimes` | 是 | `{ runtimes: JavaRuntimeInfo[], installable: number[] }` |
+| GET | `/api/system/java` | 管理员，或对某个实例有 `manage` 的成员 | Java 状态对象 |
+| GET | `/api/system/java-runtimes` | 管理员，或对某个实例有 `manage` 的成员；`?refresh=1` 只限管理员 | `{ runtimes: JavaRuntimeInfo[], installable: number[] }` |
 | POST | `/api/system/java-runtimes/install` | 是 | 请求体 `{ major }`（8、17、21、25），返回后台任务 `TaskInfo`；完成后 `result.javaRuntimeId` 为新运行时 |
 | POST | `/api/system/java-runtimes/install/:taskId/cancel` | 是 | 取消仍在排队或运行的一键安装 Java 任务，返回任务当前状态；目标不是进行中的 Java 安装任务时返回 409（`server.jvm.javaInstall.notCancellable`） |
 | GET | `/api/system/panel-info` | 是 | `PanelInfo`：`{ host, port, dataDir, backupDir, configPath, maxTextFileBytes }`，即面板启动时从配置文件读取的监听地址、目录（绝对路径）与文本文件上限（`MAX_TEXT_FILE_BYTES`）。只读，不含密钥。监听地址与目录供「面板设置」页的「运行信息」展示；文件管理只对不超过 `maxTextFileBytes` 的文件提供编辑 |
@@ -207,7 +249,7 @@ Java 状态响应的确切结构：
 | 字段 | 类型 | 说明 |
 |------|------|------|
 | `id` | string | 运行时注册表 ID；请求仅可提交该值 |
-| `path` | string | 面板扫描到的 Java 可执行文件绝对路径，仅返回给已认证用户 |
+| `path` | string \| null | 面板扫描到的 Java 可执行文件绝对路径；成员拿到 `null` |
 | `version` / `majorVersion` | string / number | 最近一次验证的完整版本与主版本号 |
 | `source` | `env \| scan \| panel` | `JAVA_HOME`、常见安装目录扫描，或面板安装到数据目录的 Java |
 | `verifiedAt` | string | 最近一次成功验证时间 |
@@ -217,7 +259,7 @@ Java 状态响应的确切结构：
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| GET | `/api/instances` | 实例列表 `InstanceInfo[]` |
+| GET | `/api/instances` | 实例列表 `InstanceInfo[]`；成员只拿到有授权的实例 |
 | GET | `/api/instances/:id` | 单个实例 |
 | POST | `/api/instances` | 创建空实例，Body 见 `CreateInstanceInput` |
 | PATCH | `/api/instances/:id` | 按 `UpdateInstanceInput` 更新，仅修改提交的字段。`acceptEula` 由 `true` 改为 `false` 时，将实例目录的 `eula.txt` 改写为 `eula=false`；实例正在备份或还原时，此项改动返回 **409** |
@@ -286,6 +328,7 @@ Authorization: Bearer <token>
 | `status` | `InstanceStatus` | 运行状态 |
 | `acceptEula` | boolean | 为 `true` 时每次启动写入 `eula=true`；为 `false` 时启动不修改 `eula.txt`（导入的服务端可能自带同意记录），仅在由 `true` 改为 `false` 的那次保存时写入 `eula=false` |
 | `autoRestartState` | object \| null | 崩溃后等待中的重启，或最近一次崩溃未重启的原因，见上文 |
+| `access` | `admin \| view \| operate \| manage` | 当前登录账号对该实例能做什么：管理员为 `admin`，成员为所授档位（[实例授权](#实例授权)） |
 | `createdAt` / `updatedAt` | string | ISO 时间 |
 
 `jvmArgs` 在保存与启动前均经过 `@mystry/shared` 的同一套校验：`Xms` / `Xmx` 须各有且仅有一个；拒绝未闭合引号、重复或冲突的 GC 设置及 `Xms > Xmx`，也拒绝 `-jar`、classpath、模块启动、`@argfile` 与 `nogui` 等由面板负责的启动参数。请求省略 `jvmArgs` 时，创建、部署与导入仍使用兼容默认值 `-Xms1G -Xmx2G`。旧实例的文本不会仅因读取而被改写，但非法旧值须先修正，方可保存或启动。
@@ -382,7 +425,7 @@ Authorization: Bearer <token>
 | POST | `/api/import/folder-uploads/:id/confirm` | Body：`ConfirmZipImportInput`，确认配置并返回 `TaskInfo` |
 | DELETE | `/api/import/folder-uploads/:id` | 取消上传并删除临时文件夹 |
 | GET | `/api/tasks/:id` | 查询任务进度 `TaskInfo` |
-| GET | `/api/tasks` | 任务中心列表，按创建时间倒序返回最近 50 条 `{ tasks: TaskInfo[] }` |
+| GET | `/api/tasks` | 任务中心列表，按创建时间倒序返回最近 50 条 `{ tasks: TaskInfo[] }`。成员只看到部分任务，见 [实例授权](#实例授权) |
 
 部署与导入始终将内容写入新实例的 `DATA_DIR/instances/<id>`，不接受自定义目录或 Java 可执行文件路径。实例默认使用 PATH 中的 `java` 启动，也可通过 `javaRuntimeId` 绑定注册表中当前可用的运行时；部署请求中的绑定同样用于 Forge/NeoForge 安装器。Paper 的 `build`、Fabric / Forge / NeoForge 的 `loaderVersion` 等版本字段留空时取最新稳定版；填写的版本不存在时任务失败，不会改用其他版本。
 
@@ -516,7 +559,7 @@ POST /api/instances/<id>/console-ticket
 Authorization: Bearer <token>
 ```
 
-然后连接：`ws://<host>:<port>/ws/console/:instanceId?ticket=<ticket>`。ticket 默认有效期 60 秒，且仅能建立一次连接。修改或重置密码后，未使用的 ticket 作废，已建立的连接以关闭码 4401 断开，见 [令牌失效](#令牌失效)。
+然后连接：`ws://<host>:<port>/ws/console/:instanceId?ticket=<ticket>`。ticket 默认有效期 60 秒，且仅能建立一次连接。修改或重置密码后，未使用的 ticket 作废，已建立的连接以关闭码 4401 断开，见 [令牌失效](#令牌失效)。改动账号的授权时同样如此。发送命令需要该实例的 `operate`，见 [实例授权](#实例授权)。
 
 连接数、入站消息大小、命令长度与发送速率的上限，见 [配置说明](configuration.zh-CN.md) 中的 `MAX_CONSOLE_*` 等变量；超出限制时，服务端不向实例 stdin 写入。命令发送超过速率上限的连接以关闭码 4429 断开。客户端接收过慢、发送缓冲区占满时，连接以关闭码 4503 断开，浏览器会自动重连并重新获取历史快照。
 

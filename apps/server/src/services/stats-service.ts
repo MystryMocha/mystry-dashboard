@@ -14,6 +14,7 @@ import type {
 } from '@mystry/shared';
 import { config } from '../config.js';
 import { getDb } from '../db.js';
+import { inInstances } from '../utils/instance-filter.js';
 import { createDiskUsageScanner } from './dir-size-scanner.js';
 import { createIoRateSampler, EMPTY_IO_RATES, isIoMetricsSupported, type IoRateSampler, type IoRates } from './io-counters.js';
 import { isProcessMetricsSupported, MetricsService } from './metrics-service.js';
@@ -334,6 +335,8 @@ export type StatsOverviewOptions = {
   ioReadFailed?: StatsIoReadFailed;
   diskBreakdown?: StatsDiskBreakdown;
   host?: StatsHostInfo;
+  /** Instances whose runs and resource use are counted; null counts every instance. */
+  instanceIds?: readonly string[] | null;
 };
 
 export function getStatsOverview(range: StatsRange, options: StatsOverviewOptions = {}): StatsOverview {
@@ -371,6 +374,7 @@ export function getStatsOverview(range: StatsRange, options: StatsOverviewOption
   }));
 
   const target = db();
+  const visible = inInstances(options.instanceIds);
   // Two-layer aggregation: anchor each timestamp on its host sample (instance_id IS NULL) and LEFT JOIN summed
   // instance rows at the same sampled_at. Timestamps with zero running instances count as 0 (when per-process
   // metrics are supported), while timestamps where running instances exist but all reported NULL are skipped.
@@ -385,7 +389,7 @@ export function getStatsOverview(range: StatsRange, options: StatsOverviewOption
            COUNT(memory_bytes) AS mem_count,
            SUM(memory_bytes) AS mem_sum
          FROM metric_samples
-         WHERE sampled_at >= ? AND sampled_at <= ? AND instance_id IS NOT NULL
+         WHERE sampled_at >= ? AND sampled_at <= ? AND instance_id IS NOT NULL AND ${visible.sql}
          GROUP BY sampled_at
        )
        SELECT
@@ -406,7 +410,7 @@ export function getStatsOverview(range: StatsRange, options: StatsOverviewOption
        WHERE h.sampled_at >= ? AND h.sampled_at <= ? AND h.instance_id IS NULL
        ORDER BY h.sampled_at ASC`,
     )
-    .all(firstSlotIso, to, firstSlotIso, to) as AnchoredSampleRow[];
+    .all(firstSlotIso, to, ...visible.params, firstSlotIso, to) as AnchoredSampleRow[];
 
   for (const row of sampleRows) {
     const sampleMs = Date.parse(row.sampled_at);
@@ -466,9 +470,10 @@ export function getStatsOverview(range: StatsRange, options: StatsOverviewOption
        WHERE ready_at IS NOT NULL
          AND ready_at <= ?
          AND (ended_at IS NULL OR ended_at > ?)
+         AND ${visible.sql}
        ORDER BY ready_at ASC, id ASC`,
     )
-    .all(to, from) as RunQueryRow[];
+    .all(to, from, ...visible.params) as RunQueryRow[];
 
   const runs: StatsInstanceRun[] = runRows.map((row) => ({
     instanceId: row.instance_id,

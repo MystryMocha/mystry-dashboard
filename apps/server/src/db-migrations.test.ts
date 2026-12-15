@@ -124,6 +124,43 @@ test('v6 preserves legacy administrators and never promotes members when replayi
   assert.deepEqual(accounts(), expected);
 });
 
+test('v7 adds instance grants that go with their account or instance, and a replay keeps them', async (t) => {
+  const s = scratch(t, 'instance-grants');
+  const { PANEL_DB_MIGRATIONS } = await import('./db.js');
+  const db = openWal(s);
+  migrateDatabase(db, PANEL_DB_MIGRATIONS.filter(step => step.version < 7), runnerOptions(s));
+  db.exec(`
+    INSERT INTO users (id, username, password_hash, created_at, role) VALUES ('member', 'member', 'test-hash', '2026-01-01', 'member');
+    INSERT INTO instances (id, name, created_at, updated_at) VALUES ('kept', 'kept', '2026-01-01', '2026-01-01'),
+      ('removed', 'removed', '2026-01-01', '2026-01-01');
+    INSERT INTO tasks (id, type, status, created_at, updated_at) VALUES ('earlier', 'backup', 'completed', '2026-01-01', '2026-01-01');
+  `);
+  migrateDatabase(db, PANEL_DB_MIGRATIONS, runnerOptions(s));
+  assert.equal(pragmaNumber(db, 'user_version'), 7);
+  assert.deepEqual({ ...db.prepare("SELECT instance_id FROM tasks WHERE id = 'earlier'").get() }, { instance_id: null });
+
+  const grant = db.prepare("INSERT INTO instance_grants (user_id, instance_id, level, created_at, updated_at) VALUES (?, ?, ?, '2026', '2026')");
+  grant.run('member', 'kept', 'operate');
+  grant.run('member', 'removed', 'view');
+  assert.throws(() => grant.run('member', 'missing', 'view'), /FOREIGN KEY/);
+  assert.throws(() => grant.run('nobody', 'kept', 'view'), /FOREIGN KEY/);
+  assert.throws(() => grant.run('member', 'kept', 'manage'), /UNIQUE|PRIMARY KEY/);
+  db.exec("DELETE FROM instances WHERE id = 'removed'");
+  const grants = () => db.prepare('SELECT user_id, instance_id, level FROM instance_grants ORDER BY instance_id').all().map(row => ({ ...row }));
+  const expected = [{ user_id: 'member', instance_id: 'kept', level: 'operate' }];
+  assert.deepEqual(grants(), expected);
+  assert.throws(() => db.exec("UPDATE instance_grants SET level = 'admin'"), /CHECK/);
+
+  // A database rebuilt from a dump reports version 0 and runs every step again; a second start at the latest version runs none.
+  db.exec('PRAGMA user_version = 0');
+  migrateDatabase(db, PANEL_DB_MIGRATIONS, runnerOptions(s));
+  migrateDatabase(db, PANEL_DB_MIGRATIONS, runnerOptions(s));
+  assert.equal(pragmaNumber(db, 'user_version'), 7);
+  assert.deepEqual(grants(), expected);
+  db.exec("DELETE FROM users WHERE id = 'member'");
+  assert.deepEqual(grants(), []);
+});
+
 async function freshPanelColumns(t: test.TestContext): Promise<Record<string, string[]>> {
   const s = scratch(t, 'reference');
   useDataDir(s);

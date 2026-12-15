@@ -19,7 +19,7 @@ import {
 import { getBackupSchedule, noteInstanceFilesChanged, saveBackupSchedule } from '../services/backup-schedule-service.js';
 import { reserveDownload, streamDownload } from '../services/file-download-service.js';
 import { getInstance } from '../services/instance-service.js';
-import { assertRequestAccess, DOWNLOAD_ROUTE_OPTIONS } from '../http-auth.js';
+import { assertRequestAccess, downloadRouteOptions } from '../http-auth.js';
 import { sendRouteError } from '../http-errors.js';
 import { panelErrorBody } from '../utils/errors.js';
 import { switchToStreamingUploadTimeout } from '../utils/request-timeout.js';
@@ -30,8 +30,11 @@ function requireInstance(reply: FastifyReply, id: string): boolean {
   return false;
 }
 
+const read = { access: { instance: 'backup.read' } } as const;
+const manage = { access: { instance: 'backup.manage' } } as const;
+
 export async function backupRoutes(app: FastifyInstance): Promise<void> {
-  app.get<{ Params: { id: string } }>('/api/instances/:id/backups', async (req, reply) => {
+  app.get<{ Params: { id: string } }>('/api/instances/:id/backups', { config: read }, async (req, reply) => {
     if (!requireInstance(reply, req.params.id)) return reply;
     try {
       return { backups: listBackups(req.params.id) };
@@ -40,7 +43,9 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.post<{ Params: { id: string } }>('/api/instances/:id/backups', async (req, reply) => {
+  app.post<{ Params: { id: string } }>('/api/instances/:id/backups', {
+    config: { access: { instance: 'backup.create' } },
+  }, async (req, reply) => {
     if (!requireInstance(reply, req.params.id)) return reply;
     try {
       return await startBackupTask(req.params.id);
@@ -49,7 +54,7 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
     }
   });
 
-  app.post<{ Params: { id: string } }>('/api/instances/:id/backups/upload', async (req, reply) => {
+  app.post<{ Params: { id: string } }>('/api/instances/:id/backups/upload', { config: manage }, async (req, reply) => {
     if (!requireInstance(reply, req.params.id)) return reply;
     try {
       switchToStreamingUploadTimeout(req, reply);
@@ -63,7 +68,7 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<{ Params: { id: string; backupId: string }; Body: RestoreBackupInput }>(
     '/api/instances/:id/backups/:backupId/restore',
-    { attachValidation: true, schema: { body: restoreBackupBodySchema } },
+    { attachValidation: true, schema: { body: restoreBackupBodySchema }, config: manage },
     async (req, reply) => {
       if (req.validationError) return reply.code(400).send(panelErrorBody('server.backups.invalidParams'));
       if (!requireInstance(reply, req.params.id)) return reply;
@@ -83,6 +88,7 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
 
   app.delete<{ Params: { id: string; backupId: string } }>(
     '/api/instances/:id/backups/:backupId',
+    { config: manage },
     async (req, reply) => {
       if (!requireInstance(reply, req.params.id)) return reply;
       try {
@@ -94,7 +100,7 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  app.get<{ Params: { id: string } }>('/api/instances/:id/backup-schedule', async (req, reply) => {
+  app.get<{ Params: { id: string } }>('/api/instances/:id/backup-schedule', { config: read }, async (req, reply) => {
     if (!requireInstance(reply, req.params.id)) return reply;
     try {
       return getBackupSchedule(req.params.id);
@@ -105,7 +111,7 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
 
   app.put<{ Params: { id: string }; Body: BackupScheduleInput }>(
     '/api/instances/:id/backup-schedule',
-    { attachValidation: true, schema: { body: updateBackupScheduleBodySchema } },
+    { attachValidation: true, schema: { body: updateBackupScheduleBodySchema }, config: manage },
     async (req, reply) => {
       if (req.validationError) return reply.code(400).send(panelErrorBody('server.backups.schedule.invalidParams'));
       if (!requireInstance(reply, req.params.id)) return reply;
@@ -119,6 +125,7 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
 
   app.post<{ Params: { id: string; backupId: string } }>(
     '/api/instances/:id/backups/:backupId/download-ticket',
+    { config: manage },
     async (req, reply) => {
       if (!requireInstance(reply, req.params.id)) return reply;
       return reserveDownload(reply, req.user.id, {
@@ -133,10 +140,11 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
 
   app.get<{ Params: { id: string; backupId: string }; Querystring: { ticket?: string } }>(
     '/api/instances/:id/backups/:backupId/download',
-    { ...DOWNLOAD_ROUTE_OPTIONS, attachValidation: true, schema: { querystring: backupDownloadQuerySchema } },
+    { ...downloadRouteOptions(manage.access.instance), attachValidation: true, schema: { querystring: backupDownloadQuerySchema } },
     async (req, reply) => {
       if (req.validationError) return reply.code(400).send(panelErrorBody('server.backups.invalidParams'));
       return streamDownload(reply, req.query, {
+        permission: manage.access.instance,
         instanceId: req.params.id,
         kind: 'backup',
         name: req.params.backupId,

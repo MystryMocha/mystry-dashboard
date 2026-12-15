@@ -232,7 +232,7 @@ export function JavaRuntimeSelect({
   const labelCounts = new Map<string, number>();
   for (const runtime of runtimes) labelCounts.set(versionLabel(runtime), (labelCounts.get(versionLabel(runtime)) ?? 0) + 1);
   const optionLabel = (runtime: JavaRuntimeInfo) => {
-    const params = { version: versionLabel(runtime), path: runtime.path };
+    const params = { version: versionLabel(runtime), path: runtime.path ?? '' };
     if ((labelCounts.get(params.version) ?? 0) > 1) {
       return t(runtime.available ? 'java.runtime.option' : 'java.runtime.optionUnavailable', params);
     }
@@ -251,7 +251,7 @@ export function JavaRuntimeSelect({
         <select
           id={selectId}
           value={value ?? ''}
-          title={selected?.path}
+          title={selected?.path ?? undefined}
           disabled={disabled || loading || installing}
           onChange={(e) => {
             manualRef.current = true;

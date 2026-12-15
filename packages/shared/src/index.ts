@@ -1,4 +1,5 @@
 import type { InstanceAutoRestartState } from './auto-restart.js';
+import type { InstanceAccess } from './instance-access.js';
 import type { DetectedJvmConfig } from './jvm-config.js';
 import type { PanelMessage, PanelMessageParams, ServerMessageKey } from './messages/index.js';
 
@@ -46,6 +47,14 @@ export { PANEL_NETWORK_STATES, PANEL_NETWORK_VIRTUAL_IP } from './remote-access.
 export { FRP_CLIENT_VERSION, FRP_TRANSPORTS, TUNNEL_MODES, TUNNEL_STATUSES } from './frp.js';
 export type { AutoRestartSettings, InstanceAutoRestartState } from './auto-restart.js';
 export { AUTO_RESTART_DEFAULTS, AUTO_RESTART_LIMITS } from './auto-restart.js';
+export type {
+  InstanceAccess,
+  InstanceAccessLevel,
+  InstanceGrant,
+  InstancePermission,
+  SetUserGrantsInput,
+} from './instance-access.js';
+export { INSTANCE_ACCESS_LEVELS, INSTANCE_PERMISSION_LEVELS, accessAllows } from './instance-access.js';
 
 /** Snapshot of local resources; an empty value means there is no valid sample yet, not zero usage. */
 export interface DashboardMetrics {
@@ -284,7 +293,10 @@ export interface InstanceInfo {
   jarFile: string;
   javaPath: string;
   jvmArgs: string;
-  /** Usually DATA_DIR/instances/<id>; for a legacy instance still bound to an external directory it is that directory, and requiresMigration is true */
+  /**
+   * Usually DATA_DIR/instances/<id>; for a legacy instance still bound to an external directory it is that directory, and requiresMigration is true.
+   * Null for members: absolute paths are shown to administrators only.
+   */
   installPath: string | null;
   requiresMigration: boolean;
   status: InstanceStatus;
@@ -306,6 +318,8 @@ export interface InstanceInfo {
   orphanProcess?: OrphanProcessInfo | null;
   /** A restart the panel is waiting to make after a crash, or the reason the latest crash was not restarted; null when there is nothing to report. */
   autoRestartState?: InstanceAutoRestartState | null;
+  /** What the signed-in account may do with this instance. */
+  access: InstanceAccess;
 }
 
 /** Prefix for a Forge / NeoForge args file in `InstanceInfo.jarFile`, followed by the path relative to the instance directory. */
@@ -517,8 +531,8 @@ export interface ConfirmZipImportInput {
 export interface JavaRuntimeInfo {
   /** Stable ID: a hash of the normalized path, unchanged across rescans */
   id: string;
-  /** Absolute path of the java executable */
-  path: string;
+  /** Absolute path of the java executable; null for members, since absolute paths are shown to administrators only */
+  path: string | null;
   /** Full version string from the -version output, e.g. "17.0.2" */
   version: string | null;
   /** Major version number, e.g. 8 / 17 / 21 */
@@ -702,6 +716,8 @@ export interface UserSummary {
   disabled: boolean;
   mustChangePassword: boolean;
   createdAt: string;
+  /** How many instances the account is granted; administrators may hold grants too, which apply once they become members. */
+  grantCount: number;
 }
 
 /** POST /api/users; the new account must change its password at its first sign-in. */
@@ -778,6 +794,7 @@ export {
   resetPasswordBodySchema,
   createUserBodySchema,
   updateUserBodySchema,
+  setUserGrantsBodySchema,
   loginBodySchema,
   createNodeBodySchema,
   updateNodeBodySchema,

@@ -109,13 +109,14 @@ mystry-dashboard/
 
 路由的错误响应统一经 `src/http-errors.ts` 的 `sendRouteError` 返回：服务层已知错误（排队任务过多、面板正在关闭、上传超限、预览失效、重命名冲突）映射为对应状态码，其余使用路由给定的默认状态码。
 
-`/api/` 下的路由由 `src/http-auth.ts` 的钩子按路由的 `config.access` 校验，默认要求已登录的管理员。`auth/status`、`auth/setup`、`auth/login` 与健康检查为 `public`，本机 launcher 通道为 `launcher`。`auth/setup` 另需 `X-Setup-Token`，且仅在用户表为空时有效；launcher 通道（安全关闭、重置管理员密码）仅接受回环地址与有效的 `X-Launcher-Token`。
+`/api/` 下的路由由 `src/http-auth.ts` 的钩子按路由的 `config.access` 校验，默认要求已登录的管理员。`auth/status`、`auth/setup`、`auth/login` 与健康检查为 `public`，本机 launcher 通道为 `launcher`。实例路由声明 `{ instance: <权限键> }`，钩子向 `access-service` 查询账号在 `:id` 实例上的档位：没有授权返回与实例不存在相同的 404，档位不够返回 403。每个权限键要求的档位只在 `@mystry/shared` 的 `INSTANCE_PERMISSION_LEVELS` 定义一次，所有检查都调用 `accessAllows`。读取请求体后的 `preHandler` 与上传保存前会再检查一次。对管理员与 launcher 以外的请求，同一文件的 `preSerialization` 钩子把响应消息里的每个绝对路径缩成最后一级名称（`utils/path-redaction.ts`）；响应体由文件自身的键值组成的路由（如 `server.properties`）设置 `config.fileContent`，这些值原样发出。`auth/setup` 另需 `X-Setup-Token`，且仅在用户表为空时有效；launcher 通道（安全关闭、重置管理员密码）仅接受回环地址与有效的 `X-Launcher-Token`。
 
 ### 服务层 `apps/server/src/services/`
 
 | 服务 | 说明 |
 |------|------|
 | `auth-service` | bcrypt 密码、初始化、登录校验与账号管理 |
+| `access-service` | 唯一读写 `instance_grants` 的模块：账号在各实例上的档位、可见的实例，以及整体替换账号的授权；授权有变化时作废该账号的票据并断开其控制台 |
 | `instance-service` | 实例 CRUD、托管目录接管，与 DB 同步 |
 | `process-manager` | 解析 PATH 或已绑定运行时、参数解析、缓冲输出、启停重启与终态快照 |
 | `file-service` | 实例根目录内的路径规范化，防止目录逃逸 |
@@ -156,9 +157,10 @@ ZIP 预览与解压统一由 `zip-service` 校验条目文件头与数据范围�
 
 SQLite 表：
 
-- `users` — 管理员
+- `users` — 账号，含管理员与成员
+- `instance_grants` — 每个成员在每个实例上的档位（数据库第 7 版；随账号或实例级联删除）
 - `instances` — 实例元数据、jar、JVM 参数、托管状态、`node_id`、`java_runtime_id` 等
-- `tasks` — 部署 / 导入任务
+- `tasks` — 后台任务；`instance_id` 记录任务所属的实例，决定还有谁能看到它
 - `nodes` — 执行节点元数据与密钥哈希（含内置 `local`）
 - `java_runtimes` — 面板扫描、验证过的 Java 运行时及当前可用状态
 - `instance_backup_schedules` — 每个实例的每日定时备份配置与状态（随实例级联删除）

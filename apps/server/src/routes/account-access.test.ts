@@ -5,7 +5,14 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import type { FastifyInstance, InjectOptions } from 'fastify';
-import type { AuthUser } from '@mystry/shared';
+import { INSTANCE_PERMISSION_LEVELS, type AuthUser } from '@mystry/shared';
+import {
+  ADMIN_ROUTES,
+  EXPECTED_PERMISSION_LEVELS,
+  INSTANCE_ROUTES,
+  OTHER_OPEN_ROUTES,
+  declaredAccess,
+} from '../test-fixtures/route-access.js';
 
 process.env.JWT_SECRET = 'a'.repeat(64);
 process.env.SETUP_TOKEN = 'b'.repeat(64);
@@ -20,7 +27,7 @@ test('business APIs enforce current account state, including between body parsin
   const { getDb, closeDb } = await import('../db.js');
   const { config } = await import('../config.js');
   // buildApp creates the instance, so onRoute is attached through the initialization channel; it also sees automatic HEAD routes.
-  const routes: { method: string; url: string; access: string | undefined }[] = [];
+  const routes: { method: string; url: string; access: unknown }[] = [];
   const initialization = channel('fastify.initialization');
   const observe = (event: unknown) => {
     const { fastify } = event as { fastify: FastifyInstance };
@@ -64,32 +71,48 @@ test('business APIs enforce current account state, including between body parsin
   const staticRoutes = fs.existsSync(config.webDist) ? ['GET /*', 'HEAD /*'] : [];
   assert.deepEqual(routes.filter(route => !route.url.startsWith('/api/')).map(route => `${route.method} ${route.url}`).sort(),
     ['GET /ws/console/:id', 'HEAD /ws/console/:id', 'OPTIONS *', ...staticRoutes].sort());
-  // Every /api route outside these exceptions must refuse a member with 403, and each exception keeps its declared access.
-  const exceptions = new Map([
-    ['GET /api/health', 'public'], ['GET /api/auth/status', 'public'], ['POST /api/auth/setup', 'public'],
-    ['POST /api/auth/login', 'public'], ['GET /api/auth/me', 'self'], ['POST /api/auth/password', 'self'],
-    ['GET /api/auth/session-duration', 'signedIn'], ['POST /api/launcher/shutdown', 'launcher'],
-    ['POST /api/launcher/reset-password', 'launcher'], ['GET /api/launcher/remote-access', 'launcher'],
-    ['PUT /api/launcher/remote-access/direct', 'launcher'], ['POST /api/launcher/remote-access/certificate', 'launcher'],
-  ]);
+  // Each permission needs the level the Instance Access table in docs/api.md gives it.
+  assert.deepEqual(INSTANCE_PERMISSION_LEVELS, EXPECTED_PERMISSION_LEVELS);
+  // Every /api route is in exactly one table and declares what that table gives it; a route in none fails, so a new route has to
+  // be placed. Administrator routes declare nothing and refuse a member with 403. A member without a grant gets the same 404
+  // from every instance route.
   const covered = new Set<string>();
   for (const { method, url: pattern, access } of routes) {
     if (!pattern.startsWith('/api/')) continue;
     assert.ok(method === 'GET' || method === 'HEAD' || method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE',
       `Check the access policy for the new method ${method} ${pattern}`);
-    const expectedAccess = exceptions.get(`${method === 'HEAD' ? 'GET' : method} ${pattern}`);
-    if (expectedAccess !== undefined) {
-      assert.equal(access, expectedAccess, `${method} ${pattern}`);
+    const route = `${method === 'HEAD' ? 'GET' : method} ${pattern}`;
+    // This test adds the probe itself, after the panel's routes.
+    if (route === 'POST /api/access-probe') continue;
+    covered.add(route);
+    const url = pattern.replace(/:\w+/g, 'sample');
+    const instanceRoute = INSTANCE_ROUTES.get(route);
+    if (instanceRoute) {
+      assert.deepEqual(access, declaredAccess(instanceRoute), route);
+      assert.equal(INSTANCE_PERMISSION_LEVELS[instanceRoute.permission], instanceRoute.level, route);
+      const response = await app.inject({ method: method as InjectOptions['method'], url, headers });
+      assert.equal(response.statusCode, 404, `${method} ${pattern}`);
+      if (method !== 'HEAD') assert.equal(response.json().code, 'server.instance.notFound', `${method} ${pattern}`);
       continue;
     }
-    const url = pattern.replace(/:\w+/g, 'sample');
-    const response = await app.inject({ method, url, headers });
+    if (OTHER_OPEN_ROUTES.has(route)) {
+      assert.deepEqual(access, OTHER_OPEN_ROUTES.get(route), route);
+      continue;
+    }
+    assert.ok(ADMIN_ROUTES.has(route), `${route} is in no table of test-fixtures/route-access.ts: add it with the access docs/api.md (Instance Access) gives it`);
+    assert.equal(access, undefined, `${route} is for administrators only, so it declares nothing`);
+    const response = await app.inject({ method: method as InjectOptions['method'], url, headers });
     assert.equal(response.statusCode, 403, `${method} ${pattern}`);
     if (method !== 'HEAD') assert.equal(response.json().code, 'server.common.forbidden', `${method} ${pattern}`);
-    covered.add(`${method} ${pattern}`);
   }
-  for (const route of ['GET /api/instances', 'GET /api/tasks', 'POST /api/instances/:id/console-ticket', 'PUT /api/auth/session-duration']) {
-    assert.ok(covered.has(route), `Missing registered route: ${route}`);
+  const tables = [...INSTANCE_ROUTES.keys(), ...OTHER_OPEN_ROUTES.keys(), ...ADMIN_ROUTES];
+  assert.equal(new Set(tables).size, tables.length, 'a route is in more than one table');
+  for (const route of tables) assert.ok(covered.has(route), `Missing registered route: ${route}`);
+  // A member with a grant on no instance chooses no Java runtime.
+  for (const url of ['/api/system/java', '/api/system/java-runtimes']) {
+    const response = await app.inject({ url, headers });
+    assert.equal(response.statusCode, 403, url);
+    assert.equal(response.json().code, 'server.common.forbidden', url);
   }
   // The sign-in hook lets 'launcher' routes through, so each must refuse a request without LAUNCHER_TOKEN by itself.
   const launcherRoutes = routes.filter(route => route.access === 'launcher');
@@ -110,10 +133,11 @@ test('business APIs enforce current account state, including between body parsin
   assert.equal((await me()).json().user.mustChangePassword, true);
   for (const role of ['admin', 'member']) {
     db.prepare('UPDATE users SET role = ? WHERE id = ?').run(role, user.id);
-    for (const url of ['/api/instances', '/api/auth/session-duration']) {
+    // An instance route asks for the password change before it looks at grants, so the answer is not the hidden instance's 404.
+    for (const url of ['/api/instances', '/api/auth/session-duration', '/api/instances/sample']) {
       const response = await app.inject({ url, headers });
-      assert.equal(response.statusCode, 403);
-      assert.equal(response.json().code, 'server.auth.passwordChangeRequired');
+      assert.equal(response.statusCode, 403, url);
+      assert.equal(response.json().code, 'server.auth.passwordChangeRequired', url);
     }
   }
   assert.equal((await changePassword(password)).json().code, 'server.auth.passwordUnchanged');

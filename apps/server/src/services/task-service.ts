@@ -3,6 +3,7 @@ import { nanoid } from 'nanoid';
 import { isPanelMessage, renderPanelMessage, type PanelMessage, type TaskInfo } from '@mystry/shared';
 import { config } from '../config.js';
 import { getDb, type TaskRow } from '../db.js';
+import { inInstances } from '../utils/instance-filter.js';
 import { nowIso } from '../utils/path.js';
 import { getInstanceRow } from './instance-service.js';
 import {
@@ -65,6 +66,8 @@ export type BackgroundTaskOptions = {
    * Not called when runBackgroundTask itself throws: the task was never accepted then.
    */
   onSettled?: () => void;
+  /** The instance the task works on. Members see a task only through the instance it belongs to. */
+  instanceId?: string;
 };
 
 const taskQueue: QueuedTask[] = [];
@@ -133,29 +136,36 @@ function parseTaskResult(row: TaskRow): TaskResultPayload | null {
   }
 }
 
-export function createTask(type: TaskInfo['type'], message: TaskText = { key: 'server.tasks.queued' }): TaskInfo {
+export function createTask(
+  type: TaskInfo['type'],
+  message: TaskText = { key: 'server.tasks.queued' },
+  instanceId: string | null = null,
+): TaskInfo {
   const id = nanoid(12);
   const now = nowIso();
   getDb()
     .prepare(
-      `INSERT INTO tasks (id, type, status, phase, progress, message, message_i18n, result_json, error, error_i18n, created_at, updated_at)
-       VALUES (?, ?, 'pending', NULL, 0, ?, ?, NULL, NULL, NULL, ?, ?)`,
+      `INSERT INTO tasks (id, type, status, phase, progress, message, message_i18n, result_json, error, error_i18n, instance_id, created_at, updated_at)
+       VALUES (?, ?, 'pending', NULL, 0, ?, ?, NULL, NULL, NULL, ?, ?, ?)`,
     )
-    .run(id, type, ...textColumns(message), now, now);
+    .run(id, type, ...textColumns(message), instanceId, now, now);
   return getTask(id)!;
 }
 
-export function getTask(id: string): TaskInfo | null {
-  const row = getDb().prepare('SELECT * FROM tasks WHERE id = ?').get(id) as TaskRow | undefined;
+/** `instanceIds` hides every task outside those instances, as if it did not exist. */
+export function getTask(id: string, instanceIds: readonly string[] | null = null): TaskInfo | null {
+  const scope = inInstances(instanceIds);
+  const row = getDb().prepare(`SELECT * FROM tasks WHERE id = ? AND ${scope.sql}`).get(id, ...scope.params) as TaskRow | undefined;
   return row ? rowToTask(row) : null;
 }
 
-/** Task center list: returns recent tasks in descending creation time, with limit bounded by the server. */
-export function listTasks(limit = 50): TaskInfo[] {
+/** Task center list: recent tasks in descending creation time, only of `instanceIds` when given; limit is bounded by the server. */
+export function listTasks(limit = 50, instanceIds: readonly string[] | null = null): TaskInfo[] {
   const safeLimit = Math.min(Math.max(1, Math.floor(limit)), 200);
+  const scope = inInstances(instanceIds);
   const rows = getDb()
-    .prepare('SELECT * FROM tasks ORDER BY created_at DESC, id DESC LIMIT ?')
-    .all(safeLimit) as TaskRow[];
+    .prepare(`SELECT * FROM tasks WHERE ${scope.sql} ORDER BY created_at DESC, id DESC LIMIT ?`)
+    .all(...scope.params, safeLimit) as TaskRow[];
   return rows.map(rowToTask);
 }
 
@@ -455,7 +465,7 @@ export async function runBackgroundTask(
     throw new TaskCapacityError();
   }
 
-  const task = createTask(type, message);
+  const task = createTask(type, message, options.instanceId ?? null);
   taskQueue.push({ task, worker, timeoutMs: options.timeoutMs ?? config.taskTimeoutMs, onSettled: options.onSettled });
   drainTaskQueue();
 

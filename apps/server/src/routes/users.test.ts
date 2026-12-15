@@ -70,10 +70,12 @@ test('administrators manage other accounts, and each change reaches the sessions
   const operator = created.json<UserSummary>();
   assert.deepEqual(operator, {
     id: operator.id, username: 'operator', role: 'admin', disabled: false, mustChangePassword: true, createdAt: operator.createdAt,
+    grantCount: 0,
   });
   const listed = (await asOwner('GET', '/api/users')).json<UserSummary[]>();
   assert.deepEqual(listed, [{
     id: owner.user.id, username: 'admin', role: 'admin', disabled: false, mustChangePassword: false, createdAt: listed[0]!.createdAt,
+    grantCount: 0,
   }, operator]);
   const firstSignIn = await login('operator', 'initial-password');
   assert.equal(firstSignIn.json<{ user: AuthUser }>().user.mustChangePassword, true);

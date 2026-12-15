@@ -528,7 +528,7 @@ export async function startBackupTask(instanceId: string): Promise<TaskInfo> {
     return await runBackgroundTask('backup', { key: 'server.backups.task.backupQueued' }, async (_taskId, signal, report) => {
       const info = await createBackup(instanceId, 'manual', signal, report, { from: 0, to: 99 });
       return { instanceId, backupId: info.id };
-    }, { timeoutMs: config.backupTaskTimeoutMs, onSettled: release });
+    }, { timeoutMs: config.backupTaskTimeoutMs, onSettled: release, instanceId });
   } catch (error) {
     release();
     throw error;
@@ -667,7 +667,7 @@ export async function startScheduledBackupTask(instanceId: string, options: Sche
       options.onCreated(info);
       applyScheduledRetention(instanceId, options, info.id);
       return { instanceId, backupId: info.id };
-    }, { timeoutMs: config.backupTaskTimeoutMs, onlyWhenIdle: true, onSettled: release });
+    }, { timeoutMs: config.backupTaskTimeoutMs, onlyWhenIdle: true, onSettled: release, instanceId });
   } catch (error) {
     release();
     throw error;
@@ -870,7 +870,7 @@ export async function startRestoreTask(
     return await runBackgroundTask('restore', { key: 'server.backups.task.restoreQueued' }, async (taskId, signal, report) => {
       const restored = await restoreBackup(taskId, instanceId, backupId, options.backupCurrent ?? true, signal, report);
       return { instanceId, backupId, ...restored };
-    }, { timeoutMs: config.backupTaskTimeoutMs, onSettled: finish });
+    }, { timeoutMs: config.backupTaskTimeoutMs, onSettled: finish, instanceId });
   } catch (error) {
     finish();
     throw error;
