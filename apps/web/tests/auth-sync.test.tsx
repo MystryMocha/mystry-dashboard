@@ -146,8 +146,8 @@ test('reading the user again shows no splash and keeps the open page with what w
   const name = await openDeployAndType('my-server');
   expect(screen.getByText('管理员')).toBeTruthy();
 
-  // The server demoted the account while this tab was in the background.
-  accounts['token-a'] = { ...ADMIN, role: 'member' };
+  // The account changed on the server while this tab was in the background.
+  accounts['token-a'] = { ...ADMIN, username: '甲二' };
   meReply = 'hold';
   await returnToTab();
   expect(meRequests).toBe(2);
@@ -156,9 +156,23 @@ test('reading the user again shows no splash and keeps the open page with what w
   expect(name.value).toBe('my-server');
 
   await act(async () => releaseMe());
-  expect(await screen.findByText('成员')).toBeTruthy();
+  expect(await screen.findByText('甲二')).toBeTruthy();
   expect(screen.getByLabelText('实例名称')).toBe(name);
   expect(name.value).toBe('my-server');
+});
+
+test('an administrator demoted on the deploy page gets the no-permission notice in its place, without the splash', async () => {
+  localStorage.setItem('mystry_token', 'token-a');
+  mountApp('/deploy');
+  await openDeployAndType('my-server');
+  accounts['token-a'] = { ...ADMIN, role: 'member' };
+  meReply = 'hold';
+  await returnToTab();
+  expect(document.querySelector('.splash')).toBeNull();
+  await act(async () => releaseMe());
+  expect(await screen.findByText('成员')).toBeTruthy();
+  expect(screen.getByText('没有权限')).toBeTruthy();
+  expect(screen.queryByLabelText('实例名称')).toBeNull();
   expect(document.querySelector('.sidebar a[href="/deploy"]')).toBeNull();
 });
 
@@ -310,10 +324,12 @@ test('a change to another storage key does not read the user again', async () =>
   expect(meRequests).toBe(before);
 });
 
-test('a member sees no deploy or import entry, and opening those addresses directly still shows the page', async () => {
+test('a member sees no deploy or import entry, and opening those addresses directly says there is no permission', async () => {
   localStorage.setItem('mystry_token', 'token-b');
   const router = mountApp('/deploy');
   expect(await screen.findByRole('heading', { level: 1, name: '一键部署' })).toBeTruthy();
+  expect(screen.getByText('没有权限')).toBeTruthy();
+  expect(screen.queryByLabelText('实例名称')).toBeNull();
   expect(await screen.findByText('成员')).toBeTruthy();
   for (const bar of ['.sidebar', '.tab-bar']) {
     expect(document.querySelector(`${bar} a[href="/deploy"]`)).toBeNull();
@@ -324,7 +340,12 @@ test('a member sees no deploy or import entry, and opening those addresses direc
 
   await act(async () => { await router.navigate('/import'); });
   expect(await screen.findByRole('heading', { level: 1, name: '导入服务端' })).toBeTruthy();
+  expect(screen.getByText('没有权限')).toBeTruthy();
   expect(screen.getByText('成员')).toBeTruthy();
+  // The pages never mounted, so nothing only they ask for was requested.
+  const asked = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+  expect(asked.filter((url) => /^\/api\/(system|cores|import)/.test(url) && url !== '/api/system/metrics')).toEqual([]);
+  expect(screen.getByRole('link', { name: '返回首页' }).getAttribute('href')).toBe('/');
 });
 
 test('an administrator sees the deploy and import entries in both bars', async () => {

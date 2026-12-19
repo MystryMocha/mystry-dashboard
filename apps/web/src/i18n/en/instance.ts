@@ -2,6 +2,7 @@
 export default {
   // Workspace header and tabs
   'instance.header.backTitle': 'Back to Instances',
+  'instance.gone': 'This instance doesn\'t exist, or you don\'t have access to it.',
   'instance.tabs.label': 'Instance Sections',
 
   // Panel-managed instance directory (for the migration notice and the install path placeholder on the settings page)
@@ -76,6 +77,7 @@ export default {
   'instance.startIssue.javaTooOld.body': 'The Java that started it is too old, so the server stopped right away. Install Java {java}. Then open Settings, select "Rescan", choose Java {java}, save, and start again.',
   'instance.startIssue.java.bodyUnknown': 'The Java that started it doesn\'t match this server, so it stopped right away. Check which Java version the server or modpack asks for and install it. Then open Settings, select "Rescan", choose that Java, save, and start again.',
   'instance.startIssue.java.openSettings': 'Open Settings',
+  'instance.startIssue.java.memberBody': 'Choose another Java version in Instance Settings, save, then start the server again. If the right version isn\'t listed, ask an administrator to install it.',
   'instance.startIssue.javaUnavailable.title': 'The Java chosen for this server is no longer available',
   'instance.startIssue.javaUnavailable.body': 'The server can\'t start with it. Open Settings, select "Rescan", choose a Java, save, and start again.',
 

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Copy, Play } from 'lucide-react';
-import type { InstanceInfo, InstanceLocalNetwork } from '@mystry/shared';
+import { accessAllows, type InstanceInfo, type InstanceLocalNetwork } from '@mystry/shared';
 import { controlInstance, getInstanceLocalNetwork, savePublicHost } from '../api';
 import { copyText } from '../clipboard';
-import { MultiplayerLayout, type GuideControl } from './MultiplayerLayout';
+import { AskAdmin, MultiplayerLayout, type GuideControl } from './MultiplayerLayout';
 import { errorMessage } from '../errors';
 import { usePolling } from '../hooks/usePolling';
 import { useI18n } from '../i18n';
@@ -105,6 +105,8 @@ export function DirectSection({
     }
   }
 
+  const isAdmin = instance.access === 'admin';
+  const propertiesHint = !accessAllows(instance.access, 'files') && <AskAdmin />;
   const running = instance.status === 'running';
   // Pending migration, detached live process, or this start is known to fail: no "Start" here, go to the instance page to handle it.
   const needsFix = !!instance.orphanProcess || (canStartInstance(instance.status) && (instance.requiresMigration || !!instance.startIssue));
@@ -116,8 +118,13 @@ export function DirectSection({
   const publicHosts = network ? [...new Set([...(network.publicHost ? [network.publicHost] : []), ...network.publicIpv4])] : [];
   const publicAddresses = port != null ? publicHosts.map(withPort) : [];
   const hasPublic = publicHosts.length > 0;
-  const showPublicCard = hasPublic || hostOpen;
+  // Members see the public addresses; the address setting and the firewall steps are for whoever runs the panel's computer.
+  const showPublicCard = hasPublic || (isAdmin && hostOpen);
   const windows = network?.platform === 'win32';
+  const hasLanAnswer = network !== null && (addresses.length > 0 || (!network.serverIpBlocked && port != null));
+  // The Windows prompt shows on the panel's computer, so only administrators read about it; without it and without an address
+  // the card would be empty.
+  const showLanCard = isAdmin || hasLanAnswer || (network === null && !error);
   const hostIssue = publicHostIssue(hostDraft);
 
   const addressList = (items: string[]) => (
@@ -139,7 +146,7 @@ export function DirectSection({
     </ul>
   );
 
-  const checklist = network && showPublicCard && (
+  const checklist = isAdmin && network && showPublicCard && (
     <>
       <h3>{t('multiplayer.direct.public.checklist')}</h3>
       <ol className="direct-checklist">
@@ -167,16 +174,18 @@ export function DirectSection({
     </>
   );
 
+  // The status area is always kept so screen readers announce it; it is hidden when empty and takes no spacing.
+  const copyNotice = <p role="status" aria-live="polite" className={notice ? 'field-help' : 'visually-hidden'}>{notice}</p>;
   const guideContent = (
     <>
       <h3>{t('multiplayer.guide.troubleshoot')}</h3>
       <ul>
         <li>{t('multiplayer.guide.direct.running')}</li>
-        {(windows || !network) && <li>{t('multiplayer.guide.direct.javaBlocked')}</li>}
+        {isAdmin && (windows || !network) && <li>{t('multiplayer.guide.direct.javaBlocked')}</li>}
         <li>{t('multiplayer.guide.direct.isolation')}</li>
       </ul>
       {checklist}
-      {ipv6Addresses.length > 0 && (
+      {isAdmin && ipv6Addresses.length > 0 && (
         <>
           <h3>{t('multiplayer.guide.ipv6.title')}</h3>
           <p>{t('multiplayer.direct.ipv6.router', { port: String(port) })}</p>
@@ -199,7 +208,7 @@ export function DirectSection({
           </p>
           {needsFix ? (
             <Link className="btn btn-sm" to={`/instances/${instance.id}`}>{t('multiplayer.direct.openInstance')}</Link>
-          ) : canStartInstance(instance.status) ? (
+          ) : canStartInstance(instance.status) && accessAllows(instance.access, 'power') ? (
             <button className="btn btn-sm" type="button" disabled={startBusy} onClick={() => void start()}>
               <Play size={13} aria-hidden="true" />
               {t('action.start')}
@@ -210,93 +219,97 @@ export function DirectSection({
       {startError && <p className="callout callout-danger" role="alert">{startError}</p>}
       {network?.serverIpBlocked && (
         <p className="callout callout-danger" role="alert">
-          {t(network.serverIpIsUnboundPublicHost ? 'multiplayer.direct.serverIpPublic' : 'multiplayer.direct.serverIpBlocked')}
+          {t(network.serverIpIsUnboundPublicHost ? 'multiplayer.direct.serverIpPublic' : 'multiplayer.direct.serverIpBlocked')}{propertiesHint}
         </p>
       )}
       {network && port == null && (
-        <p className="callout callout-danger" role="alert">{t('multiplayer.direct.portInvalid')}</p>
+        <p className="callout callout-danger" role="alert">{t('multiplayer.direct.portInvalid')}{propertiesHint}</p>
       )}
 
       {/* LAN addresses are valid only on the same network: the heading always states the scope, the first sentence under the address states the limitation, and the way out for other networks follows right after. */}
-      <section className="form-section">
-        <h3 className="form-section-title">{t('multiplayer.direct.sameNetworkTitle')}</h3>
-        <div className="card form-card direct-block">
-          {network === null && !error ? (
-            <p className="field-help" role="status">{t('common.loading')}</p>
-          ) : addresses.length > 0 ? (
-            <>
-              {addressList(addresses)}
-              <p className="field-help direct-scope">{t('multiplayer.direct.scope')}</p>
-              {addresses.length > 1 && !hasPublic && <p className="field-help">{t('multiplayer.direct.several')}</p>}
-            </>
-          ) : network && !network.serverIpBlocked && port != null ? (
-            <>
-              <p className="field-help">{t('multiplayer.direct.noAddress')}</p>
-              {/* With no LAN address, 127.0.0.1 is the only address for the host to test on this computer; with a LAN address that one is enough and no extra one is given. */}
-              <p className="field-help">{t('multiplayer.direct.self', { address: `127.0.0.1:${port}` })}</p>
-            </>
-          ) : null}
-          {/* When server-ip is bound, the port is invalid or reading failed, the red notice above has to be handled first, so no separate way-out row is placed here. */}
-          {network && (addresses.length > 0 || (!network.serverIpBlocked && port != null)) && (
-            <div className="direct-elsewhere">
-              <p>{t(hasPublic ? 'multiplayer.direct.elsewherePublic' : 'multiplayer.direct.elsewhere')}</p>
-              <div className="instance-actions">
-                <button className="btn" type="button" onClick={onChooseVirtualLan}>
-                  {t('multiplayer.direct.useVirtualLan')}
-                </button>
-                {network && !showPublicCard && (
-                  <button className="btn" type="button" onClick={() => setHostOpen(true)}>
-                    {t('multiplayer.direct.public.open')}
+      {showLanCard && (
+        <section className="form-section">
+          <h3 className="form-section-title">{t('multiplayer.direct.sameNetworkTitle')}</h3>
+          <div className="card form-card direct-block">
+            {network === null && !error ? (
+              <p className="field-help" role="status">{t('common.loading')}</p>
+            ) : addresses.length > 0 ? (
+              <>
+                {addressList(addresses)}
+                <p className="field-help direct-scope">{t('multiplayer.direct.scope')}</p>
+                {addresses.length > 1 && !hasPublic && <p className="field-help">{t('multiplayer.direct.several')}</p>}
+              </>
+            ) : network && !network.serverIpBlocked && port != null ? (
+              <>
+                <p className="field-help">{t('multiplayer.direct.noAddress')}{!isAdmin && !hasPublic && <AskAdmin />}</p>
+                {/* With no LAN address, 127.0.0.1 is the only address for the host to test on this computer; with a LAN address that one is enough and no extra one is given. */}
+                {isAdmin && <p className="field-help">{t('multiplayer.direct.self', { address: `127.0.0.1:${port}` })}</p>}
+              </>
+            ) : null}
+            {/* When server-ip is bound, the port is invalid or reading failed, the red notice above has to be handled first, so no separate way-out row is placed here. */}
+            {hasLanAnswer && (
+              <div className="direct-elsewhere">
+                <p>{t(hasPublic ? 'multiplayer.direct.elsewherePublic' : 'multiplayer.direct.elsewhere')}</p>
+                <div className="instance-actions">
+                  <button className="btn" type="button" onClick={onChooseVirtualLan}>
+                    {t('multiplayer.direct.useVirtualLan')}
                   </button>
-                )}
+                  {isAdmin && !showPublicCard && (
+                    <button className="btn" type="button" onClick={() => setHostOpen(true)}>
+                      {t('multiplayer.direct.public.open')}
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
-          {(windows || !network) && <p className="field-help">{t('multiplayer.direct.firewall')}</p>}
-          {/* The status area is always kept so screen readers announce it; it is hidden when empty and takes no spacing. */}
-          <p role="status" aria-live="polite" className={notice ? 'field-help' : 'visually-hidden'}>{notice}</p>
-        </div>
-      </section>
+            )}
+            {isAdmin && (windows || !network) && <p className="field-help">{t('multiplayer.direct.firewall')}</p>}
+            {copyNotice}
+          </div>
+        </section>
+      )}
+      {!showLanCard && copyNotice}
 
       {network && showPublicCard && (
         <section className="form-section">
           <h3 className="form-section-title">{t('multiplayer.direct.public.title')}</h3>
           <div className="card form-card direct-block">
             {publicAddresses.length > 0 && addressList(publicAddresses)}
-            <div className="field">
-              <label htmlFor={hostId}>{t('multiplayer.direct.public.hostLabel')}</label>
-              <div className="remote-host-row">
-                <input
-                  id={hostId}
-                  className="input"
-                  value={hostDraft}
-                  disabled={hostBusy}
-                  placeholder="203.0.113.10"
-                  inputMode="url"
-                  autoCapitalize="off"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  onChange={(event) => { hostTouched.current = true; setHostDraft(event.target.value); }}
-                />
-                <button
-                  className="btn btn-primary"
-                  type="button"
-                  disabled={hostBusy || hostDraft.trim() === '' || hostIssue !== null || hostDraft.trim() === (network.publicHost ?? '')}
-                  onClick={() => void saveHost(hostDraft)}
-                >
-                  {t('action.save')}
-                </button>
-                {network.publicHost && (
-                  <button className="btn" type="button" disabled={hostBusy} onClick={() => void saveHost(null)}>
-                    {t('action.clear')}
+            {isAdmin && (
+              <div className="field">
+                <label htmlFor={hostId}>{t('multiplayer.direct.public.hostLabel')}</label>
+                <div className="remote-host-row">
+                  <input
+                    id={hostId}
+                    className="input"
+                    value={hostDraft}
+                    disabled={hostBusy}
+                    placeholder="203.0.113.10"
+                    inputMode="url"
+                    autoCapitalize="off"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    onChange={(event) => { hostTouched.current = true; setHostDraft(event.target.value); }}
+                  />
+                  <button
+                    className="btn btn-primary"
+                    type="button"
+                    disabled={hostBusy || hostDraft.trim() === '' || hostIssue !== null || hostDraft.trim() === (network.publicHost ?? '')}
+                    onClick={() => void saveHost(hostDraft)}
+                  >
+                    {t('action.save')}
                   </button>
-                )}
+                  {network.publicHost && (
+                    <button className="btn" type="button" disabled={hostBusy} onClick={() => void saveHost(null)}>
+                      {t('action.clear')}
+                    </button>
+                  )}
+                </div>
+                <p className="field-help">{t('multiplayer.direct.public.hostHelp')}</p>
+                {hostIssue && <p className="error">{t(hostIssue.key)}</p>}
+                {!hostIssue && isPrivateHost(hostDraft.trim()) && <p className="field-warn">{t('multiplayer.direct.public.private')}</p>}
+                {hostError && <p className="error" role="alert">{hostError}</p>}
               </div>
-              <p className="field-help">{t('multiplayer.direct.public.hostHelp')}</p>
-              {hostIssue && <p className="error">{t(hostIssue.key)}</p>}
-              {!hostIssue && isPrivateHost(hostDraft.trim()) && <p className="field-warn">{t('multiplayer.direct.public.private')}</p>}
-              {hostError && <p className="error" role="alert">{hostError}</p>}
-            </div>
+            )}
           </div>
         </section>
       )}

@@ -39,7 +39,7 @@ function mountInstancePage(tab: 'config' | 'settings', status: 'running' | 'stop
   const calls: string[] = [];
   const instance = {
     id: 'test', name: '测试服', coreType: 'custom', status, jarFile: 'server.jar', jvmArgs: '-Xms1G -Xmx2G',
-    nodeId: 'local', acceptEula: true, javaRuntimeId: null, mcVersion: null, installPath: null, requiresMigration: false,
+    nodeId: 'local', acceptEula: true, javaRuntimeId: null, mcVersion: null, installPath: null, requiresMigration: false, access: 'admin',
   };
   vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
     const method = options?.method ?? 'GET';

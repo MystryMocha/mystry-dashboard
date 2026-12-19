@@ -54,7 +54,12 @@ export default {
 
   'empty.instances.title': '尚無 Minecraft 實例',
   'empty.instances.body': '你可以透過「一鍵部署」下載官方核心，或從本機資料夾及 ZIP 檔匯入現有的伺服器。',
+  'empty.instances.memberBody': '管理員授權後，實例會顯示在這裡。',
   'error.instances.load': '實例清單暫時無法使用，請檢查面板連線後再試一次。',
+  'access.adminOnly.title': '沒有權限',
+  'access.adminOnly.body': '這個頁面只有管理員能使用。',
+  'access.adminOnly.back': '返回首頁',
+  'access.askAdmin': '請聯絡管理員處理。',
 
   'common.loading': '載入中…',
   'common.unknown': '未知',

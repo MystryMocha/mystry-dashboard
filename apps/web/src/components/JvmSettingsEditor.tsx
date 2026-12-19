@@ -134,6 +134,7 @@ export function JvmSettingsEditor({
   coreType,
   javaMajor,
   disabled = false,
+  isAdmin,
   useRecommendedDefault = false,
   detectedJvmConfig,
   detectedApplied = false,
@@ -146,6 +147,8 @@ export function JvmSettingsEditor({
   coreType: CoreType;
   javaMajor: number | null;
   disabled?: boolean;
+  /** The host's memory, which limits the choices and the checks, is read for administrators only. */
+  isAdmin: boolean;
   useRecommendedDefault?: boolean;
   /** The user_jvm_args.txt detected in the import source. The parent adopts it automatically on detection; this only shows the notice with "Cancel" and "Reapply". */
   detectedJvmConfig?: DetectedJvmConfig;
@@ -177,6 +180,7 @@ export function JvmSettingsEditor({
   const lastEmittedRef = useRef<string | null>(null);
 
   useEffect(() => {
+    if (!isAdmin) return;
     let active = true;
     void listNodes()
       .then((nodes) => {
@@ -189,7 +193,7 @@ export function JvmSettingsEditor({
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => {
     if (value === lastEmittedRef.current) {

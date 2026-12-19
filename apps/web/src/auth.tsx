@@ -36,7 +36,8 @@ type AuthState = {
   setSignedIn: (token: string, user: AuthUser) => void;
 };
 
-const AuthContext = createContext<AuthState | null>(null);
+/** Exported for tests that render a page for a given role without signing in; the panel reads it through useAuth. */
+export const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);

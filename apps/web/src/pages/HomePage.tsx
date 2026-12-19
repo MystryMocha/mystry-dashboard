@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { STATS_RANGE_ENUM, type InstanceInfo, type StatsOverview, type StatsRange } from '@mystry/shared';
 import { api, getStatsOverview } from '../api';
+import { useAuth } from '../auth';
 import { metricWarningTexts, useDashboardMetrics } from '../components/DashboardMetrics';
 import { PageHeader } from '../components/PageHeader';
 import { ActivityTimeline } from '../components/home/ActivityTimeline';
@@ -35,6 +36,7 @@ function readSavedRange(): StatsRange {
 
 export function HomePage() {
   const i18n = useI18n();
+  const { isAdmin } = useAuth();
   const { t, tp } = i18n;
   const [range, setRange] = useState<StatsRange>(readSavedRange);
   const [metric, setMetric] = useState<TrendMetric>('cpu');
@@ -226,7 +228,7 @@ export function HomePage() {
           loading={historyLoading}
           error={historyError}
           onRetry={retryHistory}
-          onOpenRemoteAccess={() => setRemoteAccessOpen(true)}
+          onOpenRemoteAccess={isAdmin ? () => setRemoteAccessOpen(true) : undefined}
         />
       </div>
 
@@ -240,7 +242,7 @@ export function HomePage() {
         onRetryHistory={retryHistory}
       />
 
-      {remoteAccessOpen && (
+      {isAdmin && remoteAccessOpen && (
         <Suspense fallback={null}>
           <RemoteAccessDialog onClose={() => setRemoteAccessOpen(false)} />
         </Suspense>

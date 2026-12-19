@@ -10,7 +10,7 @@ import {
   type ConsoleMessage,
   type PanelMessageParam,
 } from '@mystry/shared';
-import { createConsoleTicket } from '../api';
+import { ApiError, createConsoleTicket } from '../api';
 import { copyText } from '../clipboard';
 import { errorMessage, isAbortError } from '../errors';
 import {
@@ -27,6 +27,8 @@ import { t as translateNow, tm as translateMessageNow, tp as translatePluralNow,
 type Props = {
   instanceId: string;
   canSend?: boolean;
+  /** Whether the account may send commands at all; without it the console is output only. */
+  canCommand?: boolean;
   /** A server process left running by an earlier panel process: the panel neither streams its log nor sends it commands. */
   detached?: boolean;
   /** One line shown inside the console window, above the output, until the caller clears it. */
@@ -65,6 +67,12 @@ const NON_RETRYABLE_CLOSE_MESSAGES: Record<number, MessageKey> = {
   1008: 'console.system.closedPolicy',
   1009: 'console.system.closedTooLarge',
 };
+
+/** Asking again cannot help: the account may no longer open this console, or the instance is gone. */
+function isAccessRefused(error: unknown): boolean {
+  const key = error instanceof ApiError ? error.messageI18n?.key : undefined;
+  return key === 'server.common.forbidden' || key === 'server.instance.notFound';
+}
 
 function readScreenReaderPreference(): boolean {
   try {
@@ -121,7 +129,7 @@ function consoleErrorText(msg: ConsoleMessage): string {
     : msg.data;
 }
 
-export function ConsolePanel({ instanceId, canSend = true, detached = false, notice = null, onStatusChange }: Props) {
+export function ConsolePanel({ instanceId, canSend = true, canCommand = true, detached = false, notice = null, onStatusChange }: Props) {
   const { t } = useI18n();
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
@@ -313,6 +321,11 @@ export function ConsolePanel({ instanceId, canSend = true, detached = false, not
       } catch (err) {
         if (disposed || controller.signal.aborted || isAbortError(err)) return;
         setConnected(false);
+        if (isAccessRefused(err)) {
+          setReconnectStopped(true);
+          writeSystemLine(translateNow('console.system.accessRefused', { prefix: panelPrefix(), reason: errorMessage(err) }));
+          return;
+        }
         scheduleReconnect(errorMessage(err));
       }
     };
@@ -513,49 +526,53 @@ export function ConsolePanel({ instanceId, canSend = true, detached = false, not
         <p role="status" aria-live="polite" className="console-copy-status">{copyMessage}</p>
         <div className="console-output" ref={containerRef} />
 
-        <form className="console-input-bar" onSubmit={onSubmit}>
-          <span className="console-prompt" aria-hidden="true">&gt;</span>
-          <input
-            className="console-input"
-            type="text"
-            value={command}
-            onChange={(e) => setCommand(e.target.value)}
-            onKeyDown={onKeyDown}
-            disabled={!inputEnabled}
-            placeholder={inputEnabled
-              ? t('console.input.placeholder')
-              : detached
-                ? t('console.input.placeholderDetached')
-                : reconnectStopped
-                  ? t('console.input.placeholderDisconnected')
-                  : canSend ? t('console.input.placeholderConnecting') : t('console.input.placeholderStopped')}
-            autoComplete="off"
-            spellCheck={false}
-            aria-label={t('console.input.label')}
-          />
-          <button className="btn btn-primary btn-sm" type="submit" disabled={!inputEnabled || !command.trim()}>
-            <Send size={13} aria-hidden="true" />
-            {t('action.send')}
-          </button>
-        </form>
+        {canCommand && (
+          <form className="console-input-bar" onSubmit={onSubmit}>
+            <span className="console-prompt" aria-hidden="true">&gt;</span>
+            <input
+              className="console-input"
+              type="text"
+              value={command}
+              onChange={(e) => setCommand(e.target.value)}
+              onKeyDown={onKeyDown}
+              disabled={!inputEnabled}
+              placeholder={inputEnabled
+                ? t('console.input.placeholder')
+                : detached
+                  ? t('console.input.placeholderDetached')
+                  : reconnectStopped
+                    ? t('console.input.placeholderDisconnected')
+                    : canSend ? t('console.input.placeholderConnecting') : t('console.input.placeholderStopped')}
+              autoComplete="off"
+              spellCheck={false}
+              aria-label={t('console.input.label')}
+            />
+            <button className="btn btn-primary btn-sm" type="submit" disabled={!inputEnabled || !command.trim()}>
+              <Send size={13} aria-hidden="true" />
+              {t('action.send')}
+            </button>
+          </form>
+        )}
       </div>
 
-      <div className="quick-cmd-bar" role="group" aria-label={t('console.quick.label')}>
-        <span className="quick-cmd-label">{t('console.quick.label')}</span>
-        {QUICK_COMMANDS.map((item) => (
-          <button
-            key={item.cmd}
-            type="button"
-            className="chip"
-            disabled={!inputEnabled}
-            onClick={() => sendCommand(item.cmd)}
-            title={t('console.quick.sendTitle', { command: item.cmd })}
-          >
-            <span className="chip-mono">{item.label}</span>
-            <span className="chip-desc">{t(item.descKey)}</span>
-          </button>
-        ))}
-      </div>
+      {canCommand && (
+        <div className="quick-cmd-bar" role="group" aria-label={t('console.quick.label')}>
+          <span className="quick-cmd-label">{t('console.quick.label')}</span>
+          {QUICK_COMMANDS.map((item) => (
+            <button
+              key={item.cmd}
+              type="button"
+              className="chip"
+              disabled={!inputEnabled}
+              onClick={() => sendCommand(item.cmd)}
+              title={t('console.quick.sendTitle', { command: item.cmd })}
+            >
+              <span className="chip-mono">{item.label}</span>
+              <span className="chip-desc">{t(item.descKey)}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

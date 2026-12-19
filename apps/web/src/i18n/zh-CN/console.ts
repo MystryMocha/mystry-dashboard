@@ -17,6 +17,7 @@ export default {
   'console.system.tooManyConnections': '控制台连接数已达上限',
   'console.system.closedPolicy': '{prefix} 连接已被服务端关闭，可点击「重新连接」重试。',
   'console.system.closedTooLarge': '{prefix} 控制台消息超出单帧大小限制，连接已关闭，可点击「重新连接」重试。',
+  'console.system.accessRefused': '{prefix} {reason}，已停止重连。',
 
   // 连接状态
   'console.status.connected': '实时日志已连接',

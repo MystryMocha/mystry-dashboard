@@ -20,6 +20,7 @@ export default {
   'tasks.center.loading': '正在读取任务列表…',
   'tasks.center.empty.title': '暂无任务',
   'tasks.center.empty.body': '开始部署或导入后，进度会显示在这里。',
+  'tasks.center.empty.memberBody': '备份和还原的进度会显示在这里。',
   'tasks.card.runningProgress': '{percent} 进行中',
   'tasks.card.progressLabel': '{type}进度',
   'tasks.card.viewInstance': '查看实例',

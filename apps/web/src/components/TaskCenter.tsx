@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Archive, Download, FolderDown, History, Inbox, ListChecks, Package, RefreshCw, Rocket, X, type LucideIcon } from 'lucide-react';
 import type { TaskInfo } from '@mystry/shared';
+import { useAuth } from '../auth';
 import { useI18n, type MessageKey } from '../i18n';
 import { useTaskCenter } from '../task-center-store';
 import { clampProgress } from './TaskProgress';
@@ -45,6 +46,7 @@ const TASK_TIME_FORMAT: Intl.DateTimeFormatOptions = { month: '2-digit', day: '2
 /** The task center button in the top bar; clicking it floats out the task list and progress from the right, like a notification center. */
 export function TaskCenter() {
   const { t, tp, tm, fmt } = useI18n();
+  const { isAdmin } = useAuth();
   const { tasks, error, loading, activeCount, lastSuccessAt, retry } = useTaskCenter();
   const formatTime = (iso: string | null): string => (iso ? fmt.dateTime(iso, TASK_TIME_FORMAT) : '');
   const [open, setOpen] = useState(false);
@@ -153,7 +155,7 @@ export function TaskCenter() {
             <div className="empty-state empty-state-compact">
               <span className="empty-icon" aria-hidden="true"><Inbox size={26} /></span>
               <h3>{t('tasks.center.empty.title')}</h3>
-              <p>{t('tasks.center.empty.body')}</p>
+              <p>{t(isAdmin ? 'tasks.center.empty.body' : 'tasks.center.empty.memberBody')}</p>
             </div>
           )}
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { Plus } from 'lucide-react';
-import type { FrpEndpoint, FrpRuntimeInfo, InstanceTunnel, TunnelMode, TunnelStatus } from '@mystry/shared';
-import { FRP_TRANSPORTS } from '@mystry/shared';
+import type { FrpEndpoint, FrpRuntimeInfo, InstanceAccess, InstanceTunnel, TunnelMode, TunnelStatus } from '@mystry/shared';
+import { accessAllows, FRP_TRANSPORTS } from '@mystry/shared';
 import {
   createFrpEndpoint,
   deleteFrpEndpoint,
@@ -24,7 +24,7 @@ import { Field, FormFeedbackProvider, focusField, focusFirstInvalidField, useFor
 import { NumberInput } from './NumberInput';
 import { PasswordInput } from './PasswordInput';
 import { RuntimeInstallCallout } from './RuntimeArchiveUpload';
-import { FlashNote, JoinAddressStep, JoinSteps, MultiplayerLayout, OpenSwitch, useFlash, type GuideControl } from './MultiplayerLayout';
+import { AskAdmin, detailNeedsAdmin, FlashNote, JoinAddressStep, JoinSteps, MultiplayerLayout, OpenSwitch, useFlash, type GuideControl } from './MultiplayerLayout';
 
 const STATUS_KEY: Record<TunnelStatus, MessageKey> = {
   disabled: 'multiplayer.status.disabled',
@@ -109,10 +109,12 @@ function tunnelDraft(tunnel: InstanceTunnel, endpoints: FrpEndpoint[]): TunnelDr
 /**
  * Instance frp tunneling: only configures the official frpc; raw config or executable paths are not offered.
  * When there is no frp server yet the add form is shown first; once there is one, the order is "switch → let players join → tunnel settings → add server".
+ * Members see whether it is on and how players join; the program, the frp servers and the tunnel settings are up to administrators.
  * The first time, a server and tunnel mode have to be chosen and saved before the switch can be used, so a port is not opened on the frp server with defaults nobody looked at.
  */
-export function MultiplayerTab({ instanceId, guide }: { instanceId: string; guide: GuideControl }) {
+export function MultiplayerTab({ instanceId, access, guide }: { instanceId: string; access: InstanceAccess; guide: GuideControl }) {
   const { t, tm } = useI18n();
+  const isAdmin = access === 'admin';
   const [endpoints, setEndpoints] = useState<FrpEndpoint[]>([]);
   const [runtime, setRuntime] = useState<FrpRuntimeInfo | null>(null);
   const [tunnel, setTunnel] = useState<InstanceTunnel | null>(null);
@@ -140,8 +142,8 @@ export function MultiplayerTab({ instanceId, guide }: { instanceId: string; guid
   const refresh = useCallback(async () => {
     try {
       const [nextEndpoints, nextRuntime, nextTunnel] = await Promise.all([
-        listFrpEndpoints(),
-        getFrpRuntime(),
+        isAdmin ? listFrpEndpoints() : [],
+        isAdmin ? getFrpRuntime() : null,
         getInstanceTunnel(instanceId),
       ]);
       setEndpoints(nextEndpoints);
@@ -156,7 +158,7 @@ export function MultiplayerTab({ instanceId, guide }: { instanceId: string; guid
       loadError.current = true;
       setError(errorMessage(err));
     }
-  }, [instanceId]);
+  }, [instanceId, isAdmin]);
 
   usePolling(refresh);
 
@@ -373,6 +375,8 @@ export function MultiplayerTab({ instanceId, guide }: { instanceId: string; guid
   const installed = Boolean(runtime?.installed);
   const serverIsNext = !needsClient && endpoints.length === 0;
   const hasEndpoints = Boolean(draft) && endpoints.length > 0;
+  // Members are not told about the frp servers, so an empty list says nothing about the tunnel.
+  const showTunnel = !isAdmin || hasEndpoints;
   // With no server yet the add form is expanded directly; with servers it is collapsed and expands only on "Add frp Server".
   const showEndpointForm = !hasEndpoints || adding;
   // When tunnel settings have never been saved (no server chosen) the switch is not shown, and the save button is "Save and Open".
@@ -391,19 +395,24 @@ export function MultiplayerTab({ instanceId, guide }: { instanceId: string; guid
     </>
   );
 
+  const sendStep = accessAllows(access, 'multiplayer.friend') ? (
+    <>
+      <p>{t('multiplayer.tunnel.step.send')}</p>
+      <div className="instance-actions">
+        <button className={!isAdmin || installed ? 'btn btn-primary' : 'btn'} type="button" disabled={busy} onClick={() => void copyFriend()}>{t('multiplayer.tunnel.copy')}</button>
+        <button className="btn" type="button" disabled={busy} onClick={() => void downloadFriend()}>{t('multiplayer.tunnel.friend')}</button>
+      </div>
+      <p className="field-help">{t('multiplayer.tunnel.friendHelp')}</p>
+      <FlashNote text={copied} />
+    </>
+  ) : (
+    <p>{t('multiplayer.join.askManager')}</p>
+  );
   // In public port mode players connect straight to the address, which is a single step; STCP / XTCP need the player config sent over first.
   const joinSteps = tunnel && (tunnel.mode === 'public'
     ? [<JoinAddressStep address={tunnel.joinAddress} />]
     : [
-      <>
-        <p>{t('multiplayer.tunnel.step.send')}</p>
-        <div className="instance-actions">
-          <button className={installed ? 'btn btn-primary' : 'btn'} type="button" disabled={busy} onClick={() => void copyFriend()}>{t('multiplayer.tunnel.copy')}</button>
-          <button className="btn" type="button" disabled={busy} onClick={() => void downloadFriend()}>{t('multiplayer.tunnel.friend')}</button>
-        </div>
-        <p className="field-help">{t('multiplayer.tunnel.friendHelp')}</p>
-        <FlashNote text={copied} />
-      </>,
+      sendStep,
       <p>{t('multiplayer.tunnel.step.run')}</p>,
       <JoinAddressStep address={tunnel.joinAddress} />,
     ]);
@@ -581,19 +590,20 @@ export function MultiplayerTab({ instanceId, guide }: { instanceId: string; guid
         </div>
       )}
 
-      {!loading && tunnel !== null && !hasEndpoints && endpointSection}
+      {isAdmin && !loading && tunnel !== null && !hasEndpoints && endpointSection}
 
-      {hasEndpoints && tunnel && configured && (installed || tunnel.enabled) && (
+      {tunnel && showTunnel && (!isAdmin || (configured && (installed || tunnel.enabled))) && (
         <OpenSwitch
           checked={tunnel.enabled}
-          disabled={busy}
+          disabled={busy || !isAdmin}
+          description={isAdmin ? undefined : t('multiplayer.open.adminOnly')}
           status={tunnel.status !== 'disabled' && <StatusPill tone={statusTone(tunnel.status)}>{t(STATUS_KEY[tunnel.status])}</StatusPill>}
           onChange={(next) => void toggleTunnel(next)}
         />
       )}
-      {hasEndpoints && tunnel?.detail && <p className="callout" role="status">{tm(tunnel.detail)}</p>}
+      {showTunnel && tunnel?.detail && (isAdmin || tunnel.enabled) && <p className="callout" role="status">{tm(tunnel.detail)}{detailNeedsAdmin(access, tunnel.detail) && <AskAdmin />}</p>}
 
-      {hasEndpoints && tunnel?.enabled && joinSteps && <JoinSteps steps={joinSteps} />}
+      {showTunnel && tunnel?.enabled && joinSteps && <JoinSteps steps={joinSteps} />}
 
       {/* The first time: tunnel settings are the main task of this screen and are expanded directly; once saved they are tucked into the collapsible section, with add server inside too. */}
       {hasEndpoints && !configured && (

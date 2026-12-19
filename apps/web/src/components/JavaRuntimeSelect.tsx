@@ -45,6 +45,7 @@ export function JavaRuntimeSelect({
   onChange,
   mcVersion,
   disabled = false,
+  isAdmin,
   onResolvedMajorChange,
   autoSelect = false,
   onInstallingChange,
@@ -55,6 +56,8 @@ export function JavaRuntimeSelect({
   onChange: (runtimeId: string | null) => void;
   mcVersion?: string | null;
   disabled?: boolean;
+  /** Members choose from the Java already registered; scanning for more, installing and downloading are up to administrators. */
+  isAdmin: boolean;
   onResolvedMajorChange?: (major: number | null) => void;
   autoSelect?: boolean;
   /** true while a one-click install is in progress; the page pauses submission based on it, so an instance is not created with the wrong Java. */
@@ -228,11 +231,18 @@ export function JavaRuntimeSelect({
   }, [availability, matchStatus, onResolvedChange, recommended, resolvedMajor, value]);
 
   // Options state only the major version, with the path added to tell them apart only when more than one of the same major version is installed; the selected one's path is in the dropdown's hover tooltip.
+  // Members get no paths, so theirs are told apart by the full version, numbered when even that is the same.
   const versionLabel = (runtime: JavaRuntimeInfo) => String(runtime.majorVersion ?? runtime.version ?? t('java.runtime.unknownVersion'));
   const labelCounts = new Map<string, number>();
   for (const runtime of runtimes) labelCounts.set(versionLabel(runtime), (labelCounts.get(versionLabel(runtime)) ?? 0) + 1);
+  const distinction = (runtime: JavaRuntimeInfo): string => {
+    if (runtime.path !== null) return runtime.path;
+    const twins = runtimes.filter((other) => versionLabel(other) === versionLabel(runtime) && other.version === runtime.version);
+    const version = runtime.version ?? t('java.runtime.unknownVersion');
+    return twins.length > 1 ? `${version} (${twins.indexOf(runtime) + 1})` : version;
+  };
   const optionLabel = (runtime: JavaRuntimeInfo) => {
-    const params = { version: versionLabel(runtime), path: runtime.path ?? '' };
+    const params = { version: versionLabel(runtime), path: distinction(runtime) };
     if ((labelCounts.get(params.version) ?? 0) > 1) {
       return t(runtime.available ? 'java.runtime.option' : 'java.runtime.optionUnavailable', params);
     }
@@ -241,7 +251,7 @@ export function JavaRuntimeSelect({
 
   // The recommended version follows the status dot: it is written only when the Java that will actually be used is not it (including no Java installed, where there is no orange warning) or the list was not read, and takes no space when they match.
   const showRecommended = recommended != null && (matchStatus === 'mismatch' || matchStatus === 'unknown');
-  const showInstall = canInstall && !loading;
+  const showInstall = isAdmin && canInstall && !loading;
   const showStatus = !unknown && (!value || loading || Boolean(selected?.available));
 
   return (
@@ -271,16 +281,18 @@ export function JavaRuntimeSelect({
             </option>
           ))}
         </select>
-        <button
-          className="btn"
-          type="button"
-          disabled={disabled || refreshing || installing}
-          title={t('java.runtime.rescan.title')}
-          onClick={() => void load(true)}
-        >
-          <RefreshCw size={14} aria-hidden="true" className={refreshing ? 'spin' : undefined} />
-          {refreshing ? t('java.runtime.rescanning') : t('java.runtime.rescan')}
-        </button>
+        {isAdmin && (
+          <button
+            className="btn"
+            type="button"
+            disabled={disabled || refreshing || installing}
+            title={t('java.runtime.rescan.title')}
+            onClick={() => void load(true)}
+          >
+            <RefreshCw size={14} aria-hidden="true" className={refreshing ? 'spin' : undefined} />
+            {refreshing ? t('java.runtime.rescanning') : t('java.runtime.rescan')}
+          </button>
+        )}
       </div>
       {/*
         The status dot, the recommended version, "Install Java N" and manual download sit on one row, wrapping automatically when they do not fit.
@@ -305,7 +317,7 @@ export function JavaRuntimeSelect({
                   ? defaultJava.version
                     ? t('java.default.availableWithVersion', { version: defaultJava.version })
                     : t('java.default.available')
-                  : t('java.default.missing')}
+                  : t(isAdmin ? 'java.default.missing' : 'java.default.missing.member')}
             </div>
           ))}
           {showRecommended && <span className="java-recommended">{t('java.runtime.recommended', { java: recommended })}</span>}
@@ -366,7 +378,7 @@ export function JavaRuntimeSelect({
             recommended,
           })}
           {/* When the recommended version is already installed, only a different choice is needed and no download is suggested; when one-click install is possible the button below takes its place */}
-          {!canInstall && !hasRecommended && (
+          {isAdmin && !canInstall && !hasRecommended && (
             <>
               {' '}
               <a href={javaDownloadUrl(recommended)} target="_blank" rel="noreferrer" className="link">
@@ -376,7 +388,7 @@ export function JavaRuntimeSelect({
           )}
         </p>
       )}
-      {!value && !loading && defaultJava !== null && !defaultJava.available && !canInstall && (
+      {isAdmin && !value && !loading && defaultJava !== null && !defaultJava.available && !canInstall && (
         <p className="field-warn">
           <a href={javaDownloadUrl(recommended)} target="_blank" rel="noreferrer" className="link">
             {recommended != null ? t('java.download.version', { java: recommended }) : t('java.download.any')}
@@ -385,10 +397,10 @@ export function JavaRuntimeSelect({
       )}
       {value && !loading && !unknown && (!selected || !selected.available) && (
         <p className="field-warn" role="alert">
-          {t('java.warn.unavailable')}
+          {t(isAdmin ? 'java.warn.unavailable' : 'java.warn.unavailable.member')}
         </p>
       )}
-      {error && <p className="error" role="alert">{t(unknown ? 'java.error.loadRetry' : 'java.error.load', { error })}</p>}
+      {error && <p className="error" role="alert">{t(unknown && isAdmin ? 'java.error.loadRetry' : 'java.error.load', { error })}</p>}
     </div>
   );
 }

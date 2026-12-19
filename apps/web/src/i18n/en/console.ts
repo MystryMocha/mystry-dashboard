@@ -15,6 +15,7 @@ export default {
   'console.system.tooManyConnections': 'Too many console connections are open',
   'console.system.closedPolicy': '{prefix} Connection closed by the server. Select Reconnect to try again.',
   'console.system.closedTooLarge': '{prefix} Console output exceeded the frame size limit. Select Reconnect to try again.',
+  'console.system.accessRefused': '{prefix} {reason} Reconnecting has stopped.',
 
   // Connection status
   'console.status.connected': 'Live log connected',

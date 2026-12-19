@@ -217,13 +217,17 @@ const FileRow = memo(function FileRow({
 }, sameFileRowProps);
 
 /** Instance file management. Remounted by the parent per instance ID when the instance changes, so instance changes are not handled here. */
-export function FilesTab({ instanceId }: { instanceId: string }) {
+export function FilesTab({ instanceId, isAdmin }: {
+  instanceId: string;
+  /** The text file limit comes with the panel's own details, which only administrators may read; for members the server refuses the file when it is opened. */
+  isAdmin: boolean;
+}) {
   const { t } = useI18n();
   const [path, setPath] = useState('');
   const [files, setFiles] = useState<FileEntry[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
-  /** The server's text file limit: undefined until the request settles, null when it failed (see canEditFile). */
+  /** The server's text file limit: undefined until the request settles, null when it failed or is not for this account to read (see canEditFile). */
   const [maxEditableBytes, setMaxEditableBytes] = useState<number | null | undefined>(undefined);
   const [editPath, setEditPath] = useState<string | null>(null);
   const [content, setContent] = useState('');
@@ -311,6 +315,10 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
   }, [load]);
 
   useEffect(() => {
+    if (!isAdmin) {
+      setMaxEditableBytes(null);
+      return;
+    }
     let active = true;
     getPanelInfo()
       .then((info) => {
@@ -322,7 +330,7 @@ export function FilesTab({ instanceId }: { instanceId: string }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => {
     if (pathEditing) {

@@ -14,6 +14,7 @@ export default {
   'backups.list.loading': '正在載入備份…',
   'backups.empty.title': '還沒有備份',
   'backups.empty.body': '點選「立即備份」儲存這個伺服器的副本，或上傳之前下載的備份檔案。',
+  'backups.empty.createBody': '點選「立即備份」儲存這個伺服器的副本。',
   'backups.source.manual': '手動備份',
   'backups.source.preRestore': '還原前自動備份',
   'backups.source.upload': '上傳',

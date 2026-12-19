@@ -52,7 +52,12 @@ export default {
 
   'empty.instances.title': 'No Minecraft instances yet',
   'empty.instances.body': 'Download an official core with Quick Deploy, or import an existing server from a folder or ZIP.',
+  'empty.instances.memberBody': 'Instances appear here once an administrator gives you access.',
   'error.instances.load': 'The instance list is unavailable. Check the panel connection and try again.',
+  'access.adminOnly.title': 'No Permission',
+  'access.adminOnly.body': 'Only administrators can use this page.',
+  'access.adminOnly.back': 'Back to Home',
+  'access.askAdmin': 'Ask an administrator to take care of this.',
 
   'common.loading': 'Loading…',
   'common.unknown': 'Unknown',

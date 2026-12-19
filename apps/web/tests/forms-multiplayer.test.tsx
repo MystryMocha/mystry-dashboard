@@ -57,7 +57,7 @@ function mountTab(options: { endpoints?: Record<string, unknown>[]; tunnel?: Rec
       : null;
     return data ? new Response(JSON.stringify(data)) : new Response(JSON.stringify({ error: 'not found' }), { status: 404 });
   }));
-  render(<MultiplayerTab instanceId="test" guide={{ open: false, onClose: () => {} }} />);
+  render(<MultiplayerTab instanceId="test" access="admin" guide={{ open: false, onClose: () => {} }} />);
   return backend;
 }
 

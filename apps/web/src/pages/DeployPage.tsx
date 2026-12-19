@@ -422,6 +422,7 @@ export function DeployPage() {
               {/* The two child components are each wrapped in a container that takes no layout: when it blocks deployment it gets data-field-invalid, which the action bar and Enter use to jump to the control inside. */}
               <div className="deploy-field-anchor" data-field-invalid={javaBlocking ? '' : undefined}>
                 <JavaRuntimeSelect
+                  isAdmin
                   value={javaRuntimeId}
                   onChange={setJavaRuntimeId}
                   mcVersion={selectedMcVersion || null}
@@ -434,6 +435,7 @@ export function DeployPage() {
               </div>
               <div className="deploy-field-anchor" data-field-invalid={jvmBlocking ? '' : undefined}>
                 <JvmSettingsEditor
+                  isAdmin
                   value={jvmArgs}
                   onChange={setJvmArgs}
                   coreType={coreType || 'custom'}

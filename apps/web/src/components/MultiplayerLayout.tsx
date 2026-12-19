@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Copy, X } from 'lucide-react';
+import { accessAllows, type InstanceAccess, type PanelMessage } from '@mystry/shared';
 import { copyText } from '../clipboard';
 import { useI18n } from '../i18n';
 
@@ -24,6 +25,26 @@ export function useGuideOpen() {
     }
   }
   return [open, change] as const;
+}
+
+/** States that pass once the server runs or the network is up, so there is nothing to ask anyone for. */
+const PASSING_DETAILS = new Set<string>(['server.lan.notRunning', 'server.lan.waitingForAddress', 'server.frp.notRunning']);
+/** Problems in server.properties, which an account with file access can fix. */
+const PROPERTIES_DETAILS = new Set<string>([
+  'server.lan.serverIpBlocked', 'server.lan.localPortInvalid', 'server.lan.localPortIsPanel',
+  'server.frp.serverIpBlocked', 'server.frp.localPortInvalid', 'server.frp.localPortIsPanel',
+]);
+
+/** Whether the steps in a status detail are for an administrator and not for this account. */
+export function detailNeedsAdmin(access: InstanceAccess, { key }: PanelMessage): boolean {
+  if (access === 'admin' || PASSING_DETAILS.has(key)) return false;
+  return !(PROPERTIES_DETAILS.has(key) && accessAllows(access, 'files'));
+}
+
+/** Follows a problem whose steps the account cannot take itself, on its own line: most server messages end without a full stop. */
+export function AskAdmin() {
+  const { t } = useI18n();
+  return <><br />{t('access.askAdmin')}</>;
 }
 
 /**

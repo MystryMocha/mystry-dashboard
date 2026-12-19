@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Archive, CalendarClock, Download, History, RefreshCw, Trash2, Upload } from 'lucide-react';
-import type { BackupInfo, InstanceInfo, TaskInfo } from '@mystry/shared';
+import { accessAllows, type BackupInfo, type InstanceInfo, type TaskInfo } from '@mystry/shared';
 import { createBackup, deleteBackup, downloadBackup, listBackups, pollTask, restoreBackup, uploadBackup } from '../api';
 import { errorMessage, isAbortError } from '../errors';
 import { useI18n, type MessageKey } from '../i18n';
@@ -48,6 +48,8 @@ export function BackupsTab({ instance, onRestored }: { instance: InstanceInfo; o
   const { t, tp, fmt } = useI18n();
   const narrow = useNarrowViewport();
   const instanceId = instance.id;
+  // Without it the account can still see the backups and make one.
+  const canManage = accessAllows(instance.access, 'backup.manage');
   const [backups, setBackups] = useState<BackupInfo[]>([]);
   const [loaded, setLoaded] = useState(false);
   // Counts successful reads of the list; the automatic backup section reads its latest run again with each one.
@@ -73,6 +75,7 @@ export function BackupsTab({ instance, onRestored }: { instance: InstanceInfo; o
   const running = isProcessAlive(instance.status);
   const hasOrphan = Boolean(instance.orphanProcess);
   const restoreBlocked = running || hasOrphan;
+  const showRestoreBlocked = canManage && restoreBlocked;
   const busy = task !== null || starting || uploading || deleting;
 
   const load = useCallback(async () => {
@@ -242,8 +245,8 @@ export function BackupsTab({ instance, onRestored }: { instance: InstanceInfo; o
 
   return (
     <div className="files-workspace backups-workspace">
-      <div className={`files-toolbar backups-toolbar${restoreBlocked ? '' : ' is-actions-only'}`}>
-        {restoreBlocked && (
+      <div className={`files-toolbar backups-toolbar${showRestoreBlocked ? '' : ' is-actions-only'}`}>
+        {showRestoreBlocked && (
           <StatusPill tone="warning">{t(hasOrphan ? 'backups.status.stopDetached' : 'backups.status.stopToRestore')}</StatusPill>
         )}
         <div className="files-actions">
@@ -257,22 +260,26 @@ export function BackupsTab({ instance, onRestored }: { instance: InstanceInfo; o
           >
             <RefreshCw size={15} aria-hidden="true" className={loading ? 'spin' : undefined} />
           </button>
-          <button
-            className="btn"
-            type="button"
-            disabled={busy}
-            onClick={() => uploadInputRef.current?.click()}
-          >
-            <Upload size={15} aria-hidden="true" />
-            {uploading ? t('backups.toolbar.uploading') : t('backups.toolbar.upload')}
-          </button>
-          <input
-            ref={uploadInputRef}
-            type="file"
-            accept=".tar.gz,.tgz,application/gzip"
-            hidden
-            onChange={(e) => void upload(e)}
-          />
+          {canManage && (
+            <>
+              <button
+                className="btn"
+                type="button"
+                disabled={busy}
+                onClick={() => uploadInputRef.current?.click()}
+              >
+                <Upload size={15} aria-hidden="true" />
+                {uploading ? t('backups.toolbar.uploading') : t('backups.toolbar.upload')}
+              </button>
+              <input
+                ref={uploadInputRef}
+                type="file"
+                accept=".tar.gz,.tgz,application/gzip"
+                hidden
+                onChange={(e) => void upload(e)}
+              />
+            </>
+          )}
           <button
             className="btn btn-primary"
             type="button"
@@ -297,6 +304,7 @@ export function BackupsTab({ instance, onRestored }: { instance: InstanceInfo; o
           instanceId={instanceId}
           scheduledCount={backups.filter((backup) => backup.source === 'scheduled').length}
           reloadSignal={listVersion}
+          readOnly={!canManage}
         />
       )}
 
@@ -324,7 +332,7 @@ export function BackupsTab({ instance, onRestored }: { instance: InstanceInfo; o
             <div className="empty-state card" role="status">
               <span className="empty-icon" aria-hidden="true"><Archive size={28} /></span>
               <h3>{t('backups.empty.title')}</h3>
-              <p>{t('backups.empty.body')}</p>
+              <p>{t(canManage ? 'backups.empty.body' : 'backups.empty.createBody')}</p>
             </div>
           ) : (
             <ul className={`backup-list list-group${loading ? ' is-refreshing' : ''}`} aria-busy={loading}>
@@ -349,38 +357,40 @@ export function BackupsTab({ instance, onRestored }: { instance: InstanceInfo; o
                         </span>
                       </span>
                     </span>
-                    <div className="backup-actions">
-                      {!narrow && (
-                        <>
-                          <button
-                            type="button"
-                            className="btn btn-sm backup-inline-btn"
-                            disabled={isDownloading}
-                            onClick={() => void download(backup)}
-                          >
-                            <Download size={14} aria-hidden="true" />
-                            {isDownloading ? t('backups.menu.downloading') : t('action.download')}
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            disabled={busy || restoreBlocked}
-                            title={restoreBlocked ? t(hasOrphan ? 'backups.status.stopDetached' : 'backups.restore.stopFirst') : undefined}
-                            onClick={() => {
-                              setBackupCurrent(true);
-                              setRestoreTarget(backup);
-                            }}
-                          >
-                            <History size={14} aria-hidden="true" />
-                            {t('backups.menu.restore')}
-                          </button>
-                        </>
-                      )}
-                      <ActionMenu
-                        label={t('backups.row.actions', { date: fmt.dateTime(backup.createdAt) })}
-                        items={menuItems(backup)}
-                      />
-                    </div>
+                    {canManage && (
+                      <div className="backup-actions">
+                        {!narrow && (
+                          <>
+                            <button
+                              type="button"
+                              className="btn btn-sm backup-inline-btn"
+                              disabled={isDownloading}
+                              onClick={() => void download(backup)}
+                            >
+                              <Download size={14} aria-hidden="true" />
+                              {isDownloading ? t('backups.menu.downloading') : t('action.download')}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm"
+                              disabled={busy || restoreBlocked}
+                              title={restoreBlocked ? t(hasOrphan ? 'backups.status.stopDetached' : 'backups.restore.stopFirst') : undefined}
+                              onClick={() => {
+                                setBackupCurrent(true);
+                                setRestoreTarget(backup);
+                              }}
+                            >
+                              <History size={14} aria-hidden="true" />
+                              {t('backups.menu.restore')}
+                            </button>
+                          </>
+                        )}
+                        <ActionMenu
+                          label={t('backups.row.actions', { date: fmt.dateTime(backup.createdAt) })}
+                          items={menuItems(backup)}
+                        />
+                      </div>
+                    )}
                   </li>
                 );
               })}

@@ -30,7 +30,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 function Host({ initial }: { initial: string }) {
   const [value, setValue] = useState(initial);
   return (
-    <JvmSettingsEditor
+    <JvmSettingsEditor isAdmin
       value={value}
       onChange={(next) => { emitted.push(next); setValue(next); }}
       coreType="paper"
