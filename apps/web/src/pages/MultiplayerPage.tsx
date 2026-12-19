@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { BookOpen, FolderDown, Globe, Network, Plus, Wifi } from 'lucide-react';
-import type { InstanceInfo } from '@mystry/shared';
+import { accessAllows, type InstanceInfo } from '@mystry/shared';
 import { api } from '../api';
+import { useAuth } from '../auth';
 import { DirectSection } from '../components/DirectSection';
 import { LanSection } from '../components/LanSection';
 import { useGuideOpen } from '../components/MultiplayerLayout';
@@ -26,6 +27,7 @@ function multiplayerMethod(value: string | null): MultiplayerMethod {
  */
 export function MultiplayerPage() {
   const { t } = useI18n();
+  const { isAdmin } = useAuth();
   const [params, setParams] = useSearchParams();
   const [instances, setInstances] = useState<InstanceInfo[] | null>(null);
   const [error, setError] = useState('');
@@ -85,17 +87,19 @@ export function MultiplayerPage() {
       ) : instances.length === 0 ? (
         <div className="empty-state card">
           <h3>{t('empty.instances.title')}</h3>
-          <p>{t('empty.instances.body')}</p>
-          <div className="empty-actions">
-            <Link to="/deploy" className="btn btn-primary">
-              <Plus size={16} aria-hidden="true" />
-              {t('dashboard.empty.deployFirst')}
-            </Link>
-            <Link to="/import" className="btn">
-              <FolderDown size={16} aria-hidden="true" />
-              {t('dashboard.empty.importExisting')}
-            </Link>
-          </div>
+          <p>{t(isAdmin ? 'empty.instances.body' : 'empty.instances.memberBody')}</p>
+          {isAdmin && (
+            <div className="empty-actions">
+              <Link to="/deploy" className="btn btn-primary">
+                <Plus size={16} aria-hidden="true" />
+                {t('dashboard.empty.deployFirst')}
+              </Link>
+              <Link to="/import" className="btn">
+                <FolderDown size={16} aria-hidden="true" />
+                {t('dashboard.empty.importExisting')}
+              </Link>
+            </div>
+          )}
         </div>
       ) : (
         <>
@@ -148,7 +152,7 @@ export function MultiplayerPage() {
               </button>
             )}
           </div>
-          {selected && (
+          {selected && accessAllows(selected.access, 'files') && (
             <WhitelistNotice key={`notice-${selected.id}`} instanceId={selected.id} status={selected.status} linkConsole />
           )}
           {selected && method === 'direct' && (
@@ -161,10 +165,10 @@ export function MultiplayerPage() {
             />
           )}
           {selected && method === 'lan' && (
-            <LanSection key={`lan-${selected.id}`} instanceId={selected.id} guide={guide} />
+            <LanSection key={`lan-${selected.id}`} instanceId={selected.id} access={selected.access} guide={guide} />
           )}
           {selected && method === 'frp' && (
-            <MultiplayerTab key={`frp-${selected.id}`} instanceId={selected.id} guide={guide} />
+            <MultiplayerTab key={`frp-${selected.id}`} instanceId={selected.id} access={selected.access} guide={guide} />
           )}
         </>
       )}

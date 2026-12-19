@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { matchRoutes, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, matchRoutes, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { FolderDown, Globe, House, LayoutGrid, LogOut, Menu, MonitorSmartphone, PanelLeftClose, PanelLeftOpen, Rocket, Settings, Terminal, X } from 'lucide-react';
 import { useAuth, USER_ROLE_LABEL_KEYS } from './auth';
 import { useI18n, type MessageKey } from './i18n';
 import { BrandMark } from './components/BrandMark';
 import { LanguageToggle } from './components/LanguageToggle';
+import { PageHeader } from './components/PageHeader';
 import { TaskCenter } from './components/TaskCenter';
 import { ThemeToggle } from './components/ThemeToggle';
 import { useDocumentTitle } from './hooks/useDocumentTitle';
@@ -28,7 +29,7 @@ const HOME_PATH = '/';
 type PageRoute = {
   path: string;
   page: ReturnType<typeof lazyPage>;
-  /** Only administrators see an entry to it. The server still decides what the page may load. */
+  /** Members get no entry to it, and a notice in its place when they open the address. The server still decides what the page may load. */
   adminOnly?: boolean;
 };
 
@@ -384,7 +385,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
       </aside>
-      {remoteAccessOpen && (
+      {isAdmin && remoteAccessOpen && (
         <Suspense fallback={null}>
           <RemoteAccessDialog onClose={() => setRemoteAccessOpen(false)} />
         </Suspense>
@@ -423,16 +424,18 @@ function Shell({ children }: { children: React.ReactNode }) {
           <div className="topbar-right" ref={topbarToolsRef}>
             <div className="toolbar-group">
               {/* Below 768px the top bar does not show this button (the title would be squeezed out); the entry is on the home page. */}
-              <button
-                type="button"
-                className="toolbar-button toolbar-button-labeled toolbar-remote-access"
-                aria-label={t('remoteAccess.entry')}
-                title={t('remoteAccess.entry')}
-                onClick={() => setRemoteAccessOpen(true)}
-              >
-                <MonitorSmartphone size={16} aria-hidden="true" />
-                <span className="toolbar-label">{t('remoteAccess.entry.short')}</span>
-              </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  className="toolbar-button toolbar-button-labeled toolbar-remote-access"
+                  aria-label={t('remoteAccess.entry')}
+                  title={t('remoteAccess.entry')}
+                  onClick={() => setRemoteAccessOpen(true)}
+                >
+                  <MonitorSmartphone size={16} aria-hidden="true" />
+                  <span className="toolbar-label">{t('remoteAccess.entry.short')}</span>
+                </button>
+              )}
               <TaskCenter />
               <LanguageToggle placement="topbar" />
               <ThemeToggle placement="topbar" />
@@ -502,6 +505,26 @@ function RequireAuth({ holdSplash, children }: { holdSplash: boolean; children: 
   );
 }
 
+/** Stands in for an administrator page opened by a member, so the page itself never mounts and asks for nothing. */
+function AdminOnly({ children }: { children: React.ReactNode }) {
+  const { isAdmin } = useAuth();
+  const { t } = useI18n();
+  const { pathname } = useLocation();
+  if (isAdmin) return children;
+  return (
+    <div className="page">
+      <PageHeader title={t(pageTitleKeyFor(pathname))} />
+      <div className="empty-state card">
+        <h3>{t('access.adminOnly.title')}</h3>
+        <p>{t('access.adminOnly.body')}</p>
+        <div className="empty-actions">
+          <Link to={HOME_PATH} className="btn">{t('access.adminOnly.back')}</Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function App() {
   const { loading, signedIn } = useAuth();
   const firstPagePending = usePreloadPages(!loading, signedIn);
@@ -509,13 +532,13 @@ export function App() {
   // lets React skip the open page, so it does not render again from the top.
   const pageRoutes = useMemo(
     () =>
-      PAGE_ROUTES.map(({ path, page: { Page } }) => (
+      PAGE_ROUTES.map(({ path, page: { Page }, adminOnly }) => (
         <Route
           key={path}
           path={path}
           element={
             <RequireAuth holdSplash={firstPagePending}>
-              <Page />
+              {adminOnly ? <AdminOnly><Page /></AdminOnly> : <Page />}
             </RequireAuth>
           }
         />

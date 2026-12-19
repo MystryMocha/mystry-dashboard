@@ -1,5 +1,5 @@
 import { PackageOpen, Settings, SquareTerminal, TriangleAlert, Users, type LucideIcon } from 'lucide-react';
-import type { InstanceInfo } from '@mystry/shared';
+import { accessAllows, type InstanceInfo } from '@mystry/shared';
 import type { I18n } from './i18n';
 import { canStartInstance } from './instance-status';
 
@@ -15,36 +15,40 @@ export type RowState = {
   fix: { to: string; label: string; icon: LucideIcon; quiet?: boolean } | null;
 };
 
-/** The sentence after the status, and the one step most worth taking for this instance. */
+/** The sentence after the status, and the one step most worth taking for this instance, if the account may take it. */
 export function rowState(inst: InstanceInfo, t: I18n['t']): RowState {
   const page = `/instances/${inst.id}`;
   if (inst.requiresMigration) {
     return {
       sentence: t('dashboard.row.migration'),
       tone: 'warn',
-      fix: { to: page, label: t('dashboard.row.action.migrate'), icon: PackageOpen },
+      fix: inst.access === 'admin' ? { to: page, label: t('dashboard.row.action.migrate'), icon: PackageOpen } : null,
     };
   }
   if (inst.orphanProcess) {
     return {
       sentence: t('dashboard.row.detached', { pid: inst.orphanProcess.pid }),
       tone: 'warn',
-      fix: { to: page, label: t('dashboard.row.action.manageDetached'), icon: TriangleAlert },
+      fix: accessAllows(inst.access, 'power') ? { to: page, label: t('dashboard.row.action.manageDetached'), icon: TriangleAlert } : null,
     };
   }
   const issue = canStartInstance(inst.status) ? inst.startIssue ?? null : null;
+  const canChangeSettings = accessAllows(inst.access, 'settings');
+  const openSettings = canChangeSettings
+    ? { to: `${page}/settings`, label: t('instance.startIssue.java.openSettings'), icon: Settings }
+    : null;
   if (issue?.kind === 'eula') {
     return {
       sentence: t('dashboard.row.eula'),
       tone: 'warn',
-      fix: { to: page, label: t('dashboard.row.action.reviewEula'), icon: TriangleAlert },
+      fix: canChangeSettings ? { to: page, label: t('dashboard.row.action.reviewEula'), icon: TriangleAlert } : null,
     };
   }
   if (issue?.kind === 'java-unavailable') {
     return {
       sentence: t('instance.startIssue.javaUnavailable.title'),
       tone: 'warn',
-      fix: { to: `${page}/settings`, label: t('instance.startIssue.java.openSettings'), icon: Settings },
+      fix: openSettings,
     };
   }
   if (issue) {
@@ -53,7 +57,7 @@ export function rowState(inst: InstanceInfo, t: I18n['t']): RowState {
         ? t('instance.startIssue.java.title', { java: issue.requiredJava })
         : t('instance.startIssue.java.titleUnknown'),
       tone: 'warn',
-      fix: { to: `${page}/settings`, label: t('instance.startIssue.java.openSettings'), icon: Settings },
+      fix: openSettings,
     };
   }
   switch (inst.status) {

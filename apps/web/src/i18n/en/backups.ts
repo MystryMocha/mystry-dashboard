@@ -12,6 +12,7 @@ export default {
   'backups.list.loading': 'Loading backups…',
   'backups.empty.title': 'No backups yet',
   'backups.empty.body': 'Select Back Up Now to save a copy of this server, or upload a backup file you downloaded earlier.',
+  'backups.empty.createBody': 'Select Back Up Now to save a copy of this server.',
   'backups.source.manual': 'Manual',
   'backups.source.preRestore': 'Before restore',
   'backups.source.upload': 'Uploaded',

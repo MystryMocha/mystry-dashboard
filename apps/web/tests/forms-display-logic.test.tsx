@@ -41,7 +41,7 @@ test('Java picker: a selected Java not in the list is still displayed, with diff
     if (url === '/api/system/java') return json(javaDefault);
     return json({});
   }));
-  render(<JavaRuntimeSelect value="rt-gone" onChange={() => {}} />);
+  render(<JavaRuntimeSelect isAdmin value="rt-gone" onChange={() => {}} />);
   const select = screen.getByRole('combobox') as HTMLSelectElement;
   expect(select.value).toBe('rt-gone');
   expect(shownOption(select)).toBe('加载中…');
@@ -64,7 +64,7 @@ test('Java picker: when the list has never been read, the selected Java shows as
     if (url === '/api/system/java') return json(javaDefault);
     return json({});
   }));
-  render(<JavaRuntimeSelect value="rt-maybe" onChange={() => {}} />);
+  render(<JavaRuntimeSelect isAdmin value="rt-maybe" onChange={() => {}} />);
   const select = screen.getByRole('combobox') as HTMLSelectElement;
   await screen.findByText(/无法读取本机 Java 列表/);
   expect(select.value).toBe('rt-maybe');
@@ -77,7 +77,7 @@ function mountSettings(instance: Record<string, unknown>) {
   const patches: Record<string, unknown>[] = [];
   const full = {
     id: 'test', name: '测试服', coreType: 'custom', status: 'stopped', jarFile: 'server.jar', jvmArgs: '-Xms1G -Xmx2G',
-    nodeId: 'local', acceptEula: true, javaRuntimeId: null, mcVersion: null, installPath: null, requiresMigration: false,
+    nodeId: 'local', acceptEula: true, javaRuntimeId: null, mcVersion: null, installPath: null, requiresMigration: false, access: 'admin',
     ...instance,
   };
   vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
@@ -173,7 +173,7 @@ const detectedWithExtra: DetectedJvmConfig = {
 function DetectedHost({ detected }: { detected: DetectedJvmConfig }) {
   const [applied, setApplied] = useState(Boolean(detected.canonicalArgs));
   return (
-    <JvmSettingsEditor
+    <JvmSettingsEditor isAdmin
       value="-Xms1G -Xmx2G"
       onChange={() => {}}
       coreType="forge"

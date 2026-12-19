@@ -14,6 +14,7 @@ export default {
   'backups.list.loading': '正在加载备份…',
   'backups.empty.title': '还没有备份',
   'backups.empty.body': '点击「立即备份」保存这个服务器的副本，或上传之前下载的备份文件。',
+  'backups.empty.createBody': '点击「立即备份」保存这个服务器的副本。',
   'backups.source.manual': '手动备份',
   'backups.source.preRestore': '还原前自动备份',
   'backups.source.upload': '上传',

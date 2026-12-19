@@ -14,9 +14,10 @@ import {
   Trash2,
   TriangleAlert,
   X,
+  type LucideIcon,
 } from 'lucide-react';
-import { parseLaunchTarget, type InstanceInfo } from '@mystry/shared';
-import { api, cancelPendingRestart, controlInstance, dismissDetachedProcess, instanceApi, type InstanceAction } from '../api';
+import { accessAllows, parseLaunchTarget, type InstanceInfo, type InstancePermission } from '@mystry/shared';
+import { api, ApiError, cancelPendingRestart, controlInstance, dismissDetachedProcess, instanceApi, type InstanceAction } from '../api';
 import { ActionMenu } from '../components/ActionMenu';
 import { BackupsTab } from '../components/BackupsTab';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -70,6 +71,7 @@ function ConsoleTab({
   onDismiss: () => void;
 }) {
   const { t, tm } = useI18n();
+  const canPower = accessAllows(instance.access, 'power');
   const orphan = instance.orphanProcess ?? null;
   const restart = instance.autoRestartState ?? null;
   // Why the panel is not restarting the crashed server, shown inside the console window until the user starts it.
@@ -91,16 +93,18 @@ function ConsoleTab({
           <TriangleAlert size={18} aria-hidden="true" className="callout-icon" />
           <div>
             <p><strong>{t('instance.detached.unverifiedTitle', { pid: orphan.pid })}</strong></p>
-            <p>{t('instance.detached.bodyUnverified', { pid: orphan.pid })}</p>
-            <div className="start-issue-actions">
-              <button className="btn" type="button" disabled={busy} onClick={onRefresh}>
-                <RefreshCw size={14} aria-hidden="true" />
-                {t('instance.detached.refresh')}
-              </button>
-              <button className="btn" type="button" disabled={busy} onClick={onDismiss}>
-                {t('instance.detached.dismiss')}
-              </button>
-            </div>
+            <p>{canPower ? t('instance.detached.bodyUnverified', { pid: orphan.pid }) : t('access.askAdmin')}</p>
+            {canPower && (
+              <div className="start-issue-actions">
+                <button className="btn" type="button" disabled={busy} onClick={onRefresh}>
+                  <RefreshCw size={14} aria-hidden="true" />
+                  {t('instance.detached.refresh')}
+                </button>
+                <button className="btn" type="button" disabled={busy} onClick={onDismiss}>
+                  {t('instance.detached.dismiss')}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -109,28 +113,30 @@ function ConsoleTab({
           <TriangleAlert size={18} aria-hidden="true" className="callout-icon" />
           <div>
             <p><strong>{t('instance.detached.title', { pid: orphan.pid })}</strong></p>
-            <p>{t(orphan.canGracefulStop ? 'instance.detached.bodyUnix' : 'instance.detached.bodyWindows')}</p>
-            <div className="start-issue-actions">
-              {orphan.canGracefulStop && (
-                <button className="btn btn-danger" type="button" disabled={busy} onClick={onStop}>
+            <p>{t(!canPower ? 'access.askAdmin' : orphan.canGracefulStop ? 'instance.detached.bodyUnix' : 'instance.detached.bodyWindows')}</p>
+            {canPower && (
+              <div className="start-issue-actions">
+                {orphan.canGracefulStop && (
+                  <button className="btn btn-danger" type="button" disabled={busy} onClick={onStop}>
+                    <Power size={14} aria-hidden="true" />
+                    {t('action.stop')}
+                  </button>
+                )}
+                <button
+                  className={orphan.canGracefulStop ? 'btn' : 'btn btn-danger'}
+                  type="button"
+                  disabled={busy}
+                  onClick={onForceStop}
+                >
                   <Power size={14} aria-hidden="true" />
-                  {t('action.stop')}
+                  {t('action.forceStop')}
                 </button>
-              )}
-              <button
-                className={orphan.canGracefulStop ? 'btn' : 'btn btn-danger'}
-                type="button"
-                disabled={busy}
-                onClick={onForceStop}
-              >
-                <Power size={14} aria-hidden="true" />
-                {t('action.forceStop')}
-              </button>
-              <button className="btn" type="button" disabled={busy} onClick={onRefresh}>
-                <RefreshCw size={14} aria-hidden="true" />
-                {t('instance.detached.refresh')}
-              </button>
-            </div>
+                <button className="btn" type="button" disabled={busy} onClick={onRefresh}>
+                  <RefreshCw size={14} aria-hidden="true" />
+                  {t('instance.detached.refresh')}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -138,13 +144,23 @@ function ConsoleTab({
         <StartIssueBanner
           issue={issue}
           instanceId={instance.id}
+          access={instance.access}
           busy={busy}
           onAgreeEulaAndStart={onAgreeEulaAndStart}
         />
       )}
       {instance.status === 'running' && instance.ready && <ReadyHint instanceId={instance.id} />}
-      <WhitelistNotice instanceId={instance.id} status={instance.status} linkConsole={false} className="console-notice" />
-      <ConsolePanel instanceId={instance.id} canSend={instance.status === 'running'} detached={Boolean(orphan)} notice={consoleNotice} onStatusChange={onRefresh} />
+      {accessAllows(instance.access, 'files') && (
+        <WhitelistNotice instanceId={instance.id} status={instance.status} linkConsole={false} className="console-notice" />
+      )}
+      <ConsolePanel
+        instanceId={instance.id}
+        canSend={instance.status === 'running'}
+        canCommand={accessAllows(instance.access, 'console.command')}
+        detached={Boolean(orphan)}
+        notice={consoleNotice}
+        onStatusChange={onRefresh}
+      />
     </>
   );
 }
@@ -158,6 +174,15 @@ function MigrationPanel({ instance, onAdopt }: { instance: InstanceInfo; onAdopt
     try { await api(instanceApi(instance.id, '/adopt-managed-directory'), { method: 'POST' }); await onAdopt(); }
     catch (err) { setError(errorMessage(err)); }
     finally { setBusy(false); }
+  }
+  if (instance.access !== 'admin') {
+    return (
+      <div className="card migration-panel">
+        <span className="empty-icon is-warning" aria-hidden="true"><TriangleAlert size={26} /></span>
+        <h2>{t('dashboard.row.migration')}</h2>
+        <p>{t('access.askAdmin')}</p>
+      </div>
+    );
   }
   return (
     <div className="card migration-panel">
@@ -198,6 +223,7 @@ function SettingsTab({
   restart,
   onSaved,
   onDeleted,
+  onDeleteOpenChange,
 }: {
   instance: InstanceInfo;
   /** The instance page's restart entry: while the instance is running, the notice after saving offers "Restart Instance". */
@@ -205,9 +231,15 @@ function SettingsTab({
   onSaved: () => void;
   /** The instance has been deleted from here: the instance page leaves the current page. */
   onDeleted: () => void;
+  onDeleteOpenChange: (open: boolean) => void;
 }) {
   const { t } = useI18n();
+  const isAdmin = instance.access === 'admin';
   const [deleteOpen, setDeleteOpen] = useState(false);
+  useEffect(() => {
+    onDeleteOpenChange(deleteOpen);
+    return () => onDeleteOpenChange(false);
+  }, [deleteOpen, onDeleteOpenChange]);
   const alive = isProcessAlive(instance.status) || Boolean(instance.orphanProcess);
   const [name, setName] = useState(instance.name);
   const [jarFile, setJarFile] = useState(instance.jarFile);
@@ -397,6 +429,7 @@ function SettingsTab({
                     }}
                     mcVersion={instance.mcVersion}
                     disabled={saving}
+                    isAdmin={isAdmin}
                     onResolvedMajorChange={setJavaMajor}
                   />
                   {/* The JVM configurator shows its own errors; this container takes no part in layout and only lets "jump to the field to fix" land inside it. */}
@@ -411,6 +444,7 @@ function SettingsTab({
                       coreType={instance.coreType}
                       javaMajor={javaMajor}
                       disabled={saving}
+                      isAdmin={isAdmin}
                       onValidityChange={setJvmValid}
                     />
                   </div>
@@ -422,31 +456,33 @@ function SettingsTab({
           {error && <p className="callout callout-danger" role="alert">{error}</p>}
 
           {/* Delete is kept apart from everyday settings, at the very bottom of the page; it cannot be deleted while the instance is not stopped, and the reason is written in this row. */}
-          <section className="form-section">
-            <h3 className="form-section-title">{t('instance.settings.section.danger')}</h3>
-            <div className="list-group">
-              <div className="list-row">
-                <div className="list-row-text">
-                  <p className="list-row-title">{t('dashboard.row.menu.delete')}</p>
-                  <p className="list-row-desc" id="instance-settings-delete-desc">
-                    {alive ? t('dashboard.row.menu.deleteRunning') : t('instance.settings.delete.desc')}
-                  </p>
-                </div>
-                <div className="list-row-control">
-                  <button
-                    className="btn btn-danger"
-                    type="button"
-                    disabled={alive || saving}
-                    aria-describedby="instance-settings-delete-desc"
-                    onClick={() => setDeleteOpen(true)}
-                  >
-                    <Trash2 size={14} aria-hidden="true" />
-                    {t('dashboard.row.menu.delete')}
-                  </button>
+          {isAdmin && (
+            <section className="form-section">
+              <h3 className="form-section-title">{t('instance.settings.section.danger')}</h3>
+              <div className="list-group">
+                <div className="list-row">
+                  <div className="list-row-text">
+                    <p className="list-row-title">{t('dashboard.row.menu.delete')}</p>
+                    <p className="list-row-desc" id="instance-settings-delete-desc">
+                      {alive ? t('dashboard.row.menu.deleteRunning') : t('instance.settings.delete.desc')}
+                    </p>
+                  </div>
+                  <div className="list-row-control">
+                    <button
+                      className="btn btn-danger"
+                      type="button"
+                      disabled={alive || saving}
+                      aria-describedby="instance-settings-delete-desc"
+                      onClick={() => setDeleteOpen(true)}
+                    >
+                      <Trash2 size={14} aria-hidden="true" />
+                      {t('dashboard.row.menu.delete')}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          </section>
+            </section>
+          )}
 
           <SaveBar
             dirtyCount={changed.length}
@@ -480,14 +516,19 @@ function SettingsTab({
   );
 }
 
-/** Tab name for an instance sub-route, used in the browser tab title; unknown sub-routes are redirected back to the console. */
-const TAB_TITLE_KEYS = new Map<string, MessageKey>([
-  ['', 'instance.tab.console'],
-  ['files', 'instance.tab.files'],
-  ['config', 'instance.tab.properties'],
-  ['backups', 'instance.tab.backups'],
-  ['settings', 'instance.tab.settings'],
-]);
+type InstanceTab = { path: string; titleKey: MessageKey; icon: LucideIcon; permission: InstancePermission };
+
+/** The instance's pages. One the account cannot use gets no tab and no route, so its address leads to the console like an unknown one. */
+const INSTANCE_TABS: InstanceTab[] = [
+  { path: '', titleKey: 'instance.tab.console', icon: Terminal, permission: 'console.read' },
+  { path: 'files', titleKey: 'instance.tab.files', icon: Folder, permission: 'files' },
+  { path: 'config', titleKey: 'instance.tab.properties', icon: Sliders, permission: 'files' },
+  { path: 'backups', titleKey: 'instance.tab.backups', icon: Archive, permission: 'backup.read' },
+  { path: 'settings', titleKey: 'instance.tab.settings', icon: Settings, permission: 'settings' },
+];
+
+/** Polls nothing: what usePolling gets once the instance is gone. */
+const idle = () => {};
 
 const hubTabClass = ({ isActive }: { isActive: boolean }) => `hub-tab${isActive ? ' active' : ''}`;
 
@@ -496,6 +537,14 @@ export function InstancePage() {
   const { id = '', '*': subPath = '' } = useParams();
   const [instance, setInstance] = useState<InstanceInfo | null>(null);
   const [loadError, setLoadError] = useState('');
+  // The server answers the same for an instance that does not exist and one the account has no access to. Kept by id: this
+  // component stays mounted when the address moves to another instance.
+  const [goneId, setGoneId] = useState<string | null>(null);
+  const gone = goneId === id;
+  // The server removes the instance before its backups, so a poll can find it missing while the delete dialog still waits
+  // for the answer, which may be an error only that dialog shows.
+  const deleteOpen = useRef(false);
+  const onDeleteOpenChange = useCallback((open: boolean) => { deleteOpen.current = open; }, []);
   const [confirmRestart, setConfirmRestart] = useState(false);
   const [confirmForceStop, setConfirmForceStop] = useState(false);
   const [confirmDismiss, setConfirmDismiss] = useState(false);
@@ -507,15 +556,29 @@ export function InstancePage() {
     try {
       setInstance(await api<InstanceInfo>(instanceApi(id)));
       setLoadError('');
+      setGoneId((current) => (current === id ? null : current));
     } catch (err) {
+      if (err instanceof ApiError && err.messageI18n?.key === 'server.instance.notFound') {
+        if (deleteOpen.current) return;
+        setGoneId(id);
+        setInstance((current) => (current?.id === id ? null : current));
+        return;
+      }
       setLoadError(errorMessage(err));
     }
   }, [id]);
-  usePolling(load);
+  // The dialogs name the loaded instance, so one left open must not carry over to the next.
+  useEffect(() => {
+    setGoneId(null);
+    setConfirmRestart(false);
+    setConfirmForceStop(false);
+    setConfirmDismiss(false);
+  }, [id]);
+  usePolling(gone ? idle : load);
 
   // After scrolling the top bar shows the instance name, which says more about which instance is being edited than the page title.
   useToolbarTitle(instance?.name ?? null);
-  const tabTitleKey = TAB_TITLE_KEYS.get(subPath.replace(/\/+$/, ''));
+  const tabTitleKey = INSTANCE_TABS.find((tab) => tab.path === subPath.replace(/\/+$/, ''))?.titleKey;
   useDocumentTitle(
     !instance
       ? t('shell.pageTitle.workspace')
@@ -575,6 +638,17 @@ export function InstancePage() {
   // The instance is deleted: the whole page is replaced by a redirect. The settings form unmounts with it, so unsaved changes no longer prompt "save before leaving".
   if (deleted) return <Navigate to="/instances" replace />;
 
+  if (gone) {
+    return (
+      <div className="page">
+        <div className="empty-state card" role="status">
+          <p>{t('instance.gone')}</p>
+          <Link to="/instances" className="btn">{t('instance.header.backTitle')}</Link>
+        </div>
+      </div>
+    );
+  }
+
   if (!instance) {
     return (
       <div className="page">
@@ -597,6 +671,8 @@ export function InstancePage() {
     );
   }
 
+  const can = (permission: InstancePermission) => accessAllows(instance.access, permission);
+  const canPower = can('power');
   const orphan = instance.orphanProcess ?? null;
 
   // The restart entry used by the save bars of the config editor and instance settings: the same confirmation dialog and the same disabling conditions as the restart button in the page header.
@@ -630,7 +706,7 @@ export function InstancePage() {
 
           {/* Only what can be done in the current state: just "Start" while stopped; stop and restart only while the process is still there, with force stop tucked into "⋯".
               For an instance pending migration, handle the migration notice below first; no buttons go here. */}
-          {!instance.requiresMigration && (
+          {canPower && !instance.requiresMigration && (
             <div className="instance-actions">
               {/* An unverified PID cannot be signalled; its only actions are in the console notice. */}
               {orphan?.state === 'unknown' ? null : orphan ? (
@@ -722,7 +798,7 @@ export function InstancePage() {
       </header>
 
       {error && <p className="callout callout-danger" role="alert">{error}</p>}
-      {!orphan && (restartHeld || (slowStop && !forceStopSent)) && (
+      {canPower && !orphan && (restartHeld || (slowStop && !forceStopSent)) && (
         <div className="callout" role="status">
           <p>{t(restartHeld ? 'instance.slowStop.restart' : 'instance.slowStop.saving')}</p>
           {slowStop && !forceStopSent && (
@@ -736,26 +812,12 @@ export function InstancePage() {
       {/* The instance's pages use underlined text tabs rather than a capsule segmented control: segmented controls are reserved for "the same content in another view". */}
       {!instance.requiresMigration && (
         <nav className="hub-tabs" aria-label={t('instance.tabs.label')}>
-          <NavLink to={`/instances/${id}`} end className={hubTabClass}>
-            <Terminal size={15} aria-hidden="true" />
-            <span>{t('instance.tab.console')}</span>
-          </NavLink>
-          <NavLink to={`/instances/${id}/files`} className={hubTabClass}>
-            <Folder size={15} aria-hidden="true" />
-            <span>{t('instance.tab.files')}</span>
-          </NavLink>
-          <NavLink to={`/instances/${id}/config`} className={hubTabClass}>
-            <Sliders size={15} aria-hidden="true" />
-            <span>{t('instance.tab.properties')}</span>
-          </NavLink>
-          <NavLink to={`/instances/${id}/backups`} className={hubTabClass}>
-            <Archive size={15} aria-hidden="true" />
-            <span>{t('instance.tab.backups')}</span>
-          </NavLink>
-          <NavLink to={`/instances/${id}/settings`} className={hubTabClass}>
-            <Settings size={15} aria-hidden="true" />
-            <span>{t('instance.tab.settings')}</span>
-          </NavLink>
+          {INSTANCE_TABS.filter((tab) => can(tab.permission)).map(({ path, titleKey, icon: Icon }) => (
+            <NavLink key={path} to={`/instances/${id}${path && `/${path}`}`} end={path === ''} className={hubTabClass}>
+              <Icon size={15} aria-hidden="true" />
+              <span>{t(titleKey)}</span>
+            </NavLink>
+          ))}
         </nav>
       )}
 
@@ -778,13 +840,17 @@ export function InstancePage() {
                 />
               )}
             />
-            <Route path="files" element={<FilesTab instanceId={instance.id} />} />
-            <Route path="config" element={<ConfigTab instanceId={instance.id} mcVersion={instance.mcVersion} restart={restart} />} />
-            <Route path="backups" element={<BackupsTab instance={instance} onRestored={() => void load()} />} />
-            <Route
-              path="settings"
-              element={<SettingsTab instance={instance} restart={restart} onSaved={load} onDeleted={() => setDeleted(true)} />}
-            />
+            {can('files') && <Route path="files" element={<FilesTab instanceId={instance.id} isAdmin={instance.access === 'admin'} />} />}
+            {can('files') && (
+              <Route path="config" element={<ConfigTab instanceId={instance.id} mcVersion={instance.mcVersion} restart={restart} />} />
+            )}
+            {can('backup.read') && <Route path="backups" element={<BackupsTab instance={instance} onRestored={() => void load()} />} />}
+            {can('settings') && (
+              <Route
+                path="settings"
+                element={<SettingsTab instance={instance} restart={restart} onSaved={load} onDeleted={() => setDeleted(true)} onDeleteOpenChange={onDeleteOpenChange} />}
+              />
+            )}
             <Route path="multiplayer" element={<Navigate to={`/multiplayer?instance=${encodeURIComponent(id ?? '')}`} replace />} />
             <Route path="*" element={<Navigate to={`/instances/${id}`} replace />} />
           </Routes>
@@ -792,7 +858,7 @@ export function InstancePage() {
       </div>
 
       <ConfirmDialog
-        open={confirmRestart}
+        open={canPower && confirmRestart}
         title={t('instance.restart.title', { name: instance.name })}
         description={t('instance.restart.description')}
         confirmLabel={t('instance.restart.confirm')}
@@ -805,7 +871,7 @@ export function InstancePage() {
         onCancel={() => setConfirmRestart(false)}
       />
       <ConfirmDialog
-        open={confirmForceStop}
+        open={canPower && confirmForceStop}
         title={t('instance.forceStop.title', { name: instance.name })}
         description={t(orphan && !orphan.canGracefulStop ? 'instance.forceStop.descriptionDetached' : 'instance.forceStop.description')}
         confirmLabel={t('instance.forceStop.confirm')}
@@ -818,7 +884,7 @@ export function InstancePage() {
         onCancel={() => setConfirmForceStop(false)}
       />
       <ConfirmDialog
-        open={confirmDismiss && orphan !== null}
+        open={canPower && confirmDismiss && orphan !== null}
         title={t('instance.detached.dismissConfirm.title', { pid: orphan?.pid ?? '' })}
         description={t('instance.detached.dismissConfirm.body', { pid: orphan?.pid ?? '' })}
         confirmLabel={t('instance.detached.dismissConfirm.confirm')}

@@ -8,7 +8,8 @@ interface MachineCardProps {
   loading: boolean;
   error: string;
   onRetry: () => void;
-  onOpenRemoteAccess: () => void;
+  /** Left out for members: opening the panel to other devices is up to administrators. */
+  onOpenRemoteAccess?: () => void;
 }
 
 /**
@@ -72,11 +73,13 @@ export function MachineCard({
           </dl>
         ) : null}
 
-        <button type="button" className="home-machine-remote" onClick={onOpenRemoteAccess}>
-          <MonitorSmartphone size={16} aria-hidden="true" className="home-machine-remote-icon" />
-          <span className="home-machine-remote-label">{t('remoteAccess.entry')}</span>
-          <ChevronRight size={16} aria-hidden="true" className="home-chevron" />
-        </button>
+        {onOpenRemoteAccess && (
+          <button type="button" className="home-machine-remote" onClick={onOpenRemoteAccess}>
+            <MonitorSmartphone size={16} aria-hidden="true" className="home-machine-remote-icon" />
+            <span className="home-machine-remote-label">{t('remoteAccess.entry')}</span>
+            <ChevronRight size={16} aria-hidden="true" className="home-chevron" />
+          </button>
+        )}
       </div>
     </section>
   );

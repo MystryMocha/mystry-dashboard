@@ -10,15 +10,16 @@ import {
   Trash2,
   TriangleAlert,
 } from 'lucide-react';
-import type { DashboardMetrics, InstanceInfo } from '@mystry/shared';
+import { accessAllows, type DashboardMetrics, type InstanceInfo } from '@mystry/shared';
 import { api, controlInstance, type InstanceAction } from '../api';
+import { useAuth } from '../auth';
 import {
   Meter,
   metricWarningTexts,
   processMetric,
   useDashboardMetrics,
 } from '../components/DashboardMetrics';
-import { ActionMenu } from '../components/ActionMenu';
+import { ActionMenu, type ActionMenuItem } from '../components/ActionMenu';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { CoreIcon, coreDisplayName } from '../components/CoreIcon';
 import { DeleteInstanceDialog } from '../components/DeleteInstanceDialog';
@@ -89,6 +90,39 @@ function ServerRow({
   const memoryBytes = metrics?.instances[inst.id]?.memoryBytes ?? null;
   const coreName = coreDisplayName(inst.coreType, t);
   const Fix = state.fix?.icon;
+  const canPower = accessAllows(inst.access, 'power');
+  const menuItems: ActionMenuItem[] = [];
+  if (canPower) {
+    menuItems.push(
+      {
+        key: 'restart',
+        label: t('dashboard.row.menu.restart'),
+        icon: <RotateCcw size={14} />,
+        disabled: busy || inst.requiresMigration || hasOrphan || isLifecycleBusy(inst.status),
+        onSelect: onRestart,
+      },
+      {
+        key: 'force-stop',
+        label: t('action.forceStop'),
+        icon: <Power size={14} />,
+        // A detached process is stopped from its instance page, which offers the stop the platform and the
+        // inspection allow; the row links there.
+        disabled: busy || inst.requiresMigration || !isProcessAlive(inst.status),
+        onSelect: onForceStop,
+      },
+    );
+  }
+  if (inst.access === 'admin') {
+    menuItems.push({
+      key: 'delete',
+      label: t('dashboard.row.menu.delete'),
+      icon: <Trash2 size={14} />,
+      danger: true,
+      disabled: busy || (!inst.requiresMigration && (isProcessAlive(inst.status) || hasOrphan)),
+      title: !inst.requiresMigration && (isProcessAlive(inst.status) || hasOrphan) ? t('dashboard.row.menu.deleteRunning') : undefined,
+      onSelect: onDelete,
+    });
+  }
 
   return (
     <li className="server-row">
@@ -151,47 +185,19 @@ function ServerRow({
             {state.fix.label}
           </Link>
         )}
-        {!inst.requiresMigration && !hasOrphan && canStartInstance(inst.status) && (
+        {canPower && !inst.requiresMigration && !hasOrphan && canStartInstance(inst.status) && (
           <button className="btn btn-ok" type="button" disabled={busy} onClick={() => onAction('start')}>
             <Play size={14} aria-hidden="true" />
             {t('action.start')}
           </button>
         )}
-        {!inst.requiresMigration && canStopInstance(inst.status) && (
+        {canPower && !inst.requiresMigration && canStopInstance(inst.status) && (
           <button className="btn btn-danger" type="button" disabled={busy} onClick={() => onAction('stop')}>
             <Power size={14} aria-hidden="true" />
             {t('action.stop')}
           </button>
         )}
-        <ActionMenu
-          items={[
-            {
-              key: 'restart',
-              label: t('dashboard.row.menu.restart'),
-              icon: <RotateCcw size={14} />,
-              disabled: busy || inst.requiresMigration || hasOrphan || isLifecycleBusy(inst.status),
-              onSelect: onRestart,
-            },
-            {
-              key: 'force-stop',
-              label: t('action.forceStop'),
-              icon: <Power size={14} />,
-              // A detached process is stopped from its instance page, which offers the stop the platform and the
-              // inspection allow; the row links there.
-              disabled: busy || inst.requiresMigration || !isProcessAlive(inst.status),
-              onSelect: onForceStop,
-            },
-            {
-              key: 'delete',
-              label: t('dashboard.row.menu.delete'),
-              icon: <Trash2 size={14} />,
-              danger: true,
-              disabled: busy || (!inst.requiresMigration && (isProcessAlive(inst.status) || hasOrphan)),
-              title: !inst.requiresMigration && (isProcessAlive(inst.status) || hasOrphan) ? t('dashboard.row.menu.deleteRunning') : undefined,
-              onSelect: onDelete,
-            },
-          ]}
-        />
+        {menuItems.length > 0 && <ActionMenu items={menuItems} />}
         <ChevronRight size={18} aria-hidden="true" className="server-chevron" />
       </div>
     </li>
@@ -200,6 +206,7 @@ function ServerRow({
 
 export function DashboardPage() {
   const i18n = useI18n();
+  const { isAdmin } = useAuth();
   const { t, tp, fmt } = i18n;
   const navigate = useNavigate();
   const { metrics, error: metricsError, busy: metricsBusy, refresh: refreshMetrics } = useDashboardMetrics();
@@ -363,7 +370,7 @@ export function DashboardPage() {
           ) : undefined
         }
         // With no instances yet, the three ways to add one in the list area are the entry, so the top does not repeat a set of buttons; nothing is drawn while loading either, so buttons do not flash on an empty panel and vanish.
-        actions={loadState === 'loading' || (loaded && instances.length === 0) ? undefined : (
+        actions={!isAdmin || loadState === 'loading' || (loaded && instances.length === 0) ? undefined : (
           <>
             {/* On phones these two entries are provided by the bottom tab bar, and are hidden on narrow screens (overview-nav-action). */}
             <Link to="/deploy" className="btn btn-primary overview-nav-action">
@@ -446,7 +453,14 @@ export function DashboardPage() {
             </button>
           </div>
         ) : instances.length === 0 ? (
-          <StartPaths onCreateEmpty={() => setEmptyOpen(true)} />
+          isAdmin ? (
+            <StartPaths onCreateEmpty={() => setEmptyOpen(true)} />
+          ) : (
+            <div className="empty-state card">
+              <h3>{t('empty.instances.title')}</h3>
+              <p>{t('empty.instances.memberBody')}</p>
+            </div>
+          )
         ) : visibleInstances.length === 0 ? (
           <p className="server-list-empty">
             {filter === 'running' ? t('dashboard.list.noRunning') : t('dashboard.list.noIssues')}
@@ -470,53 +484,58 @@ export function DashboardPage() {
         )}
       </section>
 
-      <ConfirmDialog
-        open={emptyOpen}
-        title={t('dashboard.action.createEmpty')}
-        description={
-          <>
-            <p>{t('dashboard.createEmpty.body')}</p>
-            <div className="field">
-              <label htmlFor="empty-instance-name">{t('dashboard.createEmpty.name')}</label>
-              <input
-                id="empty-instance-name"
-                value={emptyName}
+      {/* Its Java and memory fields read administrator data as soon as they mount, closed or not. */}
+      {isAdmin && (
+        <ConfirmDialog
+          open={emptyOpen}
+          title={t('dashboard.action.createEmpty')}
+          description={
+            <>
+              <p>{t('dashboard.createEmpty.body')}</p>
+              <div className="field">
+                <label htmlFor="empty-instance-name">{t('dashboard.createEmpty.name')}</label>
+                <input
+                  id="empty-instance-name"
+                  value={emptyName}
+                  disabled={emptyBusy}
+                  aria-invalid={emptyNameIssue ? true : undefined}
+                  aria-describedby={emptyNameIssue ? 'empty-instance-name-error' : undefined}
+                  onChange={(e) => setEmptyName(e.target.value)}
+                />
+                {emptyNameIssue && <p className="error" id="empty-instance-name-error">{t(emptyNameIssue.key, emptyNameIssue.params)}</p>}
+              </div>
+              <JavaRuntimeSelect
+                isAdmin
+                value={emptyJavaRuntimeId}
+                onChange={setEmptyJavaRuntimeId}
+                mcVersion={null}
                 disabled={emptyBusy}
-                aria-invalid={emptyNameIssue ? true : undefined}
-                aria-describedby={emptyNameIssue ? 'empty-instance-name-error' : undefined}
-                onChange={(e) => setEmptyName(e.target.value)}
+                onResolvedMajorChange={setEmptyJavaMajor}
               />
-              {emptyNameIssue && <p className="error" id="empty-instance-name-error">{t(emptyNameIssue.key, emptyNameIssue.params)}</p>}
-            </div>
-            <JavaRuntimeSelect
-              value={emptyJavaRuntimeId}
-              onChange={setEmptyJavaRuntimeId}
-              mcVersion={null}
-              disabled={emptyBusy}
-              onResolvedMajorChange={setEmptyJavaMajor}
-            />
-            <JvmSettingsEditor
-              value={emptyJvm}
-              onChange={setEmptyJvm}
-              coreType="custom"
-              javaMajor={emptyJavaMajor}
-              disabled={emptyBusy}
-              useRecommendedDefault
-              onValidityChange={setEmptyJvmValid}
-            />
-            <EulaCheckbox checked={emptyEula} disabled={emptyBusy} onChange={setEmptyEula} />
-          </>
-        }
-        confirmLabel={t('dashboard.createEmpty.confirm')}
-        busy={emptyBusy}
-        error={emptyError}
-        confirmDisabled={!emptyJvmValid || emptyNameIssue !== null}
-        onConfirm={() => void confirmCreateEmpty()}
-        onCancel={() => {
-          setEmptyOpen(false);
-          setEmptyError('');
-        }}
-      />
+              <JvmSettingsEditor
+                isAdmin
+                value={emptyJvm}
+                onChange={setEmptyJvm}
+                coreType="custom"
+                javaMajor={emptyJavaMajor}
+                disabled={emptyBusy}
+                useRecommendedDefault
+                onValidityChange={setEmptyJvmValid}
+              />
+              <EulaCheckbox checked={emptyEula} disabled={emptyBusy} onChange={setEmptyEula} />
+            </>
+          }
+          confirmLabel={t('dashboard.createEmpty.confirm')}
+          busy={emptyBusy}
+          error={emptyError}
+          confirmDisabled={!emptyJvmValid || emptyNameIssue !== null}
+          onConfirm={() => void confirmCreateEmpty()}
+          onCancel={() => {
+            setEmptyOpen(false);
+            setEmptyError('');
+          }}
+        />
+      )}
 
       <ConfirmDialog
         open={restartTarget !== null}

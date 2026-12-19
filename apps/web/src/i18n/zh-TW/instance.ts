@@ -4,6 +4,7 @@ import type en from '../en/instance';
 export default {
   // 工作台头部与标签页
   'instance.header.backTitle': '返回實例列表',
+  'instance.gone': '實例不存在，或你沒有存取權限',
   'instance.tabs.label': '實例功能',
 
   // 面板托管的实例目录（用于迁移提示与设置页的安装路径占位）
@@ -77,6 +78,7 @@ export default {
   'instance.startIssue.javaTooOld.body': '啟動時使用的 Java 版本太舊，伺服器剛啟動就結束了。請安裝 Java {java}，然後開啟「實例設定」，點「重新掃描」，選擇 Java {java}，儲存後再啟動。',
   'instance.startIssue.java.bodyUnknown': '啟動時使用的 Java 版本和這個伺服器不相符，伺服器剛啟動就結束了。請查看伺服器端或整合包要求的 Java 版本並安裝，然後開啟「實例設定」，點「重新掃描」，選擇它，儲存後再啟動。',
   'instance.startIssue.java.openSettings': '開啟實例設定',
+  'instance.startIssue.java.memberBody': '到「實例設定」換一個 Java 版本，儲存後再啟動。沒有合適的版本時，請聯絡管理員安裝。',
   'instance.startIssue.javaUnavailable.title': '這個伺服器選擇的 Java 已無法使用',
   'instance.startIssue.javaUnavailable.body': '用它無法啟動。請開啟「實例設定」，點「重新掃描」，重新選擇 Java，儲存後再啟動。',
 

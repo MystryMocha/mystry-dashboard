@@ -2,6 +2,7 @@ import { Fragment, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, Server } from 'lucide-react';
 import type { InstanceInfo, StatsOverview } from '@mystry/shared';
+import { useAuth } from '../../auth';
 import { useI18n } from '../../i18n';
 import { buildTimelineRows, formatAxisTick, formatRunDuration, rangePhraseKey } from './format';
 
@@ -31,6 +32,7 @@ export function ActivityTimeline({
 }: ActivityTimelineProps) {
   const i18n = useI18n();
   const { t, tp, fmt } = i18n;
+  const { isAdmin } = useAuth();
 
   const rows = useMemo(() => {
     if (!overview || instancesLoadState !== 'loaded') return [];
@@ -89,13 +91,15 @@ export function ActivityTimeline({
             </span>
             <div className="home-empty-text">
               <h3 className="home-empty-title">{t('empty.instances.title')}</h3>
-              <p className="home-empty-body">{t('empty.instances.body')}</p>
+              <p className="home-empty-body">{t(isAdmin ? 'empty.instances.body' : 'empty.instances.memberBody')}</p>
             </div>
           </div>
-          <div className="home-empty-actions">
-            <Link to="/deploy" className="btn btn-primary">{t('nav.deploy')}</Link>
-            <Link to="/import" className="btn">{t('nav.import')}</Link>
-          </div>
+          {isAdmin && (
+            <div className="home-empty-actions">
+              <Link to="/deploy" className="btn btn-primary">{t('nav.deploy')}</Link>
+              <Link to="/import" className="btn">{t('nav.import')}</Link>
+            </div>
+          )}
         </div>
       ) : historyLoading && !overview ? (
         <div className="home-panel home-timeline-panel">

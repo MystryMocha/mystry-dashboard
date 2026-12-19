@@ -760,6 +760,7 @@ export function ImportPage() {
                         </div>
                       </div>
                       <JavaRuntimeSelect
+                        isAdmin
                         value={javaRuntimeId}
                         onChange={setJavaRuntimeId}
                         onResolvedMajorChange={setJavaMajor}
@@ -770,6 +771,7 @@ export function ImportPage() {
                         onInstallingChange={setJavaInstalling}
                       />
                       <JvmSettingsEditor
+                        isAdmin
                         key={jvmEpoch}
                         value={jvmArgs}
                         onChange={setJvmArgs}

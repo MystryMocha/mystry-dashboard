@@ -169,7 +169,7 @@ test('Java picker: with a panel-registered Java selected the status line describ
     if (url === '/api/system/java') return json(java8Default);
     return json({});
   }));
-  const { rerender } = render(<JavaRuntimeSelect value="rt21" onChange={() => {}} mcVersion="1.21.1" />);
+  const { rerender } = render(<JavaRuntimeSelect isAdmin value="rt21" onChange={() => {}} mcVersion="1.21.1" />);
   const select = screen.getByRole('combobox') as HTMLSelectElement;
   await screen.findByText('Java 21.0.5 可用');
   expect(screen.queryByText(/系统默认 Java 1\.8/)).toBeNull();
@@ -178,7 +178,7 @@ test('Java picker: with a panel-registered Java selected the status line describ
   expect(select.title).toBe('C:/Java/jdk-21/bin/java.exe');
 
   // When nothing is chosen (using the system default) it still says system default Java.
-  rerender(<JavaRuntimeSelect value={null} onChange={() => {}} mcVersion="1.16.5" />);
+  rerender(<JavaRuntimeSelect isAdmin value={null} onChange={() => {}} mcVersion="1.16.5" />);
   await screen.findByText('系统默认 Java 1.8.0_492 可用');
   expect(select.title).toBe('');
 });
@@ -189,7 +189,7 @@ test('Java picker: options include the path to tell them apart when two of the s
     if (url === '/api/system/java') return json(java8Default);
     return json({});
   }));
-  render(<JavaRuntimeSelect value="rt21b" onChange={() => {}} />);
+  render(<JavaRuntimeSelect isAdmin value="rt21b" onChange={() => {}} />);
   await screen.findByText('Java 21.0.6 可用');
   const select = screen.getByRole('combobox') as HTMLSelectElement;
   expect([...select.options].map((option) => option.textContent)).toEqual([
@@ -214,7 +214,7 @@ test('Java picker: when unmounted mid-install it tells the page installing has s
   }));
   const states: boolean[] = [];
   const { unmount } = render(
-    <JavaRuntimeSelect value={null} onChange={() => {}} mcVersion="1.21.1" onInstallingChange={(installing) => states.push(installing)} />,
+    <JavaRuntimeSelect isAdmin value={null} onChange={() => {}} mcVersion="1.21.1" onInstallingChange={(installing) => states.push(installing)} />,
   );
   await user.click(await screen.findByRole('button', { name: '安装 Java 21' }));
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '安装 Java 21' }));

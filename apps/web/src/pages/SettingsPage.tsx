@@ -235,25 +235,29 @@ export function SettingsPage() {
         </div>
       </SettingsSection>
 
-      <SettingsSection title={t('settings.panel.title')} lead={t('settings.panel.lead')}>
-        <div className="list-group">
-          <SessionDurationRow />
-          <DownloadSourceRow />
-          <button type="button" className="list-row list-row-button" onClick={() => setRemoteAccessOpen(true)}>
-            <span className="list-row-text">
-              <span className="list-row-title">{t('remoteAccess.entry')}</span>
-              <span className="list-row-desc">{t('remoteAccess.entry.desc')}</span>
-            </span>
-            <ChevronRight size={16} aria-hidden="true" className="list-row-button-icon" />
-          </button>
-        </div>
-      </SettingsSection>
+      {isAdmin && (
+        <>
+          <SettingsSection title={t('settings.panel.title')} lead={t('settings.panel.lead')}>
+            <div className="list-group">
+              <SessionDurationRow />
+              <DownloadSourceRow />
+              <button type="button" className="list-row list-row-button" onClick={() => setRemoteAccessOpen(true)}>
+                <span className="list-row-text">
+                  <span className="list-row-title">{t('remoteAccess.entry')}</span>
+                  <span className="list-row-desc">{t('remoteAccess.entry.desc')}</span>
+                </span>
+                <ChevronRight size={16} aria-hidden="true" className="list-row-button-icon" />
+              </button>
+            </div>
+          </SettingsSection>
 
-      <SettingsSection title={t('settings.instances.title')} lead={t('settings.instances.lead')}>
-        <div className="list-group">
-          <AutoRestartRows />
-        </div>
-      </SettingsSection>
+          <SettingsSection title={t('settings.instances.title')} lead={t('settings.instances.lead')}>
+            <div className="list-group">
+              <AutoRestartRows />
+            </div>
+          </SettingsSection>
+        </>
+      )}
 
       <SettingsSection title={t('settings.account.title')}>
         <div className="list-group">
@@ -289,10 +293,10 @@ export function SettingsPage() {
         </SettingsSection>
       )}
 
-      <PanelInfoSection />
+      {isAdmin && <PanelInfoSection />}
 
       {passwordDialogOpen && <ChangePasswordDialog onClose={() => setPasswordDialogOpen(false)} />}
-      {remoteAccessOpen && (
+      {isAdmin && remoteAccessOpen && (
         <Suspense fallback={null}>
           <RemoteAccessDialog onClose={() => setRemoteAccessOpen(false)} />
         </Suspense>

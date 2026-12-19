@@ -23,7 +23,7 @@ test('Java picker: on a list read failure the status is "unknown", it does not s
     return json({});
   }));
   const statuses: JavaMatchStatus[] = [];
-  render(<JavaRuntimeSelect value={null} onChange={() => {}} mcVersion="1.21.1" onMatchStatusChange={(status) => statuses.push(status)} />);
+  render(<JavaRuntimeSelect isAdmin value={null} onChange={() => {}} mcVersion="1.21.1" onMatchStatusChange={(status) => statuses.push(status)} />);
   const alert = await screen.findByRole('alert');
   expect(alert.textContent).toContain('无法读取本机 Java 列表');
   expect(alert.textContent).toContain('重新扫描');
@@ -50,7 +50,7 @@ test('frp: when the very first read fails the "Add Server" form is not shown, on
           : {};
     return json(data);
   }));
-  render(<MultiplayerTab instanceId="test" guide={{ open: false, onClose: () => {} }} />);
+  render(<MultiplayerTab instanceId="test" access="admin" guide={{ open: false, onClose: () => {} }} />);
   const retry = await screen.findByRole('button', { name: '重试' });
   expect(screen.getByText('测试读取失败')).toBeTruthy();
   // A failed read does not mean none has ever been configured.

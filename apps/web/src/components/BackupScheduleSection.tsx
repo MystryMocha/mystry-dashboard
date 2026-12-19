@@ -37,10 +37,13 @@ export function BackupScheduleSection({
   instanceId,
   scheduledCount,
   reloadSignal,
+  readOnly = false,
 }: {
   instanceId: string;
   scheduledCount: number;
   reloadSignal: number;
+  /** The schedule is shown but cannot be changed. */
+  readOnly?: boolean;
 }) {
   const { t, tp, tm, fmt } = useI18n();
   const switchId = useId();
@@ -194,7 +197,7 @@ export function BackupScheduleSection({
           </div>
         </div>
         <div className="backups-schedule-controls">
-          {schedule && (
+          {schedule && !readOnly && (
             <button
               type="button"
               className={`btn btn-sm btn-plain backups-schedule-edit${settingsOpen ? ' is-open' : ''}`}
@@ -212,7 +215,7 @@ export function BackupScheduleSection({
             role="switch"
             className="switch"
             checked={schedule?.enabled ?? false}
-            disabled={!schedule || busy}
+            disabled={!schedule || busy || readOnly}
             aria-describedby={schedule ? summaryId : undefined}
             onChange={(event) => toggle(event.target.checked)}
           />
@@ -236,7 +239,7 @@ export function BackupScheduleSection({
         </div>
       )}
 
-      {schedule && settingsOpen && (
+      {schedule && settingsOpen && !readOnly && (
         <div id={panelId} className="backups-schedule-panel">
           <div className="grid grid-2">
             <Field label={t('backups.auto.time.label')} help={t('backups.auto.time.help', { zone })} error={timeError}>

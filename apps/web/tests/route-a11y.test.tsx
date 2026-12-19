@@ -20,7 +20,7 @@ vi.mock('@xterm/xterm', () => ({ Terminal: class {
 } }));
 vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { fit() {} } }));
 
-const instance = { id: 'test', name: 'Survival', coreType: 'custom', status: 'stopped', jarFile: 'server.jar', jvmArgs: '-Xmx2G', nodeId: 'local' };
+const instance = { id: 'test', name: 'Survival', coreType: 'custom', status: 'stopped', jarFile: 'server.jar', jvmArgs: '-Xmx2G', nodeId: 'local', access: 'admin' };
 let signedIn: boolean;
 
 function Location() { return <span data-testid="location">{useLocation().pathname}</span>; }

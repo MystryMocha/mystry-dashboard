@@ -18,6 +18,7 @@ export default {
   'tasks.center.loading': 'Loading tasks…',
   'tasks.center.empty.title': 'No tasks yet',
   'tasks.center.empty.body': 'Progress appears here after you start a deploy or import.',
+  'tasks.center.empty.memberBody': 'Backup and restore progress appears here.',
   'tasks.card.runningProgress': '{percent} in progress',
   'tasks.card.progressLabel': '{type} progress',
   'tasks.card.viewInstance': 'View Instance',

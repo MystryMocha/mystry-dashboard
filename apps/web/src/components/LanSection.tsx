@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
-import { LAN_CUSTOM_PEER_LIMIT, type InstanceLan, type LanRuntimeInfo, type LanStatus } from '@mystry/shared';
+import { accessAllows, LAN_CUSTOM_PEER_LIMIT, type InstanceAccess, type InstanceLan, type LanRuntimeInfo, type LanStatus } from '@mystry/shared';
 import { StatusPill, type StatusTone } from './StatusPill';
 import { RuntimeInstallCallout } from './RuntimeArchiveUpload';
-import { FlashNote, JoinAddressStep, JoinSteps, MultiplayerLayout, OpenSwitch, useFlash, type GuideControl } from './MultiplayerLayout';
+import { AskAdmin, detailNeedsAdmin, FlashNote, JoinAddressStep, JoinSteps, MultiplayerLayout, OpenSwitch, useFlash, type GuideControl } from './MultiplayerLayout';
 import {
   fetchFriendLanInstructions,
   getInstanceLan,
@@ -41,10 +41,12 @@ function parsePeers(text: string): string[] {
 /**
  * Instance virtual LAN. Only toggles the official EasyTier and relay peers; raw config or executable paths are not offered.
  * Main column order: install → switch (takes effect immediately) → let players join (three steps) → relay peers (collapsed by default) → direct connection port and version.
+ * Members see whether it is on and how players join; the program, the switch and the relay peers are up to administrators.
  * The switch and relay peers are saved separately: the switch carries the peers saved on the server, and saving peers carries the server's current switch state, so neither overwrites the other.
  */
-export function LanSection({ instanceId, guide }: { instanceId: string; guide: GuideControl }) {
+export function LanSection({ instanceId, access, guide }: { instanceId: string; access: InstanceAccess; guide: GuideControl }) {
   const { t, tm } = useI18n();
+  const isAdmin = access === 'admin';
   const peersId = useId();
   const [runtime, setRuntime] = useState<LanRuntimeInfo | null>(null);
   const [lan, setLan] = useState<InstanceLan | null>(null);
@@ -78,12 +80,12 @@ export function LanSection({ instanceId, guide }: { instanceId: string; guide: G
 
   const load = useCallback(async () => {
     const [nextRuntime, nextLan] = await Promise.all([
-      getLanRuntime(),
+      isAdmin ? getLanRuntime() : null,
       getInstanceLan(instanceId),
     ]);
     setRuntime(nextRuntime);
     apply(nextLan);
-  }, [apply, instanceId]);
+  }, [apply, instanceId, isAdmin]);
 
   const refresh = useCallback(() => {
     void load().catch((err: unknown) => setError(errorMessage(err)));
@@ -192,19 +194,35 @@ export function LanSection({ instanceId, guide }: { instanceId: string; guide: G
   }
 
   const installed = Boolean(runtime?.installed);
-  const ready = installed || Boolean(lan?.enabled);
+  const ready = !isAdmin || installed || Boolean(lan?.enabled);
   const needsAdmin = Boolean(runtime?.needsAdmin);
   // Without administrator rights EasyTier never gets its adapter, and EasyTier only starts with the game, so a stopped server would still look fine.
   // Until it actually runs, the join steps would only hand players instructions that cannot work.
   const canInvite = Boolean(lan?.enabled) && lan?.status !== 'error' && !(needsAdmin && lan?.status !== 'running');
+  // Members cannot see whether the panel lacks those rights, so until it runs they are only told to wait for the address.
+  const waitForAddress = !isAdmin && lan?.status !== 'running';
   // The administrator row already says what to do, so the same failure from the client is not repeated below the switch.
-  const detail = lan?.detail && !(needsAdmin && lan.detail.key === 'server.lan.needsAdminWindows') ? lan.detail : null;
+  // While it is off only an administrator can turn it on, so what would stand in the way is no news for a member.
+  const detail = lan?.detail && (isAdmin || lan.enabled) && !(needsAdmin && lan.detail.key === 'server.lan.needsAdminWindows') ? lan.detail : null;
+  const sendStep = accessAllows(access, 'multiplayer.friend') ? (
+    <>
+      <p>{t('multiplayer.lan.step.send')}</p>
+      <div className="instance-actions">
+        <button className={!isAdmin || installed ? 'btn btn-primary' : 'btn'} type="button" disabled={busy} onClick={() => void copyFriend()}>{t('multiplayer.lan.copy')}</button>
+        <button className="btn" type="button" disabled={busy} onClick={() => void downloadFriend()}>{t('multiplayer.lan.friend')}</button>
+      </div>
+      <p className="field-help">{t('multiplayer.lan.friendHelp')}</p>
+      <FlashNote text={copied} />
+    </>
+  ) : (
+    <p>{t('multiplayer.join.askManager')}</p>
+  );
   const guideContent = (
     <>
       <h3>{t('multiplayer.guide.troubleshoot')}</h3>
       <ul>
         <li>{t('multiplayer.lan.firewall')}</li>
-        <li>{t('multiplayer.guide.lan.relay')}</li>
+        {isAdmin && <li>{t('multiplayer.guide.lan.relay')}</li>}
       </ul>
       {/* Said before the user follows the restart steps, since nothing else on the page says what running as administrator means. */}
       {needsAdmin && (
@@ -271,42 +289,34 @@ export function LanSection({ instanceId, guide }: { instanceId: string; guide: G
       {lan && ready && (
         <OpenSwitch
           checked={lan.enabled}
-          disabled={busy}
+          disabled={busy || !isAdmin}
           status={lan.status !== 'disabled' && <StatusPill tone={statusTone(lan.status)}>{t(STATUS_KEY[lan.status])}</StatusPill>}
-          description={t(adminRow ? 'multiplayer.lan.admin.players' : 'multiplayer.lan.admin')}
+          description={t(!isAdmin ? 'multiplayer.open.adminOnly' : adminRow ? 'multiplayer.lan.admin.players' : 'multiplayer.lan.admin')}
           before={adminRow}
           onChange={(next) => void toggle(next)}
         />
       )}
       {detail && (lan?.status === 'error'
-        ? <p className="callout callout-danger" role="alert">{tm(detail)}</p>
-        : <p className="callout" role="status">{tm(detail)}</p>)}
+        ? <p className="callout callout-danger" role="alert">{tm(detail)}{detailNeedsAdmin(access, detail) && <AskAdmin />}</p>
+        : <p className="callout" role="status">{tm(detail)}{detailNeedsAdmin(access, detail) && <AskAdmin />}</p>)}
       {lan?.warning && (
         <div className="callout callout-warning" role="status">
           <TriangleAlert size={18} aria-hidden="true" className="callout-icon" />
-          <p>{tm(lan.warning)}</p>
+          <p>{tm(lan.warning)}{detailNeedsAdmin(access, lan.warning) && <AskAdmin />}</p>
         </div>
       )}
 
       {lan && canInvite && (
         <JoinSteps
-          steps={[
-            <>
-              <p>{t('multiplayer.lan.step.send')}</p>
-              <div className="instance-actions">
-                <button className={installed ? 'btn btn-primary' : 'btn'} type="button" disabled={busy} onClick={() => void copyFriend()}>{t('multiplayer.lan.copy')}</button>
-                <button className="btn" type="button" disabled={busy} onClick={() => void downloadFriend()}>{t('multiplayer.lan.friend')}</button>
-              </div>
-              <p className="field-help">{t('multiplayer.lan.friendHelp')}</p>
-              <FlashNote text={copied} />
-            </>,
+          steps={waitForAddress ? [<JoinAddressStep address={lan.joinAddress} />] : [
+            sendStep,
             <p>{t('multiplayer.lan.step.run')}</p>,
             <JoinAddressStep address={lan.joinAddress} />,
           ]}
         />
       )}
 
-      {lan && ready && (
+      {isAdmin && lan && ready && (
         <details className="disclosure multiplayer-relay" open={relayOpen} onToggle={(event) => setRelayOpen(event.currentTarget.open)}>
           <summary>{t('multiplayer.lan.peers.title')}</summary>
           <div className="field">

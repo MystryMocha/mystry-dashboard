@@ -54,7 +54,12 @@ export default {
 
   'empty.instances.title': '暂无 Minecraft 实例',
   'empty.instances.body': '你可以用「一键部署」下载官方核心，或从本机文件夹、ZIP 压缩包导入已有的服务端。',
+  'empty.instances.memberBody': '管理员授权后，实例会显示在这里。',
   'error.instances.load': '实例列表暂时不可用，请检查面板连接后重试。',
+  'access.adminOnly.title': '没有权限',
+  'access.adminOnly.body': '这个页面只有管理员能用。',
+  'access.adminOnly.back': '返回首页',
+  'access.askAdmin': '请联系管理员处理。',
 
   'common.loading': '加载中…',
   'common.unknown': '未知',
