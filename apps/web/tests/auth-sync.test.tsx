@@ -31,6 +31,8 @@ let accounts: Record<string, Account>;
 let meReply: 'answer' | 'hold' | 'offline';
 let releaseMe: () => void;
 let meRequests: number;
+/** Requests of the current test that match ADMIN_DATA and are not answered yet. */
+let unanswered: Set<symbol>;
 let needsSetup: boolean;
 /** Fails /api/auth/status like a panel that cannot be reached. */
 let statusOffline: boolean;
@@ -43,6 +45,9 @@ function json(body: unknown, status = 200): Response {
 
 const UNAUTHORIZED = { error: 'Unauthorized', code: 'server.common.unauthorized' };
 const FORBIDDEN = { error: 'You do not have permission to perform this action.', code: 'server.common.forbidden' };
+
+/** The requests these pages make that the stub refuses to members. */
+const ADMIN_DATA = /^\/api\/(system|cores|import)/;
 
 function Location() { return <span data-testid="location">{useLocation().pathname}</span>; }
 // The deploy page uses useBlocker, so the app runs inside a data router, as in main.tsx.
@@ -84,7 +89,7 @@ beforeEach(() => {
     constructor(public url: string, init?: { signal?: AbortSignal }) { this.signal = init?.signal; }
   });
   vi.stubGlobal('WebSocket', class { close() {} });
-  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+  const respond = async (url: string, options?: RequestInit) => {
     const path = String(url);
     const token = new Headers(options?.headers).get('Authorization')?.replace(/^Bearer /, '') ?? '';
     if (path === '/api/auth/status') {
@@ -108,7 +113,7 @@ beforeEach(() => {
     if (path === '/api/probe/other') {
       return json({ error: 'Creating remote nodes is disabled.', code: 'server.system.remoteNodeCreationDisabled' }, 403);
     }
-    if (account.role !== 'admin' && /^\/api\/(system|cores|import)/.test(path)) return json(FORBIDDEN, 403);
+    if (account.role !== 'admin' && ADMIN_DATA.test(path)) return json(FORBIDDEN, 403);
     if (path === '/api/tasks') {
       const tasks = tasksByToken[token];
       return tasks ? json({ tasks }) : new Promise<Response>(() => {});
@@ -127,10 +132,35 @@ beforeEach(() => {
       });
     }
     return json({});
+  };
+  // A set of its own for each test: a request left over from the test before must not be taken off this one's.
+  const waiting = unanswered = new Set<symbol>();
+  vi.stubGlobal('fetch', vi.fn(async (url: string, options?: RequestInit) => {
+    if (!ADMIN_DATA.test(String(url))) return respond(url, options);
+    const request = Symbol();
+    waiting.add(request);
+    try {
+      return await respond(url, options);
+    } finally {
+      waiting.delete(request);
+    }
   }));
 });
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+/**
+ * Waits until the open deploy page has everything it asks for. A request sent or answered after the account is demoted is
+ * refused, and the panel rightly reads the user again for it, which would count as a read the test did not cause.
+ */
+async function deployPageLoaded() {
+  await screen.findByLabelText('实例名称');
+  do {
+    await waitFor(() => expect(unanswered.size).toBe(0));
+    // An answer may make the page ask for something more.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  } while (unanswered.size > 0);
+}
 
 async function openDeployAndType(text: string): Promise<HTMLInputElement> {
   const user = userEvent.setup();
@@ -224,6 +254,7 @@ test('a 403 forbidden reads the user again, and a 403 about the request itself d
   localStorage.setItem('mystry_token', 'token-a');
   mountApp('/deploy');
   expect(await screen.findByText('管理员')).toBeTruthy();
+  await deployPageLoaded();
   accounts['token-a'] = { ...ADMIN, role: 'member' };
   const before = meRequests;
 
@@ -344,7 +375,7 @@ test('a member sees no deploy or import entry, and opening those addresses direc
   expect(screen.getByText('成员')).toBeTruthy();
   // The pages never mounted, so nothing only they ask for was requested.
   const asked = vi.mocked(fetch).mock.calls.map(([url]) => String(url));
-  expect(asked.filter((url) => /^\/api\/(system|cores|import)/.test(url) && url !== '/api/system/metrics')).toEqual([]);
+  expect(asked.filter((url) => ADMIN_DATA.test(url) && url !== '/api/system/metrics')).toEqual([]);
   expect(screen.getByRole('link', { name: '返回首页' }).getAttribute('href')).toBe('/');
 });
 
