@@ -119,7 +119,7 @@ export function DirectSection({
   const publicAddresses = port != null ? publicHosts.map(withPort) : [];
   const hasPublic = publicHosts.length > 0;
   // Members see the public addresses; the address setting and the firewall steps are for whoever runs the panel's computer.
-  const showPublicCard = hasPublic || (isAdmin && hostOpen);
+  const showPublicCard = isAdmin ? hasPublic || hostOpen : publicAddresses.length > 0;
   const windows = network?.platform === 'win32';
   const hasLanAnswer = network !== null && (addresses.length > 0 || (!network.serverIpBlocked && port != null));
   // The Windows prompt shows on the panel's computer, so only administrators read about it; without it and without an address

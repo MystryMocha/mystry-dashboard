@@ -590,6 +590,14 @@ test('a member who copies a public address is told so when there is no local add
   expect(await main().findByText(/已复制/)).toBeTruthy();
 });
 
+test('with an invalid port there is no address to give a member, so neither address card shows', async () => {
+  answers = { '/local-network': { port: null } };
+  open('/multiplayer?method=direct');
+  expect(await screen.findByText(/server-port 不是有效端口/)).toBeTruthy();
+  expect(screen.queryByText('同一网络的加入地址')).toBeNull();
+  expect(screen.queryByText('公网加入地址')).toBeNull();
+});
+
 test('without a local address a member is sent to an administrator only when there is no public one either', async () => {
   answers = { '/local-network': { addresses: [], publicHost: null } };
   open('/multiplayer?method=direct');
