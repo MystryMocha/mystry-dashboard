@@ -1,6 +1,7 @@
 /** Request JSON Schemas used by Fastify AJV; when fields change, keep the matching types in index.ts in sync. */
 
 import { AUTO_RESTART_LIMITS } from './auto-restart.js';
+import { EVENT_CATEGORIES } from './events.js';
 import { INSTANCE_ACCESS_LEVELS } from './instance-access.js';
 
 /** Core type enum (including custom) */
@@ -474,5 +475,29 @@ export const updatePublicHostBodySchema = {
   required: ['host'],
   properties: {
     host: { type: ['string', 'null'], maxLength: 300 },
+  },
+} as const;
+
+export const EVENT_CATEGORY_ENUM = [...EVENT_CATEGORIES];
+
+/** GET /api/events query parameters. */
+export const listEventsQuerySchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    limit: { type: 'integer', minimum: 1, maximum: 100 },
+    beforeId: { type: 'integer', minimum: 1 },
+    afterId: { type: 'integer', minimum: 0 },
+    category: { type: 'string', enum: EVENT_CATEGORY_ENUM },
+  },
+} as const;
+
+/** POST /api/events/read request body. */
+export const markEventsReadBodySchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['lastReadId'],
+  properties: {
+    lastReadId: { type: 'integer', minimum: 0 },
   },
 } as const;

@@ -8,6 +8,7 @@ import { grantCounts, instanceScope } from './access-service.js';
 import { hashPassword, verifyPassword } from './password-hash.js';
 import { isWithinSessionDuration } from './session-duration-service.js';
 import { revokeUserSessions } from './session-revocation-service.js';
+import { recordPanelEvent } from './event-service.js';
 
 const USERNAME_MIN_LENGTH = 2;
 const USERNAME_MAX_LENGTH = 64;
@@ -149,6 +150,14 @@ export async function changePassword(userId: string, currentPassword: string, ne
     if (required && unchanged) throw new PanelError('server.auth.passwordUnchanged');
     throw new PanelError('server.common.unauthorized', undefined, { statusCode: 401 });
   }
+  recordPanelEvent({
+    category: 'action',
+    tone: 'success',
+    eventType: 'auth.passwordChanged',
+    actor: { id: updated.id, username: updated.username },
+    minAccess: 'self',
+    message: { key: 'server.events.auth.passwordChanged' },
+  });
   return sessionUser(updated);
 }
 
@@ -215,6 +224,11 @@ export function listUsers(): UserSummary[] {
   const rows = getDb().prepare(`SELECT ${SUMMARY_COLUMNS} FROM users ORDER BY created_at, id`).all() as SummaryRow[];
   const counts = grantCounts();
   return rows.map((row) => userSummary(row, counts));
+}
+
+export function getUserSummary(userId: string): UserSummary | null {
+  const row = getDb().prepare(`SELECT ${SUMMARY_COLUMNS} FROM users WHERE id = ?`).get(userId) as SummaryRow | undefined;
+  return row ? userSummary(row) : null;
 }
 
 /** The 404 every account route answers for an id that names no account. */

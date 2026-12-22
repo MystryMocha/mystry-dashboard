@@ -12,6 +12,7 @@ import {
   taskStagingDir,
 } from './task-staging-service.js';
 import { errorMessage, hasErrorCode, PanelError, toPanelMessage } from '../utils/errors.js';
+import { recordTaskSettledEvent } from './event-service.js';
 
 export class TaskCapacityError extends PanelError {
   readonly code = 'TASK_CAPACITY';
@@ -49,6 +50,7 @@ type TaskWorker = (
 
 type QueuedTask = {
   task: TaskInfo;
+  instanceId: string | null;
   worker: TaskWorker;
   timeoutMs: number;
   onSettled?: () => void;
@@ -434,8 +436,10 @@ async function executeTask(item: QueuedTask, controller: AbortController): Promi
       const error: TaskText = timedOut
         ? { key: 'server.tasks.timeout' }
         : cancelledByUser ? { key: 'server.tasks.cancelledByUser' } : failureText(failure);
-      const message: TaskText = { key: cancelledByUser && !timedOut ? 'server.tasks.cancelled' : 'server.tasks.failed' };
+      const outcome = cancelledByUser && !timedOut ? 'cancelled' : 'failed';
+      const message: TaskText = { key: outcome === 'cancelled' ? 'server.tasks.cancelled' : 'server.tasks.failed' };
       updateTask(item.task.id, { status: 'failed', message, error }, { phase: 'failed' });
+      recordTaskSettledEvent(item.task.type, outcome, item.instanceId, null, error);
       return;
     }
 
@@ -445,6 +449,7 @@ async function executeTask(item: QueuedTask, controller: AbortController): Promi
       message: { key: 'server.tasks.completed' },
       result: result ?? undefined,
     }, { phase: 'completed' });
+    recordTaskSettledEvent(item.task.type, 'completed', item.instanceId, result?.instanceId ?? null);
   } catch (persistError) {
     console.error(`写入任务 ${item.task.id} 终态失败`, persistError);
   }
@@ -465,8 +470,9 @@ export async function runBackgroundTask(
     throw new TaskCapacityError();
   }
 
-  const task = createTask(type, message, options.instanceId ?? null);
-  taskQueue.push({ task, worker, timeoutMs: options.timeoutMs ?? config.taskTimeoutMs, onSettled: options.onSettled });
+  const instanceId = options.instanceId ?? null;
+  const task = createTask(type, message, instanceId);
+  taskQueue.push({ task, instanceId, worker, timeoutMs: options.timeoutMs ?? config.taskTimeoutMs, onSettled: options.onSettled });
   drainTaskQueue();
 
   return getTask(task.id)!;
@@ -487,6 +493,7 @@ export function cancelTask(id: string): boolean {
         message: { key: 'server.tasks.cancelled' },
         error: { key: 'server.tasks.cancelledByUser' },
       }, { phase: 'failed' });
+      recordTaskSettledEvent(item!.task.type, 'cancelled', item!.instanceId);
     } finally {
       settle(item!);
     }

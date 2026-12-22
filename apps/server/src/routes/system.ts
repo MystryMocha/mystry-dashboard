@@ -42,6 +42,7 @@ import { config } from '../config.js';
 import { assertAdministrator } from '../http-auth.js';
 import { sendRouteError } from '../http-errors.js';
 import { instanceScope } from '../services/access-service.js';
+import { recordPanelEvent } from '../services/event-service.js';
 import { panelErrorBody } from '../utils/errors.js';
 
 export async function systemRoutes(app: FastifyInstance): Promise<void> {
@@ -76,6 +77,14 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
       }
       try {
         setDownloadSource(req.body.source);
+        recordPanelEvent({
+          category: 'action',
+          tone: 'success',
+          eventType: 'settings.downloadSourceUpdated',
+          actor: req.account!,
+          minAccess: 'admin',
+          message: { key: 'server.events.settings.downloadSourceUpdated' },
+        });
         return { source: getDownloadSource() } satisfies DownloadSourceSetting;
       } catch (err) {
         return sendRouteError(reply, err, 500);
@@ -95,6 +104,14 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
       try {
         setAutoRestartSettings(req.body);
         if (!req.body.enabled) autoRestartService.cancelAll();
+        recordPanelEvent({
+          category: 'action',
+          tone: 'success',
+          eventType: 'settings.autoRestartUpdated',
+          actor: req.account!,
+          minAccess: 'admin',
+          message: { key: 'server.events.settings.autoRestartUpdated' },
+        });
         return getAutoRestartSettings();
       } catch (err) {
         return sendRouteError(reply, err, 500);
@@ -122,7 +139,16 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
           return reply.code(400).send(panelErrorBody('server.remoteAccess.invalidRequest'));
         }
         try {
-          return await setAccessMode(mode, req.body, req.ip);
+          const status = await setAccessMode(mode, req.body, req.ip);
+          recordPanelEvent({
+            category: 'action',
+            tone: 'success',
+            eventType: 'settings.remoteAccessUpdated',
+            actor: req.account!,
+            minAccess: 'admin',
+            message: { key: 'server.events.settings.remoteAccessUpdated' },
+          });
+          return status;
         } catch (err) {
           return sendRouteError(reply, err, 500);
         }
@@ -132,7 +158,16 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
 
   app.post('/api/system/remote-access/certificate', async (req, reply) => {
     try {
-      return await renewPanelCertificate(req.ip);
+      const status = await renewPanelCertificate(req.ip);
+      recordPanelEvent({
+        category: 'action',
+        tone: 'success',
+        eventType: 'settings.certificateRenewed',
+        actor: req.account!,
+        minAccess: 'admin',
+        message: { key: 'server.events.settings.certificateRenewed' },
+      });
+      return status;
     } catch (err) {
       return sendRouteError(reply, err, 500);
     }
@@ -146,7 +181,16 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(400).send(panelErrorBody('server.panelNetwork.invalidRequest'));
       }
       try {
-        return updatePanelNetwork(req.body, req.ip);
+        const status = updatePanelNetwork(req.body, req.ip);
+        recordPanelEvent({
+          category: 'action',
+          tone: 'success',
+          eventType: 'settings.panelNetworkUpdated',
+          actor: req.account!,
+          minAccess: 'admin',
+          message: { key: 'server.events.settings.panelNetworkUpdated' },
+        });
+        return status;
       } catch (err) {
         return sendRouteError(reply, err, 400);
       }
@@ -165,7 +209,16 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
 
   app.post('/api/system/remote-access/panel-network/reset-secret', async (req, reply) => {
     try {
-      return resetPanelNetworkSecret(req.ip);
+      const status = resetPanelNetworkSecret(req.ip);
+      recordPanelEvent({
+        category: 'action',
+        tone: 'info',
+        eventType: 'settings.panelNetworkSecretReset',
+        actor: req.account!,
+        minAccess: 'admin',
+        message: { key: 'server.events.settings.panelNetworkSecretReset' },
+      });
+      return status;
     } catch (err) {
       return sendRouteError(reply, err, 400);
     }
@@ -181,7 +234,16 @@ export async function systemRoutes(app: FastifyInstance): Promise<void> {
         return reply.code(400).send(panelErrorBody('server.publicHost.invalid'));
       }
       try {
-        return { publicHost: setPublicHost(req.body.host) } satisfies PublicHostSetting;
+        const result = { publicHost: setPublicHost(req.body.host) } satisfies PublicHostSetting;
+        recordPanelEvent({
+          category: 'action',
+          tone: 'success',
+          eventType: 'settings.publicHostUpdated',
+          actor: req.account!,
+          minAccess: 'admin',
+          message: { key: 'server.events.settings.publicHostUpdated' },
+        });
+        return result;
       } catch (err) {
         return sendRouteError(reply, err, 400);
       }

@@ -24,6 +24,7 @@ import {
   processManager,
 } from '../services/process-manager.js';
 import { autoRestartService } from '../services/auto-restart-service.js';
+import { recordPanelEvent } from '../services/event-service.js';
 import { sendRouteError } from '../http-errors.js';
 import { errorBody, errorParam, panelErrorBody, PanelError, toPanelMessage } from '../utils/errors.js';
 
@@ -91,7 +92,17 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
       return reply.code(400).send(panelErrorBody('server.instance.invalidParams'));
     }
     try {
-      return shownTo(createInstance(req.body), 'admin');
+      const created = createInstance(req.body);
+      recordPanelEvent({
+        category: 'action',
+        tone: 'success',
+        eventType: 'instance.created',
+        actor: req.account!,
+        instance: { id: created.id, name: created.name },
+        minAccess: 'admin',
+        message: { key: 'server.events.instance.created', params: { name: created.name } },
+      });
+      return shownTo(created, 'admin');
     } catch (err) {
       return sendRouteError(reply, err);
     }
@@ -116,7 +127,17 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
     // schedule service already depends on through backup-service.
     const withdrawsEula = req.body?.acceptEula === false && Boolean(row.accept_eula);
     try {
-      return shownTo(await updateInstanceSettings(req.params.id, req.body), req.instanceAccess);
+      const updated = await updateInstanceSettings(req.params.id, req.body);
+      recordPanelEvent({
+        category: 'action',
+        tone: 'success',
+        eventType: 'instance.settingsUpdated',
+        actor: req.account!,
+        instance: { id: updated.id, name: updated.name },
+        minAccess: 'manage',
+        message: { key: 'server.events.instance.settingsUpdated' },
+      });
+      return shownTo(updated, req.instanceAccess);
     } catch (err) {
       // Withdrawing EULA acceptance while a backup is being restored gets a 409 conflict; everything else is returned as a common error.
       return replyProcessManagerError(reply, err);
@@ -138,6 +159,7 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
   );
 
   app.delete<{ Params: { id: string }; Querystring: { keepBackups?: string } }>('/api/instances/:id', async (req, reply) => {
+    const existing = getInstanceRow(req.params.id);
     try {
       await deleteInstance(req.params.id);
       await removeInstanceFrp(req.params.id);
@@ -145,6 +167,15 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
     } catch (err) {
       return sendRouteError(reply, err);
     }
+    recordPanelEvent({
+      category: 'action',
+      tone: 'info',
+      eventType: 'instance.deleted',
+      actor: req.account!,
+      instance: existing ? { id: existing.id, name: existing.name } : { id: req.params.id },
+      minAccess: 'admin',
+      message: { key: 'server.events.instance.deleted', params: { name: existing?.name ?? req.params.id } },
+    });
     // Once an instance is deleted its backups can no longer be found in the UI, so they are deleted with it by default; with keepBackups=1 they stay in BACKUP_DIR for the user to handle.
     if (req.query.keepBackups !== '1') {
       try {
@@ -166,6 +197,15 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
     if (!row) return reply.code(404).send(panelErrorBody('server.instance.notFound'));
     try {
       await processManager.start(row);
+      recordPanelEvent({
+        category: 'action',
+        tone: 'success',
+        eventType: 'instance.started',
+        actor: req.account!,
+        instance: { id: row.id, name: row.name },
+        minAccess: 'view',
+        message: { key: 'server.events.instance.started' },
+      });
       return shownTo(getInstance(row.id), req.instanceAccess);
     } catch (err) {
       return replyProcessManagerError(reply, err);
@@ -176,11 +216,22 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
     '/api/instances/:id/stop',
     power,
     async (req, reply) => {
-      if (!getInstanceRow(req.params.id)) {
+      const row = getInstanceRow(req.params.id);
+      if (!row) {
         return reply.code(404).send(panelErrorBody('server.instance.notFound'));
       }
+      const force = req.query.force === '1';
       try {
-        await processManager.stop(req.params.id, req.query.force === '1');
+        await processManager.stop(req.params.id, force);
+        recordPanelEvent({
+          category: 'action',
+          tone: 'info',
+          eventType: force ? 'instance.forceStopped' : 'instance.stopped',
+          actor: req.account!,
+          instance: { id: row.id, name: row.name },
+          minAccess: 'view',
+          message: { key: force ? 'server.events.instance.forceStopped' : 'server.events.instance.stopped' },
+        });
         return shownTo(getInstance(req.params.id), req.instanceAccess);
       } catch (err) {
         return replyProcessManagerError(reply, err);
@@ -211,6 +262,15 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
     if (!row) return reply.code(404).send(panelErrorBody('server.instance.notFound'));
     try {
       await processManager.restart(row);
+      recordPanelEvent({
+        category: 'action',
+        tone: 'success',
+        eventType: 'instance.restarted',
+        actor: req.account!,
+        instance: { id: row.id, name: row.name },
+        minAccess: 'view',
+        message: { key: 'server.events.instance.restarted' },
+      });
       return shownTo(getInstance(row.id), req.instanceAccess);
     } catch (err) {
       return replyProcessManagerError(reply, err);

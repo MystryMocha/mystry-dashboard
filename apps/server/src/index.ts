@@ -21,6 +21,7 @@ import { nodeRoutes } from './routes/nodes.js';
 import { frpRoutes } from './routes/frp.js';
 import { lanRoutes } from './routes/lan.js';
 import { userRoutes } from './routes/users.js';
+import { eventRoutes } from './routes/events.js';
 import {
   launcherRoutes,
   type LauncherRouteOptions,
@@ -43,6 +44,11 @@ import {
 import { recoverInterruptedBackups } from './services/backup-service.js';
 import { attachBackupScheduleLifecycle, backupScheduler } from './services/backup-schedule-service.js';
 import { autoRestartService } from './services/auto-restart-service.js';
+import {
+  attachProcessEventLifecycle,
+  detachProcessEventLifecycle,
+  prunePanelEvents,
+} from './services/event-service.js';
 import {
   attachRunHistoryLifecycle,
   detachRunHistoryLifecycle,
@@ -102,6 +108,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
     // Recovering an interrupted restore directory swap must come before task recovery: task recovery cleans up the staging directory.
     const backupRecovery = recoverInterruptedBackups();
     const taskRecovery = recoverInterruptedTasks();
+    prunePanelEvents();
     // Check for surviving server processes before closing interrupted runs so still-alive runs remain open until exit.
     const orphanRecovery = await recoverOrphanInstanceProcesses();
     // Run-history recovery must finish before background metric sampling starts in main(), so open runs
@@ -111,6 +118,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
     attachLanLifecycle();
     attachBackupScheduleLifecycle();
     attachRunHistoryLifecycle();
+    attachProcessEventLifecycle();
     autoRestartService.attach();
     const previewRecovery = initializeImportPreviews();
     const folderUploadRecovery = initializeFolderUploads();
@@ -173,6 +181,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
     app.log.warn('JWT_EXPIRES_IN 已不再使用：登录有效期改在面板「面板设置」页设置，默认 12 小时');
   }
   app.addHook('onClose', async () => {
+    detachProcessEventLifecycle();
     detachRunHistoryLifecycle();
     processManager.clearOrphanProcesses();
     resetStatsRuntime();
@@ -260,6 +269,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
   await app.register(authRoutes);
   await app.register(userRoutes);
+  await app.register(eventRoutes);
   await app.register(instanceRoutes);
   await app.register(fileRoutes);
   await app.register(backupRoutes);
@@ -289,6 +299,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
   return app;
   } catch (error) {
+    detachProcessEventLifecycle();
     detachRunHistoryLifecycle();
     resetStatsRuntime();
     shutdownImportPreviews();

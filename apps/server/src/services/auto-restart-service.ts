@@ -2,6 +2,7 @@ import type { AutoRestartSettings, InstanceAutoRestartState, InstanceStatus } fr
 import { getDb, type InstanceRow } from '../db.js';
 import { errorMessage, PanelError, toPanelMessage } from '../utils/errors.js';
 import { getAutoRestartSettings } from './auto-restart-settings.js';
+import { recordPanelEvent, type RecordPanelEventInput } from './event-service.js';
 import { getJavaRuntime } from './java-runtime-service.js';
 import { processManager, type ProcessManager } from './process-manager.js';
 
@@ -15,6 +16,7 @@ export type AutoRestartDeps = {
   /** The callback's promise settles once the restart attempt is over and never rejects; a test clock can await it. */
   setTimer(callback: () => Promise<void>, delayMs: number): TimerHandle;
   clearTimer(handle: TimerHandle): void;
+  recordEvent(input: RecordPanelEventInput): unknown;
 };
 
 /** The numbers are the ones saved when the crash happened: a change to the settings applies from the next crash. */
@@ -67,6 +69,7 @@ export class AutoRestartService {
       now: Date.now,
       setTimer: (callback, delayMs) => setTimeout(() => void callback(), delayMs),
       clearTimer: (handle) => clearTimeout(handle as NodeJS.Timeout),
+      recordEvent: recordPanelEvent,
       ...deps,
     };
   }
@@ -162,11 +165,21 @@ export class AutoRestartService {
     if (!manager.exitedAfterReady(instanceId)) {
       // Without this the server the panel restarted would just show as crashed, with nothing saying why it was left.
       if (restartedRun) {
+        const reason = { key: 'server.instance.autoRestartDidNotStart' } as const;
         this.outcomes.set(instanceId, {
           state: 'failed',
           ...restartedRun,
           at: new Date(this.deps.now()).toISOString(),
-          reason: { key: 'server.instance.autoRestartDidNotStart' },
+          reason,
+        });
+        this.deps.recordEvent({
+          category: 'system',
+          tone: 'danger',
+          eventType: 'instance.autoRestartFailed',
+          instance: { id: instanceId, name: row.name },
+          minAccess: 'view',
+          message: { key: 'server.events.instance.autoRestartFailed', params: restartedRun },
+          error: reason,
         });
       }
       return;
@@ -188,6 +201,14 @@ export class AutoRestartService {
         at: new Date(now).toISOString(),
         windowMinutes: settings.windowMinutes,
       });
+      this.deps.recordEvent({
+        category: 'system',
+        tone: 'danger',
+        eventType: 'instance.autoRestartGaveUp',
+        instance: { id: instanceId, name: row.name },
+        minAccess: 'view',
+        message: { key: 'server.events.instance.autoRestartGaveUp', params: { max } },
+      });
       return;
     }
 
@@ -195,6 +216,14 @@ export class AutoRestartService {
     const pending: PendingRestart = { at: now + delayMs, attempt: made + 1, max, timer: undefined };
     pending.timer = this.deps.setTimer(() => this.restartNow(instanceId, pending), delayMs);
     this.pending.set(instanceId, pending);
+    this.deps.recordEvent({
+      category: 'system',
+      tone: 'warning',
+      eventType: 'instance.autoRestartScheduled',
+      instance: { id: instanceId, name: row.name },
+      minAccess: 'view',
+      message: { key: 'server.events.instance.autoRestartScheduled', params: { attempt: pending.attempt, max } },
+    });
   }
 
   /** What can change while a restart is waiting, checked both at the crash and when the restart comes due. */
@@ -241,15 +270,26 @@ export class AutoRestartService {
     }
     if (isRefusalWithKey(error, 'server.instance.startShuttingDown', 'server.instance.startCancelledShuttingDown')) return;
     // Deleted while the start waited for the instance lock.
-    if (!this.deps.loadInstance(instanceId)) return;
+    const row = this.deps.loadInstance(instanceId);
+    if (!row) return;
     // Refused by a backup holding the instance, a detached process, a missing jar or invalid JVM arguments: the same
     // start would be refused again, so the reason is reported and the instance is left for the user.
+    const reason = toPanelMessage(error) ?? errorMessage(error);
     this.outcomes.set(instanceId, {
       state: 'failed',
       attempt: pending.attempt,
       max: pending.max,
       at: new Date(now).toISOString(),
-      reason: toPanelMessage(error) ?? errorMessage(error),
+      reason,
+    });
+    this.deps.recordEvent({
+      category: 'system',
+      tone: 'danger',
+      eventType: 'instance.autoRestartFailed',
+      instance: { id: instanceId, name: row.name },
+      minAccess: 'view',
+      message: { key: 'server.events.instance.autoRestartFailed', params: { attempt: pending.attempt, max: pending.max } },
+      error: reason,
     });
   }
 }

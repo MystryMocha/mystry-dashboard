@@ -18,6 +18,7 @@ import {
 } from '../services/backup-service.js';
 import { getBackupSchedule, noteInstanceFilesChanged, saveBackupSchedule } from '../services/backup-schedule-service.js';
 import { reserveDownload, streamDownload } from '../services/file-download-service.js';
+import { recordPanelEvent } from '../services/event-service.js';
 import { getInstance } from '../services/instance-service.js';
 import { assertRequestAccess, downloadRouteOptions } from '../http-auth.js';
 import { sendRouteError } from '../http-errors.js';
@@ -60,7 +61,17 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
       switchToStreamingUploadTimeout(req, reply);
       const file = await req.file({ limits: { fileSize: config.maxBackupUploadBytes } });
       if (!file) return reply.code(400).send(panelErrorBody('server.backups.upload.missing'));
-      return await saveUploadedBackup(req.params.id, file.file, { beforeCommit: () => assertRequestAccess(req) });
+      const uploaded = await saveUploadedBackup(req.params.id, file.file, { beforeCommit: () => assertRequestAccess(req) });
+      recordPanelEvent({
+        category: 'action',
+        tone: 'success',
+        eventType: 'backup.uploaded',
+        actor: req.account!,
+        instance: { id: req.params.id },
+        minAccess: 'manage',
+        message: { key: 'server.events.backup.uploaded' },
+      });
+      return uploaded;
     } catch (err) {
       return sendRouteError(reply, err);
     }
@@ -93,6 +104,15 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
       if (!requireInstance(reply, req.params.id)) return reply;
       try {
         deleteBackup(req.params.id, req.params.backupId);
+        recordPanelEvent({
+          category: 'action',
+          tone: 'info',
+          eventType: 'backup.deleted',
+          actor: req.account!,
+          instance: { id: req.params.id },
+          minAccess: 'manage',
+          message: { key: 'server.events.backup.deleted' },
+        });
         return reply.code(204).send();
       } catch (err) {
         return sendRouteError(reply, err);
@@ -116,7 +136,17 @@ export async function backupRoutes(app: FastifyInstance): Promise<void> {
       if (req.validationError) return reply.code(400).send(panelErrorBody('server.backups.schedule.invalidParams'));
       if (!requireInstance(reply, req.params.id)) return reply;
       try {
-        return saveBackupSchedule(req.params.id, req.body);
+        const saved = saveBackupSchedule(req.params.id, req.body);
+        recordPanelEvent({
+          category: 'action',
+          tone: 'success',
+          eventType: 'backup.scheduleUpdated',
+          actor: req.account!,
+          instance: { id: req.params.id },
+          minAccess: 'manage',
+          message: { key: 'server.events.backup.scheduleUpdated' },
+        });
+        return saved;
       } catch (err) {
         return sendRouteError(reply, err);
       }

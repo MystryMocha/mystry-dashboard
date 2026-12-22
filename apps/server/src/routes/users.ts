@@ -18,10 +18,12 @@ import {
   assertOtherAccount,
   createUser,
   deleteUser,
+  getUserSummary,
   listUsers,
   resetUserPassword,
   updateUser,
 } from '../services/auth-service.js';
+import { recordPanelEvent } from '../services/event-service.js';
 
 /** Account management, administrators only. Every PanelError the service throws carries its status for the global handler. */
 export async function userRoutes(app: FastifyInstance): Promise<void> {
@@ -30,26 +32,85 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
   app.post<{ Body: CreateUserInput }>(
     '/api/users',
     { schema: { body: createUserBodySchema } },
-    async (req): Promise<UserSummary> => createUser(req.body, { beforeCommit: () => assertRequestAccess(req) }),
+    async (req): Promise<UserSummary> => {
+      const created = await createUser(req.body, { beforeCommit: () => assertRequestAccess(req) });
+      recordPanelEvent({
+        category: 'action',
+        tone: 'success',
+        eventType: 'user.created',
+        actor: req.account!,
+        minAccess: 'admin',
+        message: { key: 'server.events.user.created', params: { username: created.username } },
+      });
+      return created;
+    },
   );
 
   app.patch<{ Params: { id: string }; Body: UpdateUserInput }>(
     '/api/users/:id',
     { schema: { body: updateUserBodySchema } },
-    async (req): Promise<UserSummary> => updateUser(req.user.id, req.params.id, req.body),
+    async (req): Promise<UserSummary> => {
+      const before = getUserSummary(req.params.id);
+      const updated = updateUser(req.user.id, req.params.id, req.body);
+      if (before && updated.role !== before.role) {
+        recordPanelEvent({
+          category: 'action',
+          tone: 'info',
+          eventType: 'user.roleChanged',
+          actor: req.account!,
+          minAccess: 'admin',
+          message: {
+            key: updated.role === 'admin' ? 'server.events.user.promotedAdmin' : 'server.events.user.demotedMember',
+            params: { username: updated.username },
+          },
+        });
+      }
+      if (before && updated.disabled !== before.disabled) {
+        recordPanelEvent({
+          category: 'action',
+          tone: updated.disabled ? 'info' : 'success',
+          eventType: updated.disabled ? 'user.disabled' : 'user.enabled',
+          actor: req.account!,
+          minAccess: 'admin',
+          message: {
+            key: updated.disabled ? 'server.events.user.disabled' : 'server.events.user.enabled',
+            params: { username: updated.username },
+          },
+        });
+      }
+      return updated;
+    },
   );
 
   app.post<{ Params: { id: string }; Body: ResetPasswordInput }>(
     '/api/users/:id/password',
     { schema: { body: resetPasswordBodySchema } },
     async (req) => {
+      const target = getUserSummary(req.params.id);
       await resetUserPassword(req.user.id, req.params.id, req.body.password, { beforeCommit: () => assertRequestAccess(req) });
+      recordPanelEvent({
+        category: 'action',
+        tone: 'info',
+        eventType: 'user.passwordReset',
+        actor: req.account!,
+        minAccess: 'admin',
+        message: { key: 'server.events.user.passwordReset', params: { username: target?.username ?? req.params.id } },
+      });
       return { ok: true } as const;
     },
   );
 
   app.delete<{ Params: { id: string } }>('/api/users/:id', async (req) => {
+    const target = getUserSummary(req.params.id);
     deleteUser(req.user.id, req.params.id);
+    recordPanelEvent({
+      category: 'action',
+      tone: 'info',
+      eventType: 'user.deleted',
+      actor: req.account!,
+      minAccess: 'admin',
+      message: { key: 'server.events.user.deleted', params: { username: target?.username ?? req.params.id } },
+    });
     return { ok: true } as const;
   });
 
@@ -65,7 +126,17 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     async (req): Promise<InstanceGrant[]> => {
       assertOtherAccount(req.user.id, req.params.id);
       assertAccountExists(req.params.id);
-      return replaceUserGrants(req.params.id, req.body.grants);
+      const target = getUserSummary(req.params.id);
+      const grants = replaceUserGrants(req.params.id, req.body.grants);
+      recordPanelEvent({
+        category: 'action',
+        tone: 'info',
+        eventType: 'user.grantsUpdated',
+        actor: req.account!,
+        minAccess: 'admin',
+        message: { key: 'server.events.user.grantsUpdated', params: { username: target?.username ?? req.params.id } },
+      });
+      return grants;
     },
   );
 }
