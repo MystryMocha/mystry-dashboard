@@ -123,7 +123,8 @@ export function UserGrantsDialog({
       if (err instanceof ApiError && err.status === 404) {
         onStaleUsersRef.current();
       } else if (err instanceof ApiError && err.messageI18n?.key === 'server.users.grantInstanceNotFound') {
-        // An instance was deleted since the dialog opened: refresh the list while keeping the admin's remaining edits.
+        // An instance deletion cascades its grants, so refresh both the account counts and the instance list while keeping remaining edits.
+        onStaleUsersRef.current();
         try {
           const fresh = await listInstances();
           if (seq !== loadSeq.current) return;

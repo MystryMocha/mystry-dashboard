@@ -582,17 +582,23 @@ test('Instance Access revokes all grants, handles save 404, last-instance deleti
   });
   await waitFor(() => expect(within(rowOf(section, 'xiaoming')).getByText('成员，未授权实例')).toBeTruthy());
 
-  // When the last instance is removed before saving, the dialog switches to empty guidance with Close only.
+  // When the last instance is removed before saving, the dialog switches to empty guidance with Close only and refreshes grant counts.
+  backend.grants['u-member'] = [{ instanceId: 'survival', level: 'view' }];
   await choose('xiaoming', '实例授权');
   dialog = await screen.findByRole('dialog', { name: 'xiaoming 的实例授权' });
   await user.selectOptions(await within(dialog).findByLabelText('生存服 1.21'), 'operate');
   backend.instances = [];
+  backend.grants['u-member'] = [];
+  backend.users.find((entry) => entry.id === 'u-member')!.grantCount = 0;
+  const staleReadsBefore = listReads(backend);
   await user.click(within(dialog).getByRole('button', { name: '保存' }));
   expect((await within(dialog).findByRole('alert')).textContent).toContain('找不到实例 survival');
   expect(await within(dialog).findByText(/还没有可授权的实例/)).toBeTruthy();
   expect(within(dialog).queryByRole('button', { name: '保存' })).toBeNull();
+  await waitFor(() => expect(listReads(backend)).toBe(staleReadsBefore + 1));
   await user.click(within(dialog).getByRole('button', { name: '关闭' }));
   expect(screen.queryByRole('dialog')).toBeNull();
+  expect(within(rowOf(section, 'xiaoming')).getByText('成员，未授权实例')).toBeTruthy();
 
   // 404 when saving grants keeps the dialog open with an alert and refreshes the account list.
   backend.instances = [INSTANCES[0]!];
@@ -624,6 +630,9 @@ test('Instance Access revokes all grants, handles save 404, last-instance deleti
   lateBackend.gate = new Promise((resolve) => { release = resolve; });
   const readsBeforeUnmount = listReads(lateBackend);
   await user.click(within(lateDialog).getByRole('button', { name: '保存' }));
+  expect(changes(lateBackend)).toEqual([{
+    method: 'PUT', url: '/api/users/u-member/grants', body: { grants: [{ instanceId: 'survival', level: 'view' }] },
+  }]);
   cleanup();
   release();
   await Promise.resolve();
