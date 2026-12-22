@@ -90,6 +90,8 @@ function answer(url: string, method: string): Response {
   if (path === '/api/auth/status') return json({ needsSetup: false });
   if (path === '/api/auth/me') return json({ user: { id: 'u', username: '乙', role, mustChangePassword: false } });
   if (path === '/api/tasks') return json({ tasks: [] });
+  if (path === '/api/events') return json({ events: [], unreadCount: 0, latestId: 0, hasMore: false });
+  if (path === '/api/events/read') return json({ lastReadId: 0, unreadCount: 0 });
   if (path === '/api/instances' && method === 'GET') return json(Object.keys(grants).map(instanceInfo));
   if (path === '/api/system/metrics') return json({ sampledAt: '2026-12-19T10:00:00Z', cpuPercent: 10, memory: null, disk: null, instances: {}, warnings: [] });
   if (path === '/api/stats/overview') {
@@ -554,8 +556,8 @@ test('an open restart confirmation closes when the level no longer allows it', a
 test('an empty Task Center does not point a member to pages only administrators have', async () => {
   open('/');
   await screen.findByRole('heading', { level: 2, name: '本机' });
-  await act(async () => { screen.getByRole('button', { name: /打开任务中心/ }).click(); });
-  const panel = (await screen.findByRole('heading', { name: '任务中心' })).closest('[aria-labelledby]') as HTMLElement;
+  await act(async () => { screen.getByRole('button', { name: /打开活动/ }).click(); });
+  const panel = (await screen.findByRole('heading', { name: '活动' })).closest('[aria-labelledby]') as HTMLElement;
   expect(await within(panel).findByText('备份和还原的进度会显示在这里。')).toBeTruthy();
   expect(panel.textContent).not.toMatch(/部署|导入/);
 });

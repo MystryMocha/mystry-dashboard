@@ -56,6 +56,8 @@ beforeEach(() => {
       : url === '/api/instances' ? [instance]
       : url === '/api/instances/test' ? instance
       : url === '/api/tasks' ? { tasks: [] }
+      : url === '/api/events' || String(url).startsWith('/api/events?') ? { events: [], unreadCount: 0, latestId: 0, hasMore: false }
+      : url === '/api/events/read' ? { lastReadId: 0, unreadCount: 0 }
       : url === '/api/nodes' ? []
       : String(url).startsWith('/api/stats/overview') ? {
         range: '7d',

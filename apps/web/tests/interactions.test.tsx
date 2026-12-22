@@ -133,6 +133,8 @@ beforeEach(() => {
       : url === '/api/system/metrics' ? metricSample
       : String(url).startsWith('/api/stats/overview') ? { ...statsOverviewSample, range: new URL(String(url), 'http://localhost').searchParams.get('range') || '7d' }
       : url === '/api/tasks' ? { tasks: [{ id: 'task', type: 'import', status: 'running', progress: 30, createdAt: new Date().toISOString() }] }
+      : url === '/api/events' || String(url).startsWith('/api/events?') ? { events: [], unreadCount: 0, latestId: 0, hasMore: false }
+      : url === '/api/events/read' ? { lastReadId: 0, unreadCount: 0 }
       : url === '/api/nodes' ? []
       : url === '/api/users' ? [{ id: 'tester', username: '测试员', role: 'admin', disabled: false, mustChangePassword: false, grantCount: 0, createdAt: '2026-09-01T00:00:00.000Z' }]
       : url === '/api/system/download-source' ? { source: 'official' }
@@ -366,7 +368,7 @@ test('the more-actions menu is attached to body, arrow keys move, Escape restore
 test('the task drawer is inaccessible while closed, and closing by button, Escape or backdrop all restore focus to the entry', async () => {
   const user = userEvent.setup();
   mount(<TaskCenter />);
-  const trigger = screen.getByRole('button', { name: /打开任务中心/ });
+  const trigger = screen.getByRole('button', { name: /打开活动/ });
   expect(screen.queryByRole('dialog')).toBeNull();
   for (const reason of ['button', 'cancel', 'backdrop']) {
     await user.click(trigger);
@@ -378,7 +380,7 @@ test('the task drawer is inaccessible while closed, and closing by button, Escap
     if (reason === 'backdrop') fireEvent.click(dialog, { clientX: -1 });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.activeElement).toBe(trigger);
-    expect(screen.queryByRole('button', { name: '刷新任务' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '刷新活动' })).toBeNull();
   }
 });
 
@@ -2883,7 +2885,7 @@ test('task center: the entry shows no number when no task is running; a cancelle
       : baseFetch(url, options)
   )));
   mount(<TaskCenter />);
-  const trigger = screen.getByRole('button', { name: /打开任务中心/ });
+  const trigger = screen.getByRole('button', { name: /打开活动/ });
   await user.click(trigger);
   const cancelled = (await screen.findByText('你取消了这个任务')).closest('article') as HTMLElement;
   // There are two tasks in the history but both have ended: no number on the entry.

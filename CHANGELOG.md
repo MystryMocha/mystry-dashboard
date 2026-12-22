@@ -13,11 +13,12 @@ This file records notable changes to the project. The format follows [Keep a Cha
 ### Added
 
 - Settings: Administrators can add **Administrator** and **Member** accounts under **Users** in **Panel Settings**, switch roles, grant each member **View**, **Operate** or **Manage** access per instance, and reset passwords, disable or delete accounts. New accounts choose their own password at their first sign-in. Role and access changes take effect on the next request and close open consoles. The sidebar and **Panel Settings** show the role of the signed-in account; accounts created before this release are administrators and keep full access.
+- Interface: **Activity** in the top bar replaces **Task Center** with a single drawer containing **Tasks** and **Messages** tabs. **Messages** keeps recent panel actions, task results and instance alerts with **Load More** pagination, syncs unread counts across devices, and shows the active task count on the button badge before falling back to unread messages. New events also appear as notifications below the top bar; errors stay until dismissed, and hovering, focusing or switching browser tabs pauses auto-dismiss.
 
 ### Changed
 
 - Interface: When you sign out or sign in as another account in one browser tab, the panel's other open tabs follow at once.
-- Interface: Clicking outside a dialog no longer closes it, so a stray click does not throw away what you entered. Close it with Escape or its own buttons. Menus and the Task Center still close on a click outside.
+- Interface: Clicking outside a dialog no longer closes it, so a stray click does not throw away what you entered. Close it with Escape or its own buttons. Menus and the Activity drawer still close on a click outside.
 - Sign-in: Setup, changing a password, creating a user and resetting a password no longer require at least 12 characters; any non-empty password up to 72 bytes in UTF-8 is accepted.
 
 ### Security
