@@ -639,3 +639,54 @@ test('Instance Access revokes all grants, handles save 404, last-instance deleti
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(listReads(lateBackend)).toBe(readsBeforeUnmount);
 });
+
+test('New User and Reset Password allow short passwords, keep behavioral help visible on byte-limit errors, and drop the 12-character text', async () => {
+  const user = userEvent.setup();
+  const backend = renderSettings();
+  const section = await usersSection();
+
+  await user.click(within(section).getByRole('button', { name: '新建用户' }));
+  const createDialog = screen.getByRole('dialog', { name: '新建用户' });
+  expect(within(createDialog).getByText('对方第一次登录后要改成自己的密码。')).toBeTruthy();
+  expect(within(createDialog).queryByText(/12/)).toBeNull();
+  const createPassword = within(createDialog).getByLabelText('初始密码');
+  const createSubmit = within(createDialog).getByRole('button', { name: '新建' }) as HTMLButtonElement;
+  await user.type(within(createDialog).getByLabelText('用户名'), 'tiny');
+  await user.click(createPassword);
+  await user.paste('a'.repeat(73));
+  await user.tab();
+  expect(within(createDialog).getByText('密码最多 72 字节')).toBeTruthy();
+  expect(within(createDialog).getByText('对方第一次登录后要改成自己的密码。')).toBeTruthy();
+  expect(createSubmit.disabled).toBe(true);
+  await user.clear(createPassword);
+  await user.type(createPassword, '1');
+  expect(within(createDialog).queryByText('密码最多 72 字节')).toBeNull();
+  expect(createSubmit.disabled).toBe(false);
+  await user.click(createSubmit);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(changes(backend).at(-1)).toEqual({
+    method: 'POST', url: '/api/users', body: { username: 'tiny', password: '1', role: 'member' },
+  });
+
+  await choose('carol', '重置密码');
+  const resetDialog = screen.getByRole('dialog', { name: '重置 carol 的密码' });
+  expect(within(resetDialog).getByText('carol 已登录的设备会退出，下次登录要改成自己的密码。')).toBeTruthy();
+  expect(within(resetDialog).queryByText(/12/)).toBeNull();
+  const resetPassword = within(resetDialog).getByLabelText('新密码');
+  const resetSubmit = within(resetDialog).getByRole('button', { name: '重置密码' }) as HTMLButtonElement;
+  await user.click(resetPassword);
+  await user.paste('a'.repeat(73));
+  await user.tab();
+  expect(within(resetDialog).getByText('密码最多 72 字节')).toBeTruthy();
+  expect(within(resetDialog).getByText('carol 已登录的设备会退出，下次登录要改成自己的密码。')).toBeTruthy();
+  expect(resetSubmit.disabled).toBe(true);
+  await user.clear(resetPassword);
+  await user.type(resetPassword, 'x');
+  expect(within(resetDialog).queryByText('密码最多 72 字节')).toBeNull();
+  expect(resetSubmit.disabled).toBe(false);
+  await user.click(resetSubmit);
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(changes(backend).at(-1)).toEqual({
+    method: 'POST', url: '/api/users/c%2F1/password', body: { password: 'x' },
+  });
+});

@@ -8,7 +8,7 @@ export default {
   'server.auth.invalidCredentials': '使用者名稱或密碼錯誤',
   'server.auth.usernameTooShort': '使用者名稱至少需要 {min} 個字元',
   'server.auth.usernameTooLong': '使用者名稱最多 {max} 個字元',
-  'server.auth.passwordTooShort': '密碼至少需要 {min} 個字元',
+  'server.auth.passwordRequired': '密碼不能為空',
   'server.auth.passwordTooLong': '密碼最多 {max} 個字元',
   'server.auth.passwordTooManyBytes': '密碼最多 {max} 位元組',
   'server.auth.alreadyInitialized': '管理員帳號已完成初始化',

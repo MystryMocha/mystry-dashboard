@@ -66,14 +66,14 @@ On the first run through the launcher, the administrator `admin` is created auto
 
 - Title **"Sign In"** → enter your username and password → **"Sign In"**.
 - The sign-in is saved in the current browser and expires after 12 hours by default. After it expires, or after you clear site data, you must sign in again. To change how long it lasts, see [Sign-In Duration](#sign-in-duration).
-- To change your password, click the gear at the bottom left to open **Panel Settings**, click **Change Password** under **Account**, then enter your current password and a new one (at least 12 characters).
+- To change your password, click the gear at the bottom left to open **Panel Settings**, click **Change Password** under **Account**, then enter your current password and a new one.
 - Changing the password signs out every other browser and device at once; they must sign in again with the new password. The page where you changed it stays signed in, and an open console reconnects automatically.
 
 ### Users
 
 Administrators manage the panel's accounts on the **Panel Settings** page, under **Users**. There are two roles: **Administrator** (full access to the panel and every instance) and **Member** (only the instances granted to them).
 
-- **New User** → enter a username (2 to 64 characters) and an initial password (at least 12 characters), choose **Member** (the default) or **Administrator**, then click **Create**. Hand the password over in private. At the first sign-in, the new account must choose its own password before it can use the panel.
+- **New User** → enter a username (2 to 64 characters) and an initial password, choose **Member** (the default) or **Administrator**, then click **Create**. Hand the password over in private. At the first sign-in, the new account must choose its own password before it can use the panel.
 - For a member, open the **⋯** menu and choose **Instance Access** to pick a level for each instance (**None**, **View**, **Operate** or **Manage**). Higher levels include the lower ones:
   - **View**: status, run history, multiplayer status and a read-only console.
   - **Operate**: adds start, stop, restart, console commands, manual backups and viewing backups, the backup schedule and the instance's tasks.

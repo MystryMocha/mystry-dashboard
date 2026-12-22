@@ -181,7 +181,7 @@ export const setupBodySchema = {
   required: ['username', 'password'],
   properties: {
     username: { type: 'string', minLength: 2, maxLength: 64 },
-    password: { type: 'string', minLength: 12, maxLength: 128 },
+    password: { type: 'string', minLength: 1, maxLength: 128 },
   },
 } as const;
 

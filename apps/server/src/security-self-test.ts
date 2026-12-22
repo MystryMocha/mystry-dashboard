@@ -303,9 +303,10 @@ async function main(): Promise<void> {
       });
     assert.equal((await changePasswordRequest({}, 'password1234', 'changed-password')).statusCode, 401);
     assert.equal((await changePasswordRequest(authorization, 'wrong-password', 'changed-password')).statusCode, 400);
-    assert.equal((await changePasswordRequest(authorization, 'password1234', 'short')).statusCode, 400);
+    assert.equal((await changePasswordRequest(authorization, 'password1234', '')).statusCode, 400);
+    assert.equal((await changePasswordRequest(authorization, 'password1234', 'a'.repeat(73))).statusCode, 400);
     assert.equal((await login('password1234')).statusCode, 200, '改密失败时旧密码必须仍然有效');
-    const changedPassword = await changePasswordRequest(authorization, 'password1234', 'changed-password');
+    const changedPassword = await changePasswordRequest(authorization, 'password1234', 'short');
     assert.equal(changedPassword.statusCode, 200);
     // After the password change the old token is invalid immediately; later requests use the reissued token.
     const staleMe = await app.inject({ method: 'GET', url: '/api/auth/me', headers: authorization });
@@ -313,7 +314,7 @@ async function main(): Promise<void> {
     authorization.authorization = `Bearer ${changedPassword.json<{ token: string }>().token}`;
     assert.equal((await app.inject({ method: 'GET', url: '/api/auth/me', headers: authorization })).statusCode, 200);
     assert.equal((await login('password1234')).statusCode, 401);
-    assert.equal((await login('changed-password')).statusCode, 200);
+    assert.equal((await login('short')).statusCode, 200);
 
     const resetPasswordRequest = (headers: Record<string, string>, password: string) => app.inject({
       method: 'POST',
@@ -331,6 +332,9 @@ async function main(): Promise<void> {
       payload: { password: 'password1234' },
     });
     assert.equal(remoteReset.statusCode, 403);
+    const shortReset = await resetPasswordRequest({ 'x-launcher-token': 'c'.repeat(64) }, 'x');
+    assert.equal(shortReset.statusCode, 200);
+    assert.equal((await login('x')).statusCode, 200);
     const reset = await resetPasswordRequest({ 'x-launcher-token': 'c'.repeat(64) }, 'password1234');
     assert.equal(reset.statusCode, 200);
     assert.deepEqual(reset.json(), { username: 'admin12' });

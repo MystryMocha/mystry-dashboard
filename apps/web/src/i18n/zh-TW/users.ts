@@ -13,7 +13,7 @@ export default {
 
   'users.create': '新增使用者',
   'users.create.password': '初始密碼',
-  'users.create.passwordHelp': '至少 12 個字元。對方第一次登入後要改成自己的密碼。',
+  'users.create.passwordHelp': '對方第一次登入後要改成自己的密碼。',
   'users.create.submit': '建立',
   'users.role.label': '角色',
   'users.role.memberNoGrants': '成員，未授權實例',
@@ -45,7 +45,7 @@ export default {
   'users.role.makeMember.bodyWithGrants_other': '{name} 將失去面板管理權限，依已儲存的 {count} 個實例授權存取。開啟中的主控台會中斷連線，新角色於下一次請求生效，無須重新登入。',
 
   'users.reset.title': '重設 {name} 的密碼',
-  'users.reset.passwordHelp': '至少 12 個字元。{name} 已登入的裝置會登出，下次登入要改成自己的密碼。',
+  'users.reset.passwordHelp': '{name} 已登入的裝置會登出，下次登入要改成自己的密碼。',
 
   'users.disable.title': '停用 {name}？',
   'users.disable.body': '{name} 會馬上登出所有裝置，開啟中的主控台也會中斷，之後無法登入。可以隨時重新啟用。',

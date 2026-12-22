@@ -29,13 +29,15 @@ describe('local form validation', () => {
     expect(integerIssue('33', 3, 32)?.key).toBe('validation.number.range');
   });
 
-  it('new password: 12–128 characters and no more than 72 bytes', () => {
+  it('new password: any non-empty password up to 128 characters and 72 UTF-8 bytes', () => {
     expect(newPasswordIssue('')).toBeNull();
-    expect(newPasswordIssue('short')?.key).toBe('server.auth.passwordTooShort');
+    expect(newPasswordIssue('1')).toBeNull();
+    expect(newPasswordIssue('short')).toBeNull();
     expect(newPasswordIssue('a'.repeat(72))).toBeNull();
     expect(newPasswordIssue('a'.repeat(73))?.key).toBe('server.auth.passwordTooManyBytes');
+    expect(newPasswordIssue('a'.repeat(129))?.key).toBe('server.auth.passwordTooLong');
     expect(newPasswordIssue('密'.repeat(24))).toBeNull();
-    expect(newPasswordIssue('密'.repeat(30))?.key).toBe('server.auth.passwordTooManyBytes');
+    expect(newPasswordIssue('密'.repeat(25))?.key).toBe('server.auth.passwordTooManyBytes');
   });
 
   it('frp server address and token', () => {

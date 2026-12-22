@@ -11,7 +11,7 @@ export default {
 
   'users.create': 'New User',
   'users.create.password': 'Initial Password',
-  'users.create.passwordHelp': 'At least 12 characters. They choose their own password after their first sign-in.',
+  'users.create.passwordHelp': 'They choose their own password after their first sign-in.',
   'users.create.submit': 'Create',
   'users.role.label': 'Role',
   'users.role.memberNoGrants': 'Member, no instances',
@@ -43,7 +43,7 @@ export default {
   'users.role.makeMember.bodyWithGrants_other': '{name} will lose panel administration access and will only have their {count} saved instance grants. Open consoles close and the new role applies on the next request, with no need to sign in again.',
 
   'users.reset.title': 'Reset Password for {name}',
-  'users.reset.passwordHelp': 'At least 12 characters. {name} is signed out on every device and chooses a new password at the next sign-in.',
+  'users.reset.passwordHelp': '{name} is signed out on every device and chooses a new password at the next sign-in.',
 
   'users.disable.title': 'Disable {name}?',
   'users.disable.body': "{name} is signed out on every device right away, and open consoles close. They can't sign in until you enable the account again.",

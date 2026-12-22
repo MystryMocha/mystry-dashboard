@@ -11,10 +11,9 @@ import { revokeUserSessions } from './session-revocation-service.js';
 
 const USERNAME_MIN_LENGTH = 2;
 const USERNAME_MAX_LENGTH = 64;
-const PASSWORD_MIN_LENGTH = 12;
 const PASSWORD_MAX_LENGTH = 128;
 
-/** bcrypt uses only the first 72 bytes, and silently truncating the rest would let different passwords sign in as each other; overlong passwords are rejected at setup already. */
+/** bcrypt uses only the first 72 bytes, and silently truncating the rest would let different passwords sign in as each other; overlong passwords are rejected whenever a password is set. */
 const BCRYPT_MAX_BYTES = 72;
 
 /** Precomputed cost-10 bcrypt hash compared against when the user does not exist, to even out timing without running synchronous bcrypt at startup. */
@@ -64,8 +63,8 @@ function validUsername(username: string): string {
 }
 
 function assertValidPassword(password: string): void {
-  if (password.length < PASSWORD_MIN_LENGTH) {
-    throw new PanelError('server.auth.passwordTooShort', { min: PASSWORD_MIN_LENGTH }, { statusCode: 400 });
+  if (password.length === 0) {
+    throw new PanelError('server.auth.passwordRequired', undefined, { statusCode: 400 });
   }
   if (password.length > PASSWORD_MAX_LENGTH) {
     throw new PanelError('server.auth.passwordTooLong', { max: PASSWORD_MAX_LENGTH }, { statusCode: 400 });

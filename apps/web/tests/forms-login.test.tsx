@@ -93,16 +93,18 @@ test('setup: the password and username do not report errors while typing, only a
   expect(password.type).toBe('password');
   expect(password.getAttribute('autocomplete')).toBe('new-password');
   expect(password.required).toBe(true);
-  expect(descriptions(password)).toEqual(['密码至少 12 个字符。']);
+  expect(password.minLength).toBe(1);
+  expect(password.hasAttribute('aria-describedby')).toBe(false);
 
-  await user.type(password, 'short');
-  expect(screen.queryByText('密码至少 12 个字符')).toBeNull();
+  await user.click(password);
+  await user.paste('a'.repeat(73));
+  expect(screen.queryByText('密码最多 72 字节')).toBeNull();
   expect(password.getAttribute('aria-invalid')).toBeNull();
   expect(submit.disabled).toBe(true);
 
   await user.tab();
   // Tab goes to the password's show button first, and focus has left the input.
-  const passwordError = screen.getByText('密码至少 12 个字符');
+  const passwordError = screen.getByText('密码最多 72 字节');
   expect(passwordError.id).toBe('password-error');
   expect(password.getAttribute('aria-describedby')!.split(' ')).toEqual(['password-error']);
   expect(password.getAttribute('aria-invalid')).toBe('true');
@@ -110,9 +112,16 @@ test('setup: the password and username do not report errors while typing, only a
   await user.click(screen.getByRole('button', { name: '显示密码' }));
   expect(password.type).toBe('text');
 
-  await user.type(password, '-longer');
-  expect(screen.queryByText('密码至少 12 个字符')).toBeNull();
+  await user.click(password);
+  await user.keyboard('{Backspace}');
+  expect(screen.queryByText('密码最多 72 字节')).toBeNull();
   expect(password.getAttribute('aria-invalid')).toBeNull();
+
+  await user.clear(password);
+  await user.type(password, 'short');
+  expect(password.getAttribute('aria-invalid')).toBeNull();
+  expect(document.getElementById('password-error')).toBeNull();
+  expect(password.hasAttribute('aria-describedby')).toBe(false);
 
   await user.clear(username);
   await user.type(username, 'a');
@@ -135,7 +144,8 @@ test('setup: pressing Enter while the button is disabled shows all reasons and j
   const user = userEvent.setup();
   const { username, token, password, submit } = await mountSetup();
   // Change the values directly without blur: none of the three fields is "touched".
-  await user.type(password, 'short');
+  await user.click(password);
+  await user.paste('a'.repeat(73));
   await user.click(token);
   await user.paste('abc');
   expect(screen.queryByText(TOKEN_ERROR(3))).toBeNull();
@@ -145,7 +155,7 @@ test('setup: pressing Enter while the button is disabled shows all reasons and j
   username.focus();
   await user.keyboard('{Enter}');
   expect(screen.getByText(TOKEN_ERROR(3))).toBeTruthy();
-  expect(screen.getByText('密码至少 12 个字符')).toBeTruthy();
+  expect(screen.getByText('密码最多 72 字节')).toBeTruthy();
   expect(document.activeElement).toBe(token);
   expect(posts).toEqual([]);
 
@@ -178,15 +188,15 @@ test('setup: after pasting a full token with whitespace it can be submitted, and
   await user.keyboard('{Enter}');
   expect(document.activeElement).toBe(password);
   expect(posts).toEqual([]);
-  await user.type(password, 'short');
+  await user.paste('a'.repeat(73));
   expect(document.querySelector('.error')).toBeNull();
   expect(password.getAttribute('aria-invalid')).toBeNull();
   await user.clear(password);
-  await user.type(password, 'long-enough-password');
+  await user.type(password, 'short');
   expect(submit.disabled).toBe(false);
   await user.keyboard('{Enter}');
   await waitFor(() => expect(posts.length).toBe(1));
-  expect(posts[0]).toEqual({ url: '/api/auth/setup', token: TOKEN, body: { username: 'admin', password: 'long-enough-password' } });
+  expect(posts[0]).toEqual({ url: '/api/auth/setup', token: TOKEN, body: { username: 'admin', password: 'short' } });
   expect(document.querySelector('.error')).toBeNull();
 });
 

@@ -203,7 +203,7 @@ Switching the registry does not change what is installed: `package-lock.json` re
    - **Only Allow Devices on the Same Network** (off by default): only devices on the same network as this computer can open the panel. If the panel runs on a cloud server, turning it on locks out your own computer too.
 3. To avoid opening a port, use **Virtual Network** in the same dialog, or SSH port forwarding (`ssh -L 3000:127.0.0.1:3000 user@server`, then open `http://127.0.0.1:3000` on your own computer). You can also run your own reverse proxy (Nginx / Caddy); when the proxy and the panel share a machine, the panel sees every request as coming from `127.0.0.1`, so the sign-in failure limit counts everyone as one source.
 4. `JWT_SECRET` and `SETUP_TOKEN` must use different random values. Remove `SETUP_TOKEN` after setup succeeds.
-5. Use a strong administrator password of at least 12 characters: the panel can read and write instance files and run processes.
+5. Use a strong administrator password: the panel can read and write instance files and run processes.
 6. Instances use the `java` on PATH by default. On the Quick Deploy page or in the instance's Settings, you can also bind a runtime ID that the panel has scanned and verified. Scanning runs `-version` on each candidate, so `JAVA_HOME` and the common install directories must be under the control of a trusted local administrator. Requests cannot submit a Java path.
 7. Paper download requests carry a compliant User-Agent. Follow the terms of use of each core's distributor.
 

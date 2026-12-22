@@ -51,13 +51,29 @@ test('administrators manage other accounts, and each change reaches the sessions
     assert.equal(JSON.parse(response.body).code, code, response.body);
   };
 
+  const emptySetup = await app.inject({
+    method: 'POST',
+    url: '/api/auth/setup',
+    payload: { username: 'admin', password: '' },
+    headers: { 'x-setup-token': process.env.SETUP_TOKEN },
+  });
+  expectError(emptySetup, 400, 'server.auth.invalidCredentialFormat');
+  const overBytesSetup = await app.inject({
+    method: 'POST',
+    url: '/api/auth/setup',
+    payload: { username: 'admin', password: 'é'.repeat(37) },
+    headers: { 'x-setup-token': process.env.SETUP_TOKEN },
+  });
+  expectError(overBytesSetup, 400, 'server.auth.passwordTooManyBytes');
+  assert.deepEqual(overBytesSetup.json().params, { max: 72 });
   const setup = await app.inject({
     method: 'POST',
     url: '/api/auth/setup',
-    payload: { username: 'admin', password: 'owner-password' },
+    payload: { username: 'admin', password: 'a' },
     headers: { 'x-setup-token': process.env.SETUP_TOKEN },
   });
   assert.equal(setup.statusCode, 200);
+  assert.equal((await login('admin', 'a')).statusCode, 200);
   const owner = setup.json<{ token: string; user: AuthUser }>();
   const asOwner = (method: Method, url: string, payload?: object) => call(owner.token, method, url, payload);
   const create = (username: string, password = 'initial-password') =>
@@ -104,10 +120,10 @@ test('administrators manage other accounts, and each change reaches the sessions
   // Lowercasing J with a combining caron leaves the two apart; folding composes them again into \u01F0.
   assert.equal((await create('\u01F0an')).statusCode, 200);
   expectError(await create('J\u030Can'), 409, 'server.users.usernameTaken');
-  const rules: Array<[object, string, object]> = [
+  const rules: Array<[object, string, object | undefined]> = [
     [{ username: ' a ' }, 'server.auth.usernameTooShort', { min: 2 }],
     [{ username: 'u'.repeat(65) }, 'server.auth.usernameTooLong', { max: 64 }],
-    [{ password: 'p'.repeat(11) }, 'server.auth.passwordTooShort', { min: 12 }],
+    [{ password: '' }, 'server.auth.passwordRequired', undefined],
     [{ password: 'p'.repeat(129) }, 'server.auth.passwordTooLong', { max: 128 }],
     [{ password: 'é'.repeat(37) }, 'server.auth.passwordTooManyBytes', { max: 72 }],
   ];
@@ -116,6 +132,30 @@ test('administrators manage other accounts, and each change reaches the sessions
     expectError(response, 400, code);
     assert.deepEqual(response.json().params, params);
   }
+  const shortyRes = await asOwner('POST', '/api/users', { username: 'shorty', password: '1', role: 'member' });
+  assert.equal(shortyRes.statusCode, 200, shortyRes.body);
+  const shorty = shortyRes.json<UserSummary>();
+  assert.equal((await login('shorty', '1')).statusCode, 200);
+  expectError(await asOwner('POST', `/api/users/${shorty.id}/password`, { password: '' }), 400, 'server.auth.passwordRequired');
+  const shortyTooManyBytes = await asOwner('POST', `/api/users/${shorty.id}/password`, { password: 'é'.repeat(37) });
+  expectError(shortyTooManyBytes, 400, 'server.auth.passwordTooManyBytes');
+  assert.deepEqual(shortyTooManyBytes.json().params, { max: 72 });
+  assert.equal((await asOwner('POST', `/api/users/${shorty.id}/password`, { password: 'x' })).statusCode, 200);
+  const shortyLogin = await login('shorty', 'x');
+  assert.equal(shortyLogin.statusCode, 200);
+  const shortyToken = shortyLogin.json<{ token: string }>().token;
+  expectError(await call(shortyToken, 'POST', '/api/auth/password', { currentPassword: 'x', newPassword: '' }), 400, 'server.auth.passwordRequired');
+  const shortyChangeTooLong = await call(shortyToken, 'POST', '/api/auth/password', { currentPassword: 'x', newPassword: 'a'.repeat(73) });
+  expectError(shortyChangeTooLong, 400, 'server.auth.passwordTooManyBytes');
+  assert.deepEqual(shortyChangeTooLong.json().params, { max: 72 });
+  assert.equal((await call(shortyToken, 'POST', '/api/auth/password', { currentPassword: 'x', newPassword: 'y' })).statusCode, 200);
+  assert.equal((await login('shorty', 'y')).statusCode, 200);
+  const launcherHeaders = { 'x-launcher-token': process.env.LAUNCHER_TOKEN };
+  expectError(await app.inject({ method: 'POST', url: '/api/launcher/reset-password', headers: launcherHeaders, payload: { password: '' } }), 400, 'server.auth.passwordRequired');
+  const launcherTooManyBytes = await app.inject({ method: 'POST', url: '/api/launcher/reset-password', headers: launcherHeaders, payload: { password: 'a'.repeat(73) } });
+  expectError(launcherTooManyBytes, 400, 'server.auth.passwordTooManyBytes');
+  assert.deepEqual(launcherTooManyBytes.json().params, { max: 72 });
+  assert.equal((await asOwner('DELETE', `/api/users/${shorty.id}`)).statusCode, 200);
   // Roles outside admin and member, missing roles, oversized usernames and empty updates are refused.
   for (const body of [
     { username: 'bad-role', password: 'member-password', role: 'owner' },

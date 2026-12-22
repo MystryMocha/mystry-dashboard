@@ -24,7 +24,6 @@ export default {
   'shell.user.changePassword': '修改密码',
   'shell.password.current': '当前密码',
   'shell.password.new': '新密码',
-  'shell.password.help': '密码至少 12 个字符。',
   'shell.password.required': '继续使用前，请先修改密码。',
   'shell.password.changed': '密码已修改。当前页面保持登录，其他浏览器和设备需要用新密码重新登录。',
   'shell.password.changedSignIn': '密码已修改，请用新密码重新登录。',

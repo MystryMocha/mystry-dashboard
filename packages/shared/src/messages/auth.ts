@@ -6,7 +6,7 @@ export const AUTH_MESSAGES = {
   'server.auth.invalidCredentials': 'The username or password is incorrect.',
   'server.auth.usernameTooShort': 'The username must be at least {min} characters.',
   'server.auth.usernameTooLong': 'The username can be at most {max} characters.',
-  'server.auth.passwordTooShort': 'The password must be at least {min} characters.',
+  'server.auth.passwordRequired': 'The password cannot be empty.',
   'server.auth.passwordTooLong': 'The password can be at most {max} characters.',
   'server.auth.passwordTooManyBytes': 'The password can be at most {max} bytes.',
   'server.auth.alreadyInitialized': 'The administrator account is already set up.',

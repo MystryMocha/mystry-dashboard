@@ -24,7 +24,6 @@ export default {
   'shell.user.changePassword': '修改密碼',
   'shell.password.current': '目前的密碼',
   'shell.password.new': '新密碼',
-  'shell.password.help': '密碼至少需要 12 個字元。',
   'shell.password.required': '繼續使用前，請先修改密碼。',
   'shell.password.changed': '密碼已修改。目前的頁面會保持登入，其他瀏覽器和裝置需要用新密碼重新登入。',
   'shell.password.changedSignIn': '密碼已修改，請用新密碼重新登入。',

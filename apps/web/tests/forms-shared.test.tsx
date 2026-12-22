@@ -140,22 +140,30 @@ test('password box: hidden by default, the button shows and hides it, and the bu
   expect((screen.getByRole('button', { name: '显示密码' }) as HTMLButtonElement).disabled).toBe(true);
 });
 
-test('change password: the new password is entered only once, a too-short one is explained after blur, and Enter jumps back to it', async () => {
+test('change password: the new password is entered only once, short passwords are allowed, overlong ones are explained after blur, and Enter jumps back', async () => {
   const user = userEvent.setup();
   render(<AuthProvider><ChangePasswordDialog onClose={() => {}} /></AuthProvider>);
   expect(screen.queryByLabelText('确认新密码')).toBeNull();
   const next = screen.getByLabelText('新密码');
   const current = screen.getByLabelText('当前密码');
+  const submit = screen.getByRole('button', { name: '修改密码' }) as HTMLButtonElement;
   await user.type(current, 'old-password-value');
-  await user.type(next, 'short');
+  await user.click(next);
+  await user.paste('a'.repeat(73));
   expect(next.getAttribute('aria-invalid')).toBeNull();
+  expect(submit.disabled).toBe(true);
   await user.tab();
   expect(next.getAttribute('aria-invalid')).toBe('true');
   const describedBy = next.getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)!.textContent ?? '');
-  // The error is about the length itself, so the original description is not repeated.
-  expect(describedBy).toEqual(['密码至少 12 个字符']);
+  expect(describedBy).toEqual(['密码最多 72 字节']);
   // Pressing Enter while focus is elsewhere: it cannot submit, and goes back to the field to fix.
   current.focus();
   await user.keyboard('{Enter}');
   expect(document.activeElement).toBe(next);
+
+  await user.clear(next);
+  await user.type(next, 'short');
+  expect(next.getAttribute('aria-invalid')).toBeNull();
+  expect(next.hasAttribute('aria-describedby')).toBe(false);
+  expect(submit.disabled).toBe(false);
 });
