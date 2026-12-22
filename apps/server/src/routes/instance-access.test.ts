@@ -116,12 +116,11 @@ test('a member reaches each instance only as far as its grant goes', async (t) =
   const granted = await createInstance('granted');
   const other = await createInstance('other');
 
-  // Members can only be made by writing the role directly until the interface offers it.
   const addMember = async (username: string) => {
-    const created = await call(admin.token, 'POST', '/api/users', { username, password: `${username}-password`, role: 'admin' });
+    const created = await call(admin.token, 'POST', '/api/users', { username, password: `${username}-password`, role: 'member' });
     assert.equal(created.statusCode, 200, created.body);
     const { id } = created.json<UserSummary>();
-    db.prepare("UPDATE users SET role = 'member', must_change_password = 0 WHERE id = ?").run(id);
+    db.prepare('UPDATE users SET must_change_password = 0 WHERE id = ?').run(id);
     const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { username, password: `${username}-password` } });
     assert.equal(login.statusCode, 200, login.body);
     return { id, token: login.json<{ token: string }>().token };

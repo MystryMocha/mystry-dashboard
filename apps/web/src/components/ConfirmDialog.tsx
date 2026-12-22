@@ -9,7 +9,10 @@ export function ConfirmDialog({
   open,
   title,
   description,
+  className,
   confirmLabel: confirmLabelProp,
+  cancelLabel: cancelLabelProp,
+  hideConfirm = false,
   danger = false,
   busy = false,
   confirmDisabled = false,
@@ -21,7 +24,10 @@ export function ConfirmDialog({
   open: boolean;
   title: string;
   description: React.ReactNode;
+  className?: string;
   confirmLabel?: string;
+  cancelLabel?: string;
+  hideConfirm?: boolean;
   danger?: boolean;
   busy?: boolean;
   /** Disables confirm while the form content has not passed validation, without entering the busy lock. */
@@ -36,6 +42,7 @@ export function ConfirmDialog({
 }) {
   const { t } = useI18n();
   const confirmLabel = confirmLabelProp ?? t('action.confirm');
+  const cancelLabel = cancelLabelProp ?? t('action.cancel');
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [typed, setTyped] = useState('');
   const titleId = useId();
@@ -74,7 +81,7 @@ export function ConfirmDialog({
   return (
     <dialog
       ref={dialogRef}
-      className="confirm-dialog"
+      className={className ? `confirm-dialog ${className}` : 'confirm-dialog'}
       aria-labelledby={titleId}
       aria-describedby={error ? errorId : undefined}
       onClose={() => {
@@ -114,21 +121,25 @@ export function ConfirmDialog({
             </p>
           )}
         </div>
-        <footer className="confirm-dialog-footer">
-          {onCancel && (
-            <button className="btn" type="button" disabled={busy} onClick={handleCancel}>
-              {t('action.cancel')}
-            </button>
-          )}
-          <button
-            className={`btn ${danger ? 'btn-destructive' : 'btn-primary'}`}
-            type="button"
-            disabled={!canConfirm}
-            onClick={onConfirm}
-          >
-            {busy ? t('dialog.confirm.busy') : confirmLabel}
-          </button>
-        </footer>
+        {(onCancel || !hideConfirm) && (
+          <footer className="confirm-dialog-footer">
+            {onCancel && (
+              <button className="btn" type="button" disabled={busy} onClick={handleCancel}>
+                {cancelLabel}
+              </button>
+            )}
+            {!hideConfirm && (
+              <button
+                className={`btn ${danger ? 'btn-destructive' : 'btn-primary'}`}
+                type="button"
+                disabled={!canConfirm}
+                onClick={onConfirm}
+              >
+                {busy ? t('dialog.confirm.busy') : confirmLabel}
+              </button>
+            )}
+          </footer>
+        )}
       </div>
     </dialog>
   );

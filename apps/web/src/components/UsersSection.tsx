@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { KeyRound, Plus, Trash2, UserCheck, UserX } from 'lucide-react';
-import type { UserSummary } from '@mystry/shared';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { KeyRound, Plus, Shield, Trash2, UserCheck, UserCog, UserX } from 'lucide-react';
+import type { UserRole, UserSummary } from '@mystry/shared';
 import { ApiError, createUser, deleteUser, listUsers, resetUserPassword, updateUser } from '../api';
 import { useAuth, USER_ROLE_LABEL_KEYS } from '../auth';
 import { errorMessage } from '../errors';
@@ -11,11 +11,14 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { Field, FormFeedbackProvider, focusFirstInvalidField, useFormFeedback } from './Field';
 import { PasswordInput } from './PasswordInput';
 import { StatusPill } from './StatusPill';
+import { UserGrantsDialog } from './UserGrantsDialog';
 
 /** At most one dialog is open at a time, and it carries the account it acts on. */
 type UserDialog =
   | { kind: 'create' }
   | { kind: 'resetPassword'; user: UserSummary }
+  | { kind: 'grants'; user: UserSummary }
+  | { kind: 'changeRole'; user: UserSummary; nextRole: UserRole }
   | { kind: 'disable'; user: UserSummary }
   | { kind: 'delete'; user: UserSummary }
   | null;
@@ -33,7 +36,7 @@ function isStaleList(error: unknown): boolean {
  * The dialogs stay mounted and open through `open`, so closing one hands focus back to the button that opened it.
  */
 export function UsersSection() {
-  const { t } = useI18n();
+  const { t, tp } = useI18n();
   const { user: self } = useAuth();
   const [users, setUsers] = useState<UserSummary[] | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -98,9 +101,8 @@ export function UsersSection() {
     return true;
   }
 
-  function submitPassword(username: string, password: string): void {
-    // Only administrators can be created until accounts can be granted single instances; the server refuses any other role.
-    if (dialog?.kind === 'create') void write(() => createUser({ username, password, role: 'admin' }));
+  function submitPassword(username: string, password: string, role: UserRole): void {
+    if (dialog?.kind === 'create') void write(() => createUser({ username, password, role }));
     if (dialog?.kind === 'resetPassword') void write(() => resetUserPassword(dialog.user.id, { password }));
   }
 
@@ -109,9 +111,39 @@ export function UsersSection() {
     if (await write(() => deleteUser(user.id))) createButtonRef.current?.focus();
   }
 
+  function roleSummary(user: UserSummary): string {
+    if (user.role === 'admin') return t(USER_ROLE_LABEL_KEYS.admin);
+    return user.grantCount === 0
+      ? t('users.role.memberNoGrants')
+      : tp('users.role.memberGrants', user.grantCount);
+  }
+
   function menuItems(user: UserSummary): ActionMenuItem[] {
     // Enable has no dialog to show that it is still running, so while a change is out no item can start until it settles.
-    const items: ActionMenuItem[] = [
+    const items: ActionMenuItem[] = user.role === 'member'
+      ? [
+        {
+          key: 'grants',
+          label: t('users.grants'),
+          icon: <Shield size={14} />,
+          onSelect: () => openDialog({ kind: 'grants', user }),
+        },
+        {
+          key: 'changeRole',
+          label: t('users.role.makeAdmin'),
+          icon: <UserCog size={14} />,
+          onSelect: () => openDialog({ kind: 'changeRole', user, nextRole: 'admin' }),
+        },
+      ]
+      : [
+        {
+          key: 'changeRole',
+          label: t('users.role.makeMember'),
+          icon: <UserCog size={14} />,
+          onSelect: () => openDialog({ kind: 'changeRole', user, nextRole: 'member' }),
+        },
+      ];
+    items.push(
       {
         key: 'resetPassword',
         label: t('users.resetPassword'),
@@ -138,11 +170,13 @@ export function UsersSection() {
         danger: true,
         onSelect: () => openDialog({ kind: 'delete', user }),
       },
-    ];
+    );
     return items.map((item) => ({ ...item, disabled: busy || item.disabled }));
   }
 
   const passwordTarget = dialog?.kind === 'create' || dialog?.kind === 'resetPassword' ? dialog : null;
+  const grantsTarget = dialog?.kind === 'grants' ? dialog.user : null;
+  const changeRoleTarget = dialog?.kind === 'changeRole' ? dialog : null;
   const disableTarget = dialog?.kind === 'disable' ? dialog.user : null;
   const deleteTarget = dialog?.kind === 'delete' ? dialog.user : null;
 
@@ -159,7 +193,7 @@ export function UsersSection() {
                     <span className="users-username">{user.username}</span>
                     {isSelf && <span className="users-self">{t('users.you')}</span>}
                   </span>
-                  <span className="list-row-desc">{t(USER_ROLE_LABEL_KEYS[user.role])}</span>
+                  <span className="list-row-desc">{roleSummary(user)}</span>
                 </div>
                 <div className="list-row-control">
                   {(user.disabled || user.mustChangePassword) && (
@@ -202,6 +236,41 @@ export function UsersSection() {
         busy={busy}
         error={passwordTarget ? error : ''}
         onSubmit={submitPassword}
+        onCancel={closeDialog}
+      />
+      <UserGrantsDialog
+        user={grantsTarget}
+        onSaved={async () => {
+          closeDialog();
+          await load();
+        }}
+        onStaleUsers={() => void load()}
+        onCancel={closeDialog}
+      />
+      <ConfirmDialog
+        open={changeRoleTarget !== null}
+        title={changeRoleTarget
+          ? t(changeRoleTarget.nextRole === 'admin' ? 'users.role.makeAdmin.title' : 'users.role.makeMember.title', {
+            name: changeRoleTarget.user.username,
+          })
+          : ''}
+        description={changeRoleTarget
+          ? changeRoleTarget.nextRole === 'admin'
+            ? t('users.role.makeAdmin.body', { name: changeRoleTarget.user.username })
+            : changeRoleTarget.user.grantCount === 0
+              ? t('users.role.makeMember.bodyNoGrants', { name: changeRoleTarget.user.username })
+              : tp('users.role.makeMember.bodyWithGrants', changeRoleTarget.user.grantCount, {
+                name: changeRoleTarget.user.username,
+              })
+          : ''}
+        confirmLabel={changeRoleTarget
+          ? t(changeRoleTarget.nextRole === 'admin' ? 'users.role.makeAdmin' : 'users.role.makeMember')
+          : t('action.confirm')}
+        busy={busy}
+        error={changeRoleTarget ? error : ''}
+        onConfirm={() => {
+          if (changeRoleTarget) void write(() => updateUser(changeRoleTarget.user.id, { role: changeRoleTarget.nextRole }));
+        }}
         onCancel={closeDialog}
       />
       <ConfirmDialog
@@ -247,12 +316,14 @@ function UserPasswordDialog({
   target: PasswordDialogTarget | null;
   busy: boolean;
   error: string;
-  onSubmit: (username: string, password: string) => void;
+  onSubmit: (username: string, password: string, role: UserRole) => void;
   onCancel: () => void;
 }) {
   const { t } = useI18n();
+  const roleLabelId = useId();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [role, setRole] = useState<UserRole>('member');
   const feedback = useFormFeedback();
   const { reset } = feedback;
   const fieldsRef = useRef<HTMLDivElement>(null);
@@ -264,6 +335,7 @@ function UserPasswordDialog({
     if (open) return;
     setUsername('');
     setPassword('');
+    setRole('member');
     reset();
   }, [open, reset]);
 
@@ -279,7 +351,7 @@ function UserPasswordDialog({
       focusFirstInvalidField(fieldsRef.current);
       return;
     }
-    onSubmit(username, password);
+    onSubmit(username, password, role);
   }
 
   function onEnter(event: React.KeyboardEvent<HTMLInputElement>): void {
@@ -336,6 +408,28 @@ function UserPasswordDialog({
                 />
               )}
             </Field>
+            {creating && (
+              <div className="field">
+                <span className="field-label" id={roleLabelId}>{t('users.role.label')}</span>
+                <div className="segmented users-role-segmented" role="group" aria-labelledby={roleLabelId}>
+                  {(['member', 'admin'] as const).map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      className={`segmented-item${role === option ? ' active' : ''}`}
+                      aria-pressed={role === option}
+                      disabled={busy}
+                      onClick={() => setRole(option)}
+                    >
+                      {t(USER_ROLE_LABEL_KEYS[option])}
+                    </button>
+                  ))}
+                </div>
+                <p className="field-help">
+                  {t(role === 'member' ? 'users.create.roleHelp.member' : 'users.create.roleHelp.admin')}
+                </p>
+              </div>
+            )}
           </div>
         </FormFeedbackProvider>
       )}
