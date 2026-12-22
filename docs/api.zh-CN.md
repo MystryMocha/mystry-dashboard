@@ -129,7 +129,7 @@ X-Setup-Token: <SETUP_TOKEN>
 
 `UserSummary` 包含 `id`、`username`、`role`、`disabled`、`mustChangePassword`、`createdAt`（ISO 8601）和 `grantCount`（该账号有授权的实例数）。
 
-- `role` 目前只接受 `admin`。`member` 或其他值返回 400（`server.common.invalidRequest`），空的 `PATCH` 请求体同样如此。
+- `role` 接受 `admin` 或 `member`。其他值返回 400（`server.common.invalidRequest`），空的 `PATCH` 请求体同样如此。
 - 用户名去掉首尾空白后须为 2 到 64 个字符；密码规则与初始化相同（12 到 128 个字符，UTF-8 下不超过 72 字节）。不符合时返回 400，`code` 为对应的 `server.auth.*` 键，`params` 给出限值。
 - 用户名查重不区分大小写，ASCII 以外的字母同样适用（`Émile` 与 `émile` 视为重名）。只在 Unicode 规范化（NFKC）或不可见的格式字符上不同的名字也算相同（合成与分解的 `É` 视为重名，`admin` 与末尾带 U+200B 的 `admin` 也是）。重名返回 409（`server.users.usernameTaken`）。登录时用户名仍须完全一致。
 - 新建的账号，以及被管理员重置密码的账号，`mustChangePassword` 为真，直到换用新密码。

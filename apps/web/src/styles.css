@@ -855,7 +855,8 @@ h1[tabindex="-1"]:focus { outline: none; }
 
 /* ========== Form controls ========== */
 .field { display: flex; flex-direction: column; gap: 7px; min-width: 0; margin: 0; }
-.field > label { font-size: var(--text-small); font-weight: 500; color: var(--label); }
+.field > label,
+.field > .field-label { font-size: var(--text-small); font-weight: 500; color: var(--label); }
 .field-help { margin: 0; font-size: var(--text-small); line-height: 1.5; color: var(--label-2); }
 .field-help code,
 .deploy-guide code {
@@ -2491,6 +2492,7 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.3); animation: fade-in 0.2s var(-
 }
 .confirm-dialog-body > p { margin: 0; }
 .confirm-dialog-body .field > label,
+.confirm-dialog-body .field > .field-label,
 .confirm-dialog-body .checkbox-field { color: var(--label); }
 
 .confirm-dialog-footer {
@@ -3369,6 +3371,21 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.3); animation: fade-in 0.2s var(-
 .users-username { min-width: 0; overflow-wrap: anywhere; }
 .users-self { font-size: var(--text-small); font-weight: 400; color: var(--label-2); }
 .users-tags { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; min-width: 0; }
+.users-row .list-row-desc { font-variant-numeric: tabular-nums; }
+.users-role-segmented { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; overflow: visible; }
+.users-grants-dialog { width: min(540px, calc(100vw - 32px)); }
+.users-grants-dialog .confirm-dialog-body > * { flex-shrink: 0; }
+.users-grants-guide { margin: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--text-small); line-height: 1.45; color: var(--label-2); }
+.users-grants-guide-row { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px; }
+.users-grants-guide dt { font-weight: 500; color: var(--label); }
+.users-grants-guide dd { margin: 0; }
+.users-grants-list { background: var(--fill-2); border-radius: var(--radius-md); overflow: hidden; }
+.users-grant-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; }
+.users-grant-row + .users-grant-row::before { content: ''; position: absolute; top: 0; inset-inline: 14px 0; height: 1px; background: var(--separator); }
+.users-grant-meta { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.users-grant-name { font-size: var(--text-body); font-weight: 500; line-height: 1.35; color: var(--label); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.users-grant-sub { font-size: var(--text-footnote); line-height: 1.35; color: var(--label-2); font-variant-numeric: tabular-nums; }
+.users-grant-select { width: auto; min-width: 112px; flex-shrink: 0; }
 
 @container page (min-width: 820px) {
   /* Two columns: the group name on the left, inset surface panels on the right. */

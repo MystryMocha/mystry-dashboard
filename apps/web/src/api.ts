@@ -45,7 +45,9 @@ import type {
   TaskListResult,
   TextFileSaveRequest,
   CreateUserInput,
+  InstanceGrant,
   ResetPasswordInput,
+  SetUserGrantsInput,
   UpdateUserInput,
   UserSummary,
 } from '@mystry/shared';
@@ -500,6 +502,21 @@ export async function resetUserPassword(id: string, input: ResetPasswordInput): 
 
 export async function deleteUser(id: string): Promise<{ ok: true }> {
   return api<{ ok: true }>(`/api/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
+}
+
+/** Instances the signed-in account can access (all instances for administrators). */
+export async function listInstances(): Promise<InstanceInfo[]> {
+  return api<InstanceInfo[]>('/api/instances');
+}
+
+/** Grants currently stored for an account, ordered by instance ID; administrators only. */
+export async function getUserGrants(id: string): Promise<InstanceGrant[]> {
+  return api<InstanceGrant[]>(`/api/users/${encodeURIComponent(id)}/grants`);
+}
+
+/** Replaces every instance grant of an account; administrators only. */
+export async function setUserGrants(id: string, input: SetUserGrantsInput): Promise<InstanceGrant[]> {
+  return api<InstanceGrant[]>(`/api/users/${encodeURIComponent(id)}/grants`, { method: 'PUT', json: input });
 }
 
 /** Status of accessing the panel from other devices: interfaces, URLs, security options and the panel's built-in network. Interfaces are re-enumerated on every read. */

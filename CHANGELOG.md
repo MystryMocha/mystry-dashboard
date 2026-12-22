@@ -12,7 +12,7 @@ This file records notable changes to the project. The format follows [Keep a Cha
 
 ### Added
 
-- Settings: Administrators can add accounts for other people under **Users** in **Panel Settings**, and reset their passwords, disable or delete them. New accounts are administrators and choose their own password at their first sign-in. The sidebar and **Panel Settings** show the role of the signed-in account; accounts created before this release are administrators and keep full access.
+- Settings: Administrators can add **Administrator** and **Member** accounts under **Users** in **Panel Settings**, switch roles, grant each member **View**, **Operate** or **Manage** access per instance, and reset passwords, disable or delete accounts. New accounts choose their own password at their first sign-in. Role and access changes take effect on the next request and close open consoles. The sidebar and **Panel Settings** show the role of the signed-in account; accounts created before this release are administrators and keep full access.
 
 ### Changed
 

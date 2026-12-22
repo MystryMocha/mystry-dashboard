@@ -116,15 +116,15 @@ test('administrators manage other accounts, and each change reaches the sessions
     expectError(response, 400, code);
     assert.deepEqual(response.json().params, params);
   }
-  // Only administrators can be created or assigned for now.
+  // Roles outside admin and member, missing roles, oversized usernames and empty updates are refused.
   for (const body of [
-    { username: 'member', password: 'member-password', role: 'member' },
+    { username: 'bad-role', password: 'member-password', role: 'owner' },
     { username: 'no-role', password: 'member-password' },
     { username: 'u'.repeat(1025), password: 'member-password', role: 'admin' },
   ]) {
     expectError(await asOwner('POST', '/api/users', body), 400, 'server.common.invalidRequest');
   }
-  for (const body of [{ role: 'member' }, {}, { name: 'renamed' }]) {
+  for (const body of [{ role: 'owner' }, {}, { name: 'renamed' }]) {
     expectError(await asOwner('PATCH', `/api/users/${operator.id}`, body), 400, 'server.common.invalidRequest');
   }
   assert.deepEqual(await usernames(), ['admin', 'operator', 'Émile', '\u01F0an']);
@@ -241,11 +241,48 @@ test('administrators manage other accounts, and each change reaches the sessions
   expectError(await login('deleted-account', 'current-password'), 401, 'server.auth.invalidCredentials');
   assert.ok(!(await usernames()).includes('deleted-account'));
 
+  // Creating a member directly works, requires a password change, and sees no instances or account list.
+  const memberCreated = await asOwner('POST', '/api/users', { username: 'guest', password: 'initial-password', role: 'member' });
+  assert.equal(memberCreated.statusCode, 200, memberCreated.body);
+  const guest = memberCreated.json<UserSummary>();
+  assert.deepEqual(guest, {
+    id: guest.id, username: 'guest', role: 'member', disabled: false, mustChangePassword: true, createdAt: guest.createdAt,
+    grantCount: 0,
+  });
+  const guestFirstToken = (await login('guest', 'initial-password')).json<{ token: string }>().token;
+  const guestActivated = await call(guestFirstToken, 'POST', '/api/auth/password', {
+    currentPassword: 'initial-password', newPassword: 'guest-password',
+  });
+  assert.equal(guestActivated.statusCode, 200, guestActivated.body);
+  const guestToken = guestActivated.json<{ token: string }>().token;
+  expectError(await call(guestToken, 'GET', '/api/users'), 403, 'server.common.forbidden');
+  assert.deepEqual((await call(guestToken, 'GET', '/api/instances')).json(), []);
+
+  // Demoting an admin keeps the session valid, drops tickets and closes open consoles; repeating the same role keeps tickets.
+  const demoted = await openSession('demoted-account');
+  const demoting = await asOwner('PATCH', `/api/users/${demoted.id}`, { role: 'member' });
+  assert.equal(demoting.statusCode, 200, demoting.body);
+  assert.equal(demoting.json<UserSummary>().role, 'member');
+  assert.equal((await call(demoted.token, 'GET', '/api/auth/me')).json<{ user: AuthUser }>().user.role, 'member');
+  expectError(await call(demoted.token, 'GET', '/api/users'), 403, 'server.common.forbidden');
+  assert.equal(consumeConsoleTicket(demoted.consoleTicket, instanceId), null);
+  assert.equal(getDownloadTicketStatus(demoted.downloadTicket, demoted.id)?.status, 'failed');
+  const demoteClose = await Promise.race([
+    demoted.closed,
+    new Promise<string>((resolve) => { setTimeout(() => resolve('still open'), 5000).unref(); }),
+  ]);
+  demoted.socket.terminate();
+  assert.equal(demoteClose, 4401);
+  const keptMemberTicket = issueConsoleTicket(demoted.id, instanceId).ticket;
+  assert.equal((await asOwner('PATCH', `/api/users/${demoted.id}`, { role: 'member' })).statusCode, 200);
+  assert.notEqual(consumeConsoleTicket(keptMemberTicket, instanceId), null);
+
   // A role change keeps the session but drops tickets, and only when the role really changes.
   const kept = issueConsoleTicket(operator.id, instanceId).ticket;
   assert.equal((await asOwner('PATCH', `/api/users/${operator.id}`, { role: 'admin' })).statusCode, 200);
   assert.notEqual(consumeConsoleTicket(kept, instanceId), null);
-  db.prepare("UPDATE users SET role = 'member' WHERE id = ?").run(operator.id);
+  const demotedOp = await asOwner('PATCH', `/api/users/${operator.id}`, { role: 'member' });
+  assert.equal(demotedOp.json<UserSummary>().role, 'member');
   const memberToken = (await login('operator', 'operator-password')).json<{ token: string }>().token;
   expectError(await call(memberToken, 'GET', '/api/users'), 403, 'server.common.forbidden');
   expectError(await call(memberToken, 'POST', '/api/users', { username: 'by-member', password: 'member-password', role: 'admin' }),
@@ -266,6 +303,7 @@ test('administrators manage other accounts, and each change reaches the sessions
   const insertAdmin = db.prepare("INSERT INTO users (id, username, password_hash, created_at, role) VALUES (?, ?, 'unused', ?, 'admin')");
   const races: Array<[string, (actorId: string, userId: string) => unknown]> = [
     ['disable', (actorId, userId) => updateUser(actorId, userId, { disabled: true })],
+    ['demote', (actorId, userId) => updateUser(actorId, userId, { role: 'member' })],
     ['delete', (actorId, userId) => deleteUser(actorId, userId)],
   ];
   for (const [name, change] of races) {

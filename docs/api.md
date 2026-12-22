@@ -129,7 +129,7 @@ All endpoints require an administrator.
 
 `UserSummary` has `id`, `username`, `role`, `disabled`, `mustChangePassword`, `createdAt` (ISO 8601) and `grantCount`, the number of instances the account holds a grant on.
 
-- `role` accepts only `admin` for now. `member` or any other value returns 400 (`server.common.invalidRequest`), as does an empty `PATCH` body.
+- `role` accepts `admin` or `member`. Any other value returns 400 (`server.common.invalidRequest`), as does an empty `PATCH` body.
 - The username is trimmed and must be 2 to 64 characters; the password follows the setup rules (12 to 128 characters, at most 72 bytes in UTF-8). A violation returns 400 with the matching `server.auth.*` key and the limit in `params`.
 - Usernames are compared without regard to letter case, letters outside ASCII included (`Émile` and `émile` collide). Names that differ only in Unicode normalization (NFKC) or in invisible format characters also count as the same (a composed and a decomposed `É` collide, and so do `admin` and `admin` followed by U+200B). A taken username returns 409 (`server.users.usernameTaken`). Sign-in still requires the exact username.
 - A new account, and an account whose password an administrator resets, has `mustChangePassword` set until it chooses a new password.

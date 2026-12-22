@@ -217,8 +217,8 @@ export const resetPasswordBodySchema = {
   },
 } as const;
 
-/** Only 'admin' for now: 'member' opens up once accounts can be granted instances, since a member without grants could do nothing. */
-const ASSIGNABLE_ROLE_ENUM = ['admin'] as const;
+/** Roles an administrator can assign when creating or updating another account. */
+const ASSIGNABLE_ROLE_ENUM = ['admin', 'member'] as const;
 
 export const createUserBodySchema = {
   type: 'object',

@@ -71,12 +71,16 @@ On the first run through the launcher, the administrator `admin` is created auto
 
 ### Users
 
-Administrators manage the panel's accounts on the **Panel Settings** page, under **Users**. Every account is an administrator with full access.
+Administrators manage the panel's accounts on the **Panel Settings** page, under **Users**. There are two roles: **Administrator** (full access to the panel and every instance) and **Member** (only the instances granted to them).
 
-- **New User** → enter a username (2 to 64 characters) and an initial password (at least 12 characters) → **Create**. Hand the password over in private. At the first sign-in, the new account must choose its own password before it can use the panel.
-- The **⋯** menu on each row offers **Reset Password**, **Disable** (**Enable** for a disabled account) and **Delete**. After a reset, the account chooses its own password at the next sign-in, as a new account does.
-- Disabling, deleting or resetting the password of an account signs it out on every device at once and closes its open consoles. A disabled account cannot sign in until it is enabled again. A deleted account cannot be restored.
-- Your own row has no menu. Change your own password under **Account**; disabling or deleting your account takes another administrator. The panel always keeps at least one enabled administrator.
+- **New User** → enter a username (2 to 64 characters) and an initial password (at least 12 characters), choose **Member** (the default) or **Administrator**, then click **Create**. Hand the password over in private. At the first sign-in, the new account must choose its own password before it can use the panel.
+- For a member, open the **⋯** menu and choose **Instance Access** to pick a level for each instance (**None**, **View**, **Operate** or **Manage**). Higher levels include the lower ones:
+  - **View**: status, run history, multiplayer status and a read-only console.
+  - **Operate**: adds start, stop, restart, console commands, manual backups and viewing backups, the backup schedule and the instance's tasks.
+  - **Manage**: adds files, `server.properties`, instance settings (name, JVM, Java), uploading, downloading, restoring and deleting backups, changing the backup schedule and viewing the instructions for friends. **Manage** lets an account upload jars and change launch arguments, which is equivalent to running programs on this computer; grant it only to people you trust.
+- The **⋯** menu also offers **Make Administrator** (for members) or **Make Member** (for administrators), **Reset Password**, **Disable** (**Enable** for a disabled account) and **Delete**. Changing a role or an account's instance grants applies on the next request and closes open consoles, without requiring the account to sign in again. Grants saved on an account are kept while it is an administrator and apply again if it is switched back to **Member**.
+- After a password reset, the account chooses its own password at the next sign-in, as a new account does. Disabling, deleting or resetting the password of an account signs it out on every device at once and closes its open consoles. A disabled account cannot sign in until it is enabled again. A deleted account cannot be restored.
+- Your own row has no menu. Change your own password under **Account**; changing your role, disabling or deleting your account takes another administrator. The panel always keeps at least one enabled administrator.
 - Usernames must differ in more than letter case: `Alice` and `alice` cannot both exist. Signing in still takes the username exactly as it was created.
 
 ### Sign-In Duration
