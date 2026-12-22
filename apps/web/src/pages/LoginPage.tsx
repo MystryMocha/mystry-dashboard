@@ -216,10 +216,10 @@ function CredentialForm({ revealAll, footer }: { revealAll: () => void; footer: 
               onBlur={passwordFeedback.onBlur}
               autoComplete={needsSetup ? 'new-password' : 'current-password'}
               placeholder=" "
-              aria-describedby={describedBy(passwordFeedback.shown && 'password-error', needsSetup && !passwordFeedback.shown && 'password-help')}
+              aria-describedby={describedBy(passwordFeedback.shown && 'password-error')}
               aria-invalid={passwordFeedback.shown ? true : undefined}
               required
-              minLength={needsSetup ? 12 : 1}
+              minLength={1}
               // The floating label is positioned with the "input + label" adjacent selector, so it has to come right after the input.
               after={<label htmlFor="password">{t('login.form.password')}</label>}
             />
@@ -231,8 +231,6 @@ function CredentialForm({ revealAll, footer }: { revealAll: () => void; footer: 
             <p id="setup-token-help">
               {t('login.form.setupTokenHelp')}
             </p>
-            {/* When the password error appears it is about the length too, so this description is not repeated. */}
-            {!passwordFeedback.shown && <p id="password-help">{t('login.form.passwordHelp')}</p>}
           </div>
         )}
 

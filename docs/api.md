@@ -84,7 +84,7 @@ POST /api/auth/setup
 Content-Type: application/json
 X-Setup-Token: <SETUP_TOKEN>
 
-{"username":"admin","password":"a strong password of at least 12 characters"}
+{"username":"admin","password":"a strong password"}
 ```
 
 Once the user is created, the setup endpoint is no longer available. `mdash` uses this endpoint to create `admin` automatically and removes `SETUP_TOKEN` on success. Secret format requirements are in [Configuration](configuration.md#required-settings-for-first-start).
@@ -130,7 +130,7 @@ All endpoints require an administrator.
 `UserSummary` has `id`, `username`, `role`, `disabled`, `mustChangePassword`, `createdAt` (ISO 8601) and `grantCount`, the number of instances the account holds a grant on.
 
 - `role` accepts `admin` or `member`. Any other value returns 400 (`server.common.invalidRequest`), as does an empty `PATCH` body.
-- The username is trimmed and must be 2 to 64 characters; the password follows the setup rules (12 to 128 characters, at most 72 bytes in UTF-8). A violation returns 400 with the matching `server.auth.*` key and the limit in `params`.
+- The username is trimmed and must be 2 to 64 characters; the password must be non-empty and at most 72 bytes in UTF-8. A violation returns 400 with the matching `server.auth.*` key (and the limit in `params` when applicable).
 - Usernames are compared without regard to letter case, letters outside ASCII included (`Émile` and `émile` collide). Names that differ only in Unicode normalization (NFKC) or in invisible format characters also count as the same (a composed and a decomposed `É` collide, and so do `admin` and `admin` followed by U+200B). A taken username returns 409 (`server.users.usernameTaken`). Sign-in still requires the exact username.
 - A new account, and an account whose password an administrator resets, has `mustChangePassword` set until it chooses a new password.
 - An administrator cannot change their own role, status or grants, reset their own password or delete themselves here: 409 (`server.users.cannotChangeSelf`). Their own password goes through `POST /api/auth/password`.

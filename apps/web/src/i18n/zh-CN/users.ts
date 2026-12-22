@@ -13,7 +13,7 @@ export default {
 
   'users.create': '新建用户',
   'users.create.password': '初始密码',
-  'users.create.passwordHelp': '至少 12 个字符。对方第一次登录后要改成自己的密码。',
+  'users.create.passwordHelp': '对方第一次登录后要改成自己的密码。',
   'users.create.submit': '新建',
   'users.role.label': '角色',
   'users.role.memberNoGrants': '成员，未授权实例',
@@ -45,7 +45,7 @@ export default {
   'users.role.makeMember.bodyWithGrants_other': '{name} 将失去面板管理权限，按已保存的 {count} 个实例授权访问。已打开的控制台会断开，下一个请求生效，无需重新登录。',
 
   'users.reset.title': '重置 {name} 的密码',
-  'users.reset.passwordHelp': '至少 12 个字符。{name} 已登录的设备会退出，下次登录要改成自己的密码。',
+  'users.reset.passwordHelp': '{name} 已登录的设备会退出，下次登录要改成自己的密码。',
 
   'users.disable.title': '停用 {name}？',
   'users.disable.body': '{name} 会马上退出所有设备，打开的控制台也会断开，之后不能登录。可以随时重新启用。',

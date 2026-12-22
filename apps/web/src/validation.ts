@@ -64,15 +64,13 @@ export function usernameIssue(username: string): Issue | null {
   return null;
 }
 
-// Same as the server's admin password rules: 12–128 characters, and no more than the 72 bytes bcrypt actually uses (about 24 Chinese characters).
-export const PASSWORD_MIN = 12;
+// Same as the server's password rules: non-empty (enforced by each form's submit guard), at most 128 characters, and no more than the 72 UTF-8 bytes bcrypt actually uses (about 24 Chinese characters).
 const PASSWORD_MAX = 128;
 const PASSWORD_MAX_BYTES = 72;
 
-/** Returns the reason when a new password is filled in but does not comply; an empty password only disables the button, without reporting early. */
+/** Returns the reason when a new password exceeds the server's length or byte limits; an empty password only disables the button, without reporting early. */
 export function newPasswordIssue(password: string): Issue | null {
   if (password === '') return null;
-  if (password.length < PASSWORD_MIN) return { key: 'server.auth.passwordTooShort', params: { min: PASSWORD_MIN } };
   if (password.length > PASSWORD_MAX) return { key: 'server.auth.passwordTooLong', params: { max: PASSWORD_MAX } };
   if (utf8Length(password) > PASSWORD_MAX_BYTES) return { key: 'server.auth.passwordTooManyBytes', params: { max: PASSWORD_MAX_BYTES } };
   return null;

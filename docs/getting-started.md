@@ -157,13 +157,13 @@ Open the panel address in your browser (`http://127.0.0.1:3000` by default, or `
 ### Started with `mdash` (Recommended)
 
 1. On the first run, the launcher has already created the `admin` account with a random 16-character password (shown once in the launcher window), so the browser opens directly to **Sign In**.
-2. Sign in with `admin` and the password from the launcher window, then open **Panel Settings** (the gear at the bottom left) and click **Change Password** to set your own password (at least 12 characters).
+2. Sign in with `admin` and the password from the launcher window, then open **Panel Settings** (the gear at the bottom left) and click **Change Password** to set your own password.
 3. If you forget the password later, run `reset-password` in a terminal while the panel is running to generate a new one.
 
 ### Started Manually (`npm start` / `npm run dev:server`)
 
 1. With an empty user database, the page shows **Set Up Administrator**. In **Setup Token**, enter the `SETUP_TOKEN` from your configuration file (see [Configuration](configuration.md)). Do not share the token or configuration file.
-2. Enter a username (2–64 characters after trimming whitespace) and a password (at least 12 characters, and no more than 72 bytes in UTF-8), then click **Create and Continue**.
+2. Enter a username (2–64 characters after trimming whitespace) and a password (non-empty, at most 72 bytes in UTF-8), then click **Create and Continue**.
 3. Once the administrator is created, remove `SETUP_TOKEN` from your configuration file and restart the panel (`mdash` cleans it up automatically). If an administrator already exists, the page shows **Sign In**; `SETUP_TOKEN` cannot be used as a sign-in password.
 
 Once you see the **Instances** page, follow [Step-by-Step Tutorials: Your First Server](tutorials.md#tutorial-1-your-first-server-paper-recommended) to deploy an instance, then start the Minecraft server.

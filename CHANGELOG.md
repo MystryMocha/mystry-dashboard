@@ -18,6 +18,7 @@ This file records notable changes to the project. The format follows [Keep a Cha
 
 - Interface: When you sign out or sign in as another account in one browser tab, the panel's other open tabs follow at once.
 - Interface: Clicking outside a dialog no longer closes it, so a stray click does not throw away what you entered. Close it with Escape or its own buttons. Menus and the Task Center still close on a click outside.
+- Sign-in: Setup, changing a password, creating a user and resetting a password no longer require at least 12 characters; any non-empty password up to 72 bytes in UTF-8 is accepted.
 
 ### Security
 

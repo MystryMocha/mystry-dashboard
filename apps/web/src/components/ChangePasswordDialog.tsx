@@ -91,8 +91,6 @@ export function ChangePasswordDialog({ onClose, required = false }: { onClose: (
             </Field>
             <Field
               label={t('shell.password.new')}
-              help={t('shell.password.help')}
-              errorReplacesHelp
               error={newIssue ? t(newIssue.key, newIssue.params) : null}
             >
               {(control) => (

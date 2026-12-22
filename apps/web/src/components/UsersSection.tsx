@@ -394,7 +394,6 @@ function UserPasswordDialog({
             <Field
               label={t(creating ? 'users.create.password' : 'shell.password.new')}
               help={creating ? t('users.create.passwordHelp') : t('users.reset.passwordHelp', { name })}
-              errorReplacesHelp
               error={passwordIssue ? t(passwordIssue.key, passwordIssue.params) : null}
             >
               {(control) => (

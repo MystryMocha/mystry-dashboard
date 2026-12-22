@@ -33,7 +33,7 @@ After installing, run `java -version` in a terminal to confirm. Several Java ver
 2. The launcher generates the configuration and opens your browser. If the browser doesn't open, go to `http://127.0.0.1:3000` yourself.
 3. On the first run, the launcher creates the administrator `admin` with a random password and shows them in the launcher window. The password is shown only this once; note it down right away.
 4. The page shows "Sign In". Enter the username and password from the window, then click "Sign In".
-5. After signing in, open **Panel Settings** (the gear at the bottom left), click **Change Password** and set your own password (at least 12 characters). If you forget it, run the `reset-password` command while the panel is running (for example `.\mdash.cmd reset-password` on Windows); the window shows a new password.
+5. After signing in, open **Panel Settings** (the gear at the bottom left), click **Change Password** and set your own password. If you forget it, run the `reset-password` command while the panel is running (for example `.\mdash.cmd reset-password` on Windows); the window shows a new password.
 
 Don't send the password, the config file, or screenshots that contain them to anyone. To write the configuration by hand or run in development mode, see [Getting Started](getting-started.md#manual-install-and-first-time-configuration).
 
