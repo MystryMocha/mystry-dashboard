@@ -237,10 +237,12 @@ test('incremental afterId ASC polling shows newest-first, preserves hasMore, emi
 
 test('toast actions link to live instances, omit links for instance.deleted, and open Messages for non-instance warnings/errors', async () => {
   const user = userEvent.setup();
+  const requests: string[] = [];
   let stage = 0;
 
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const href = String(url);
+    requests.push(href);
     if (href === '/api/tasks') return json({ tasks: [] });
     if (href === '/api/events/read') return json({ lastReadId: 3, unreadCount: 0 });
     if (href.startsWith('/api/events')) {
@@ -260,7 +262,7 @@ test('toast actions link to live instances, omit links for instance.deleted, and
   }));
 
   mountActivity();
-  await waitFor(() => {});
+  await waitFor(() => expect(requests).toContain('/api/events?limit=30'));
   stage = 1;
   await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
 
@@ -337,9 +339,13 @@ test('tab switcher supports ArrowLeft/ArrowRight, shows stale callout on error, 
   await user.click(await screen.findByRole('button', { name: '打开活动' }));
   const tasksTab = screen.getByRole('tab', { name: '任务' });
   const eventsTab = screen.getByRole('tab', { name: '消息' });
+  expect(tasksTab.getAttribute('tabindex')).toBe('0');
+  expect(eventsTab.getAttribute('tabindex')).toBe('-1');
   tasksTab.focus();
   fireEvent.keyDown(tasksTab, { key: 'ArrowRight' });
   expect(eventsTab.getAttribute('aria-selected')).toBe('true');
+  expect(eventsTab.getAttribute('tabindex')).toBe('0');
+  expect(tasksTab.getAttribute('tabindex')).toBe('-1');
   expect(document.activeElement).toBe(eventsTab);
   expect(await screen.findByText('你有权限的实例事件与本人账号操作会记录在这里。')).toBeTruthy();
 
@@ -353,11 +359,13 @@ test('tab switcher supports ArrowLeft/ArrowRight, shows stale callout on error, 
 });
 
 test('switching accounts remounts Shell and clears active toasts and cached events', async () => {
+  const requests: string[] = [];
   let stage = 0;
   let currentUser = { id: 'a', username: '甲', role: 'admin', mustChangePassword: false };
 
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     const href = String(url);
+    requests.push(href);
     if (href === '/api/auth/status') return json({ needsSetup: false });
     if (href === '/api/auth/me') return json({ user: currentUser });
     if (href === '/api/tasks') return json({ tasks: [] });
@@ -392,6 +400,7 @@ test('switching accounts remounts Shell and clears active toasts and cached even
   render(<RouterProvider {...ROUTER_WITHOUT_TRANSITIONS} router={router} />);
 
   expect(await screen.findByText('甲', { selector: '.user-name' })).toBeTruthy();
+  await waitFor(() => expect(requests).toContain('/api/events?limit=30'));
   stage = 1;
   await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
   expect(await screen.findByText('Secret admin alert')).toBeTruthy();
@@ -405,4 +414,228 @@ test('switching accounts remounts Shell and clears active toasts and cached even
   expect(await screen.findByText('乙', { selector: '.user-name' })).toBeTruthy();
   expect(screen.queryByText('Secret admin alert')).toBeNull();
   expect(document.querySelector('.toolbar-badge')).toBeNull();
+});
+
+test('stale loadMore response after manual refresh is discarded without leaving a gap or overwriting hasMore', async () => {
+  const user = userEvent.setup();
+  let resolveOldLoadMore!: (res: Response) => void;
+  let fullFetchCount = 0;
+
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const href = String(url);
+    if (href === '/api/tasks') return json({ tasks: [] });
+    if (href.startsWith('/api/events')) {
+      const parsed = new URL(href, 'http://localhost');
+      if (parsed.searchParams.get('beforeId') === '31') {
+        return new Promise<Response>((resolve) => { resolveOldLoadMore = resolve; });
+      }
+      fullFetchCount += 1;
+      if (fullFetchCount === 1) {
+        return json({
+          events: [makeEvent({ id: 31, message: 'Old top', messageI18n: undefined })],
+          unreadCount: 0,
+          latestId: 31,
+          hasMore: true,
+        } satisfies ListEventsResult);
+      }
+      return json({
+        events: [makeEvent({ id: 100, message: 'Refreshed top', messageI18n: undefined })],
+        unreadCount: 0,
+        latestId: 100,
+        hasMore: true,
+      } satisfies ListEventsResult);
+    }
+    return json({});
+  }));
+
+  mountActivity();
+  await user.click(await screen.findByRole('button', { name: '打开活动' }));
+  const dialog = screen.getByRole('dialog');
+  await user.click(within(dialog).getByRole('tab', { name: /消息/ }));
+  await user.click(within(dialog).getByRole('button', { name: '加载更多' }));
+  await waitFor(() => expect(resolveOldLoadMore).toBeTypeOf('function'));
+
+  // Manual refresh replaces the list with a newer page while the old beforeId request is still in flight.
+  await user.click(within(dialog).getByRole('button', { name: '刷新活动' }));
+  expect(await within(dialog).findByText('Refreshed top')).toBeTruthy();
+
+  await act(async () => {
+    resolveOldLoadMore(json({
+      events: [makeEvent({ id: 30, message: 'Stale older', messageI18n: undefined })],
+      unreadCount: 0,
+      latestId: 31,
+      hasMore: false,
+    } satisfies ListEventsResult));
+    await Promise.resolve();
+  });
+
+  expect(within(dialog).queryByText('Stale older')).toBeNull();
+  expect(within(dialog).getByRole('button', { name: '加载更多' })).toBeTruthy();
+});
+
+test('incremental polling falls back to full fetch without toasting when latestId drops mid-burst, and retries failed read marks on next poll', async () => {
+  const user = userEvent.setup();
+  const requests: string[] = [];
+  let readAttempts = 0;
+  let stage = 0;
+
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const href = String(url);
+    requests.push(href);
+    if (href === '/api/tasks') return json({ tasks: [] });
+    if (href === '/api/events/read') {
+      readAttempts += 1;
+      if (readAttempts === 1) return json({ error: 'Temporary failure' }, 500);
+      return json({ lastReadId: 10, unreadCount: 0 });
+    }
+    if (href.startsWith('/api/events')) {
+      const parsed = new URL(href, 'http://localhost');
+      const afterId = parsed.searchParams.get('afterId');
+      if (stage === 0) {
+        return json({
+          events: [makeEvent({ id: 10, message: 'Visible event', messageI18n: undefined })],
+          unreadCount: 1,
+          latestId: 10,
+          hasMore: false,
+        } satisfies ListEventsResult);
+      }
+      if (stage === 1 && afterId === '10') {
+        return json({
+          events: [makeEvent({ id: 11, tone: 'danger', message: 'Revoked burst event', messageI18n: undefined })],
+          unreadCount: 1,
+          latestId: 11,
+          hasMore: true,
+        } satisfies ListEventsResult);
+      }
+      if (stage === 1 && afterId === '11') {
+        return json({
+          events: [],
+          unreadCount: 0,
+          latestId: 5,
+          hasMore: false,
+        } satisfies ListEventsResult);
+      }
+      return json({
+        events: [makeEvent({ id: 5, message: 'After revocation', messageI18n: undefined })],
+        unreadCount: 0,
+        latestId: 5,
+        hasMore: false,
+      } satisfies ListEventsResult);
+    }
+    return json({});
+  }));
+
+  mountActivity();
+  await waitFor(() => expect(requests).toContain('/api/events?limit=30'));
+
+  // Mid-burst revocation discards the burst event instead of toasting it.
+  stage = 1;
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  await waitFor(() => expect(requests.filter((r) => r === '/api/events?limit=30')).toHaveLength(2));
+  expect(screen.queryByText('Revoked burst event')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+
+  // Opening Messages retries a previously failed mark-read request on subsequent refresh even when no new events arrive.
+  stage = 0;
+  await user.click(screen.getByRole('button', { name: '打开活动' }));
+  const dialog = screen.getByRole('dialog');
+  await user.click(within(dialog).getByRole('tab', { name: /消息/ }));
+  await user.click(within(dialog).getByRole('button', { name: '刷新活动' }));
+  await waitFor(() => expect(readAttempts).toBe(1));
+  await user.click(within(dialog).getByRole('button', { name: '刷新活动' }));
+  await waitFor(() => expect(readAttempts).toBe(2));
+  expect(within(dialog).getByRole('tab', { name: '消息' }).querySelector('.segmented-count')).toBeNull();
+});
+
+test('incremental polling falls back to full fetch after hitting the incremental page cap', async () => {
+  const requests: string[] = [];
+  let stage = 0;
+
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const href = String(url);
+    requests.push(href);
+    if (href === '/api/tasks') return json({ tasks: [] });
+    if (href.startsWith('/api/events')) {
+      const parsed = new URL(href, 'http://localhost');
+      const afterId = Number(parsed.searchParams.get('afterId'));
+      if (stage === 0 || !Number.isFinite(afterId) || afterId === 0) {
+        return json({
+          events: [makeEvent({ id: stage === 0 ? 1 : 99, message: stage === 0 ? 'Initial' : 'Capped full', messageI18n: undefined })],
+          unreadCount: stage === 0 ? 0 : 1,
+          latestId: stage === 0 ? 1 : 99,
+          hasMore: stage !== 0,
+        } satisfies ListEventsResult);
+      }
+      return json({
+        events: [makeEvent({ id: afterId + 1, message: `Burst ${afterId + 1}`, messageI18n: undefined })],
+        unreadCount: 1,
+        latestId: 99,
+        hasMore: true,
+      } satisfies ListEventsResult);
+    }
+    return json({});
+  }));
+
+  mountActivity();
+  await waitFor(() => expect(requests).toContain('/api/events?limit=30'));
+
+  stage = 1;
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  await waitFor(() => expect(requests.filter((r) => r === '/api/events?limit=30')).toHaveLength(2));
+  expect(requests.filter((r) => r.includes('afterId=')).length).toBe(5);
+});
+
+test('ToastViewport pauses auto-dismiss on hover and focus and resumes when both leave', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const requests: string[] = [];
+  let stage = 0;
+
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const href = String(url);
+    requests.push(href);
+    if (href === '/api/tasks') return json({ tasks: [] });
+    if (href.startsWith('/api/events')) {
+      if (stage === 0) return json({ events: [], unreadCount: 0, latestId: 0, hasMore: false });
+      return json({
+        events: [makeEvent({ id: 1, tone: 'info', message: 'Hoverable toast', messageI18n: undefined })],
+        unreadCount: 1,
+        latestId: 1,
+        hasMore: false,
+      });
+    }
+    return json({});
+  }));
+
+  mountActivity();
+  await waitFor(() => expect(requests).toContain('/api/events?limit=30'));
+
+  stage = 1;
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+  const toast = await screen.findByRole('status');
+  const closeBtn = within(toast).getByRole('button', { name: '关闭通知' });
+
+  await act(async () => {
+    vi.advanceTimersByTime(1_000);
+    fireEvent.mouseEnter(toast);
+    vi.advanceTimersByTime(10_000);
+  });
+  expect(screen.getByRole('status')).toBeTruthy();
+
+  await act(async () => {
+    fireEvent.focus(closeBtn);
+    fireEvent.mouseLeave(toast);
+    vi.advanceTimersByTime(10_000);
+  });
+  expect(screen.getByRole('status')).toBeTruthy();
+
+  await act(async () => {
+    fireEvent.blur(closeBtn);
+    vi.advanceTimersByTime(1_500);
+  });
+  expect(screen.getByRole('status')).toBeTruthy();
+
+  await act(async () => {
+    vi.advanceTimersByTime(2_000);
+  });
+  expect(screen.queryByRole('status')).toBeNull();
 });

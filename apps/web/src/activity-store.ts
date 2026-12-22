@@ -34,6 +34,7 @@ let markInFlightId = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let polling = false;
 let pollingGeneration = 0;
+let listEpoch = 0;
 let inFlight: { generation: number; promise: Promise<void> } | null = null;
 let pendingRefresh = false;
 let pendingFullRefresh = false;
@@ -75,21 +76,23 @@ async function markReadUpTo(targetId: number): Promise<void> {
     const result = await markEventsRead(targetId);
     if (generation !== pollingGeneration) return;
     markedReadId = Math.max(markedReadId, result.lastReadId, targetId);
-    markInFlightId = 0;
+    if (markInFlightId === targetId) markInFlightId = 0;
     unreadCount = result.unreadCount;
     emit();
   } catch {
-    if (generation === pollingGeneration) markInFlightId = 0;
+    if (generation === pollingGeneration && markInFlightId === targetId) markInFlightId = 0;
   }
 }
 
 function deliverNewEvents(fresh: PanelEvent[]): void {
-  if (fresh.length === 0) return;
-  if (isViewingMessages()) {
-    void markReadUpTo(latestId);
-    return;
-  }
+  if (fresh.length === 0 || isViewingMessages()) return;
   for (const listener of newEventListeners) listener(fresh);
+}
+
+function syncReadCursorIfViewing(): void {
+  if (isViewingMessages() && unreadCount > 0 && latestId > 0) {
+    void markReadUpTo(latestId);
+  }
 }
 
 async function applyFullFetch(generation: number, deliveredBefore: PanelEvent[] = []): Promise<boolean> {
@@ -97,6 +100,8 @@ async function applyFullFetch(generation: number, deliveredBefore: PanelEvent[] 
   if (!isActive(generation)) return false;
 
   const prevSeen = seenLatestId;
+  listEpoch += 1;
+  loadingMore = false;
   if (prevSeen === null) {
     events = res.events;
     hasMore = res.hasMore;
@@ -106,9 +111,7 @@ async function applyFullFetch(generation: number, deliveredBefore: PanelEvent[] 
     loadError = '';
     lastSuccessAt = new Date().toISOString();
     hasLoaded = true;
-    if (isViewingMessages() && res.unreadCount > 0 && res.latestId > 0) {
-      void markReadUpTo(res.latestId);
-    }
+    syncReadCursorIfViewing();
     return true;
   }
 
@@ -128,6 +131,7 @@ async function applyFullFetch(generation: number, deliveredBefore: PanelEvent[] 
   lastSuccessAt = new Date().toISOString();
   hasLoaded = true;
   deliverNewEvents(fresh);
+  syncReadCursorIfViewing();
   return true;
 }
 
@@ -143,9 +147,9 @@ async function runIncrementalFetch(generation: number): Promise<boolean> {
     lastRes = res;
     pages += 1;
 
-    // A drop in latestId means previously visible events disappeared (for example, a revoked grant).
+    // A drop in latestId means previously visible events disappeared (for example, a revoked grant); discard this burst so revoked events are not toasted.
     if (res.latestId < latestId) {
-      return applyFullFetch(generation, fresh);
+      return applyFullFetch(generation);
     }
 
     const pageFresh = res.events.filter((event) => event.id > cursor);
@@ -170,6 +174,7 @@ async function runIncrementalFetch(generation: number): Promise<boolean> {
   lastSuccessAt = new Date().toISOString();
   hasLoaded = true;
   deliverNewEvents(fresh);
+  syncReadCursorIfViewing();
   return true;
 }
 
@@ -256,6 +261,7 @@ function start(): void {
 function stop(): void {
   polling = false;
   pollingGeneration += 1;
+  listEpoch += 1;
   inFlight = null;
   pendingRefresh = false;
   pendingFullRefresh = false;
@@ -289,21 +295,22 @@ export function refreshActivityEvents(options?: { full?: boolean }): void {
 export async function loadMoreEvents(): Promise<void> {
   if (loadingMore || !hasMore || events.length === 0) return;
   const generation = pollingGeneration;
+  const epoch = listEpoch;
   const oldestId = events[events.length - 1]!.id;
   loadingMore = true;
   emit();
   try {
     const res = await listEvents({ beforeId: oldestId, limit: PAGE_SIZE });
-    if (generation !== pollingGeneration) return;
+    if (generation !== pollingGeneration || epoch !== listEpoch) return;
     events = mergeDescending(events, res.events);
     hasMore = res.hasMore;
     unreadCount = res.unreadCount;
     latestId = Math.max(latestId, res.latestId);
   } catch (error) {
-    if (generation !== pollingGeneration) return;
+    if (generation !== pollingGeneration || epoch !== listEpoch) return;
     loadError = errorMessage(error);
   } finally {
-    if (generation === pollingGeneration) {
+    if (generation === pollingGeneration && epoch === listEpoch) {
       loadingMore = false;
       emit();
     }

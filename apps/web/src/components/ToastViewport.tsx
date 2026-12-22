@@ -134,7 +134,7 @@ export function ToastViewport() {
             </div>
             <button
               type="button"
-              className="btn btn-icon btn-plain toast-close"
+              className="btn btn-sm btn-icon btn-plain toast-close"
               aria-label={t('activity.toast.close')}
               title={t('action.close')}
               onClick={() => dismissToast(toast.id)}

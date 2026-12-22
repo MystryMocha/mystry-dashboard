@@ -228,6 +228,7 @@ export function TaskCenter() {
               role="tab"
               aria-selected={activeTab === 'tasks'}
               aria-controls={tasksPanelId}
+              tabIndex={activeTab === 'tasks' ? 0 : -1}
               className={`segmented-item${activeTab === 'tasks' ? ' active' : ''}`}
               onClick={() => setTab('tasks')}
             >
@@ -241,6 +242,7 @@ export function TaskCenter() {
               role="tab"
               aria-selected={activeTab === 'events'}
               aria-controls={eventsPanelId}
+              tabIndex={activeTab === 'events' ? 0 : -1}
               className={`segmented-item${activeTab === 'events' ? ' active' : ''}`}
               onClick={() => setTab('events')}
             >
