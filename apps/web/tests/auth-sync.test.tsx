@@ -38,6 +38,7 @@ let needsSetup: boolean;
 let statusOffline: boolean;
 /** The task list each token sees; a token without one waits forever, like a slow first poll. */
 let tasksByToken: Record<string, unknown[]>;
+let eventsByToken: Record<string, unknown[]>;
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status });
@@ -81,6 +82,7 @@ beforeEach(() => {
   needsSetup = false;
   statusOffline = false;
   tasksByToken = { 'token-a': [], 'token-b': [] };
+  eventsByToken = { 'token-a': [], 'token-b': [], 'token-c': [] };
   // Route navigation builds Node's own Request with jsdom's AbortSignal, which Node rejects unless stubbed.
   vi.stubGlobal('Request', class {
     method = 'GET';
@@ -118,6 +120,11 @@ beforeEach(() => {
       const tasks = tasksByToken[token];
       return tasks ? json({ tasks }) : new Promise<Response>(() => {});
     }
+    if (path === '/api/events' || path.startsWith('/api/events?')) {
+      const events = eventsByToken[token] ?? [];
+      return json({ events, unreadCount: events.length, latestId: events.length, hasMore: false });
+    }
+    if (path === '/api/events/read') return json({ lastReadId: 0, unreadCount: 0 });
     if (path.startsWith('/api/system/java-runtimes')) return json({ runtimes: [], installable: [] });
     if (path === '/api/system/java') return json({ available: false });
     if (/^\/api\/cores\/[a-z]+\/versions$/.test(path)) return json({ versions: ['26.3'] });
@@ -295,7 +302,7 @@ test('when another tab signs in as someone else, this tab follows and starts the
   tasksByToken = { 'token-a': [RUNNING_TASK] };
   localStorage.setItem('mystry_token', 'token-a');
   mountApp('/deploy');
-  expect(await screen.findByRole('button', { name: '打开任务中心，1 个任务进行中' })).toBeTruthy();
+  expect(await screen.findByRole('button', { name: '打开活动，1 个任务进行中' })).toBeTruthy();
   const name = await openDeployAndType('my-server');
 
   await otherTab(() => localStorage.setItem('mystry_token', 'token-c'), 'mystry_token');
@@ -304,7 +311,7 @@ test('when another tab signs in as someone else, this tab follows and starts the
   expect(fresh).not.toBe(name);
   expect(fresh.value).not.toBe('my-server');
   // The first account's running task is not shown to the second one.
-  expect(screen.queryByRole('button', { name: '打开任务中心，1 个任务进行中' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '打开活动，1 个任务进行中' })).toBeNull();
   expect(document.querySelector('.toolbar-badge')).toBeNull();
 });
 

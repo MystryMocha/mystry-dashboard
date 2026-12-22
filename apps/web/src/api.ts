@@ -25,6 +25,10 @@ import type {
   AutoRestartSettings,
   DownloadSource,
   DownloadSourceSetting,
+  EventCategory,
+  ListEventsResult,
+  MarkEventsReadInput,
+  MarkEventsReadResult,
   SessionDuration,
   SessionDurationSetting,
   UpdateSessionDurationResult,
@@ -103,6 +107,23 @@ export const UNAUTHORIZED_EVENT = 'mystry:unauthorized';
 /** Account-changed event: auth.tsx listens for it and reads the signed-in user again, since the role or the password state changed on the server. */
 export const FORBIDDEN_EVENT = 'mystry:forbidden';
 
+/** Broadcast after a mutating API call succeeds so the Activity store polls immediately instead of waiting for the next timer tick. */
+export const ACTIVITY_MUTATED_EVENT = 'mystry:activity-mutated';
+
+const MUTATING_METHODS: ReadonlySet<string> = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+function shouldNotifyActivityMutation(path: string, method?: string): boolean {
+  if (!method || !MUTATING_METHODS.has(method.toUpperCase())) return false;
+  const pathname = path.split('?', 1)[0] ?? path;
+  if (pathname.startsWith('/api/events')) return false;
+  if (pathname.startsWith('/api/auth/login') || pathname.startsWith('/api/auth/setup')) return false;
+  if (pathname.endsWith('/console-ticket')) return false;
+  if (pathname.includes('/download-ticket')) return false;
+  if (pathname.startsWith('/api/import/previews') && !pathname.endsWith('/confirm')) return false;
+  if (pathname.startsWith('/api/import/folder-uploads') && !pathname.endsWith('/confirm')) return false;
+  return true;
+}
+
 /** Other 403s (such as server.system.remoteNodeCreationDisabled) are about the request, not the account, so they are matched by key. */
 const ACCOUNT_CHANGED_KEYS: ReadonlySet<ServerMessageKey> = new Set([
   'server.auth.passwordChangeRequired',
@@ -157,6 +178,10 @@ export async function api<T>(
         ? String((data as { error: string }).error)
         : t('request.failed', { status: String(res.status) });
     throw new ApiError(res.status, message, messageI18n);
+  }
+
+  if (shouldNotifyActivityMutation(path, options.method)) {
+    window.dispatchEvent(new CustomEvent(ACTIVITY_MUTATED_EVENT));
   }
 
   return data as T;
@@ -418,6 +443,30 @@ export async function saveBackupSchedule(instanceId: string, input: BackupSchedu
 export async function listTasks() {
   const res = await api<TaskListResult>('/api/tasks');
   return res.tasks;
+}
+
+/** Activity center: lists persistent panel events, newest first by default (ascending when only afterId is given). */
+export async function listEvents(params?: {
+  limit?: number;
+  beforeId?: number;
+  afterId?: number;
+  category?: EventCategory;
+}): Promise<ListEventsResult> {
+  const query = new URLSearchParams();
+  if (params?.limit !== undefined) query.set('limit', String(params.limit));
+  if (params?.beforeId !== undefined) query.set('beforeId', String(params.beforeId));
+  if (params?.afterId !== undefined) query.set('afterId', String(params.afterId));
+  if (params?.category !== undefined) query.set('category', params.category);
+  const suffix = query.toString();
+  return api<ListEventsResult>(`/api/events${suffix ? `?${suffix}` : ''}`);
+}
+
+/** Advances the signed-in user's read cursor monotonically up to lastReadId. */
+export async function markEventsRead(lastReadId: number): Promise<MarkEventsReadResult> {
+  return api<MarkEventsReadResult>('/api/events/read', {
+    method: 'POST',
+    json: { lastReadId } satisfies MarkEventsReadInput,
+  });
 }
 
 /** The Java runtime list and the major versions the panel can install automatically; refresh=true forces a rescan of local install directories. */

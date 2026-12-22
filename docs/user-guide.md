@@ -18,10 +18,10 @@ The panel's default address is `http://127.0.0.1:3000`. It listens on this compu
 
 ## Interface Tour
 
-The interface follows Apple's design style: a **sidebar** on the left and the **main content area** on the right. The button group at the top right holds "Task Center", "Language" and "Appearance". Each page starts with a large title, which collapses into the top toolbar as you scroll down.
+The interface follows Apple's design style: a **sidebar** on the left and the **main content area** on the right. The button group at the top right holds "Activity", "Language" and "Appearance". Each page starts with a large title, which collapses into the top toolbar as you scroll down.
 
 ```
-┌──────────────────────┐             [Task Center][Language][Appearance]
+┌──────────────────────┐                [Activity][Language][Appearance]
 │ Mystry Dashboard     │  Large title                    [Primary action]
 │                      │  Description
 │  [Home]              │  ───────────────────────────────────
@@ -45,14 +45,14 @@ The interface follows Apple's design style: a **sidebar** on the left and the **
 | Import Server | `/import` | Turns an uploaded server folder or zip, or a folder copied into imports, into an instance |
 | Multiplayer | `/multiplayer` | Opens an instance's game port to friends, through your own frp server or a virtual LAN |
 | Panel Settings (the gear at the bottom left) | `/settings` | **This Device**: language and appearance, for this browser only. **Panel**: sign-in duration, download source and Open on Another Device, for every device that signs in. **Instances**: [Restart After a Crash](#restart-after-a-crash), for every instance. **Account**: change the password or sign out. **Users**: add, disable and delete accounts, and reset their passwords; see [Users](#users). **Panel Info**: the version, listening address, data folder, backup folder and config file location, read-only; to change them, edit the config file and restart the panel |
-| Task Center (top right) | — | Slides in from the right with recent deploy and import tasks, and keeps updating after you leave the deploy page until each task completes or fails. The number on the button counts tasks in progress and is hidden when none are running. A task you cancelled shows as "Cancelled" |
+| Activity (top right) | — | Slides in from the right with two tabs: **Tasks** (recent deploy, import, backup and restore progress, updating after you leave the page; cancelled tasks show as "Cancelled") and **Messages** (recent panel actions, finished tasks and instance alerts with **Load More** history and unread counts synced across devices). The button badge shows the number of tasks in progress, or unread messages when no task is running. New events also appear as notifications below the top bar; errors stay until dismissed, and hovering, focusing or switching tabs pauses auto-dismiss |
 | Language (top right) | — | Choose **Auto / English / 简体中文 / 繁體中文**. With Auto, the panel follows your browser language: Traditional Chinese (Taiwan, Hong Kong, Macau) shows 繁體中文, other Chinese shows 简体中文, and every other language shows English. The choice is saved in this browser and can also be changed at the top right of the sign-in page or in Panel Settings |
 | Appearance (top right) | — | Choose the **Auto / Light / Dark** appearance (Auto follows the system). The choice is saved in this browser and can also be changed in Panel Settings |
 | Sign Out (bottom left) | — | Signs this browser out. The Account section in Panel Settings has the same button |
 
 The top of the instance details page has five tabs: **Console / Files / Properties / Backups / Settings**.
 
-At tablet width (1024 pixels and below), the sidebar collapses into "Open navigation menu" at the top left. At phone width (768 pixels and below), a tab bar with **Home / Instances / Deploy / Import / Join** also appears at the bottom, and dialogs become sheets that rise from the bottom. Press Escape or click outside to close menus and the Task Center. Dialogs close with Escape or their own buttons; clicking outside a dialog does nothing, so a stray click does not discard what you entered.
+At tablet width (1024 pixels and below), the sidebar collapses into "Open navigation menu" at the top left. At phone width (768 pixels and below), a tab bar with **Home / Instances / Deploy / Import / Join** also appears at the bottom, and dialogs become sheets that rise from the bottom. Press Escape or click outside to close menus and the Activity drawer. Dialogs close with Escape or their own buttons; clicking outside a dialog does nothing, so a stray click does not discard what you entered.
 
 > On upgrade from an older version, your saved theme is converted automatically: Mystry Dark/Light → Dark/Light + Mystry Pink, Codex → Green, Grok → Graphite.
 

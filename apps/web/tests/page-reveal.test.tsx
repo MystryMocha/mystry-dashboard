@@ -147,6 +147,8 @@ beforeEach(() => {
       : url === '/api/auth/login' ? { token: 'test-only', user }
       : url === '/api/instances' ? []
       : url === '/api/tasks' ? { tasks: [] }
+      : url === '/api/events' || String(url).startsWith('/api/events?') ? { events: [], unreadCount: 0, latestId: 0, hasMore: false }
+      : url === '/api/events/read' ? { lastReadId: 0, unreadCount: 0 }
       : url === '/api/nodes' ? []
       : url === '/api/users' ? [{ ...user, disabled: false, grantCount: 0, createdAt: '2026-11-01T00:00:00.000Z' }]
       : String(url).startsWith('/api/stats/overview') ? {

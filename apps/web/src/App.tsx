@@ -8,6 +8,7 @@ import { LanguageToggle } from './components/LanguageToggle';
 import { PageHeader } from './components/PageHeader';
 import { TaskCenter } from './components/TaskCenter';
 import { ThemeToggle } from './components/ThemeToggle';
+import { ToastViewport } from './components/ToastViewport';
 import { useDocumentTitle } from './hooks/useDocumentTitle';
 import { ToolbarTitleContext } from './hooks/useToolbarTitle';
 import { useRouteFocus } from './hooks/useRouteFocus';
@@ -479,6 +480,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         </nav>
       </div>
       </ToolbarTitleContext.Provider>
+      <ToastViewport />
     </div>
   );
 }
