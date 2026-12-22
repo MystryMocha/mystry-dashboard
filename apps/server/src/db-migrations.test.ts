@@ -849,20 +849,26 @@ test('if the copy cannot be written, nothing is migrated', (t) => {
   assert.ok(!columns(db, 'items').includes('note'));
 });
 
-test('version 8 creates panel_events and user_event_cursors and replays cleanly from version 0', async (t) => {
+test('version 8 creates panel_events and user_event_cursors, upgrades from v7, enforces checks and cascades', async (t) => {
   const s = scratch(t, 'v8-events');
   useDataDir(s);
   const { initDb, getDb, closeDb, PANEL_DB_MIGRATIONS } = await import('./db.js');
+  const v7Db = openWal(s);
+  migrateDatabase(v7Db, PANEL_DB_MIGRATIONS.filter(step => step.version < 8), runnerOptions(s));
+  const now = '2026-12-22T09:00:00.000Z';
+  v7Db.prepare('INSERT INTO users (id, username, password_hash, token_version, created_at, role, must_change_password) VALUES (?, ?, ?, 0, ?, ?, 0)')
+    .run('u-events', 'owner', '$2a$04$hash', now, 'admin');
+  v7Db.close();
+
   initDb();
   const db = getDb();
   assert.equal(pragmaNumber(db, 'user_version'), PANEL_DB_MIGRATIONS.length);
   assert.ok(tableNames(db).includes('panel_events'));
   assert.ok(tableNames(db).includes('user_event_cursors'));
   assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_panel_events_instance'").get());
+  assert.throws(() => db.exec("INSERT INTO panel_events (created_at, category, tone, event_type, min_access, message) VALUES ('x', 'bad', 'info', 'e', 'admin', 'm')"), /CHECK/);
+  assert.throws(() => db.exec("INSERT INTO user_event_cursors (user_id, last_read_event_id, updated_at) VALUES ('u-events', -1, 'x')"), /CHECK/);
 
-  const now = '2026-12-22T09:00:00.000Z';
-  db.prepare('INSERT INTO users (id, username, password_hash, token_version, created_at, role, must_change_password) VALUES (?, ?, ?, 0, ?, ?, 0)')
-    .run('u-events', 'owner', '$2a$04$hash', now, 'admin');
   db.prepare(`INSERT INTO panel_events (
     created_at, category, tone, event_type, actor_user_id, actor_username,
     instance_id, instance_name, min_access, message
@@ -880,4 +886,8 @@ test('version 8 creates panel_events and user_event_cursors and replays cleanly 
   assert.equal(rowCount(replayed, 'panel_events'), 1);
   assert.equal(rowCount(replayed, 'user_event_cursors'), 1);
   assert.equal((replayed.prepare('SELECT last_read_event_id FROM user_event_cursors WHERE user_id = ?').get('u-events') as { last_read_event_id: number }).last_read_event_id, 1);
+
+  replayed.exec("DELETE FROM users WHERE id = 'u-events'");
+  assert.equal(rowCount(replayed, 'user_event_cursors'), 0);
+  assert.equal(rowCount(replayed, 'panel_events'), 1, 'events outlive deleted users');
 });

@@ -498,6 +498,6 @@ export const markEventsReadBodySchema = {
   additionalProperties: false,
   required: ['lastReadId'],
   properties: {
-    lastReadId: { type: 'integer', minimum: 0 },
+    lastReadId: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
   },
 } as const;

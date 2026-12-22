@@ -196,25 +196,76 @@ test('panel events enforce grant visibility, redaction, monotonic cursors, snaps
   const revokedFeed = await listEvents(manager.token, '?limit=50');
   assert.ok(!revokedFeed.events.some((ev) => ev.id === viewCrashId));
 
-  // Monotonic read cursor and unreadCount (re-fetch latest after the two setGrants events above).
+  // Leading slashes in file paths are normalized so admins and members see the same relative path.
+  const leadingSlashWrite = await call(owner.token, 'PUT', `/api/instances/${alpha.id}/files/content`, {
+    path: '/plugins/note.txt',
+    content: 'hi',
+  });
+  assert.equal(leadingSlashWrite.statusCode, 200, leadingSlashWrite.body);
+
+  // Monotonic read cursor clamping and unreadCount (re-fetch latest after the two setGrants and file write events above).
   const beforeRead = await listEvents(owner.token, '?limit=50');
+  const adminSlashEvent = beforeRead.events.find((ev) => ev.eventType === 'file.saved' && ev.message.includes('note.txt'));
+  assert.equal(adminSlashEvent?.message, 'Saved file plugins/note.txt.');
   assert.equal(beforeRead.unreadCount, beforeRead.events.length);
   assert.ok(beforeRead.latestId > adminFeed.latestId);
-  const readRes = await call(owner.token, 'POST', '/api/events/read', { lastReadId: beforeRead.latestId });
-  assert.equal(readRes.statusCode, 200, readRes.body);
-  assert.deepEqual(readRes.json<MarkEventsReadResult>(), { lastReadId: beforeRead.latestId, unreadCount: 0 });
+  const clampedFuture = await call(owner.token, 'POST', '/api/events/read', { lastReadId: 999_999_999 });
+  assert.equal(clampedFuture.statusCode, 200, clampedFuture.body);
+  assert.deepEqual(clampedFuture.json<MarkEventsReadResult>(), { lastReadId: beforeRead.latestId, unreadCount: 0 });
+  const oversized = await call(owner.token, 'POST', '/api/events/read', { lastReadId: Number.MAX_SAFE_INTEGER + 1 });
+  assert.equal(oversized.statusCode, 400, oversized.body);
   const backwards = await call(owner.token, 'POST', '/api/events/read', { lastReadId: 1 });
   assert.equal(backwards.statusCode, 200, backwards.body);
   assert.deepEqual(backwards.json<MarkEventsReadResult>(), { lastReadId: beforeRead.latestId, unreadCount: 0 });
 
-  // Category filter and beforeId/afterId pagination.
-  const page1 = await listEvents(owner.token, '?limit=2&category=system');
-  assert.equal(page1.events.length, 2);
-  assert.equal(page1.hasMore, false);
+  // No-op grant replacement does not emit a duplicate user.grantsUpdated event.
+  const grantsCountBefore = beforeRead.events.filter((ev) => ev.eventType === 'user.grantsUpdated').length;
+  await setGrants(viewer.user.id, [{ instanceId: alpha.id, level: 'view' }]);
+  const afterNoOpGrants = await listEvents(owner.token, '?limit=50');
+  assert.equal(afterNoOpGrants.events.filter((ev) => ev.eventType === 'user.grantsUpdated').length, grantsCountBefore);
+
+  // Member read cursor clamps to the newest event visible to that member, not hidden admin events.
+  const viewerVisible = await listEvents(viewer.token, '?limit=50');
+  const viewerRead = await call(viewer.token, 'POST', '/api/events/read', { lastReadId: beforeRead.latestId + 100 });
+  assert.equal(viewerRead.statusCode, 200, viewerRead.body);
+  assert.deepEqual(viewerRead.json<MarkEventsReadResult>(), { lastReadId: viewerVisible.latestId, unreadCount: 0 });
+
+  // Category filter, hasMore, beforeId descending pagination and afterId ascending polling.
+  const page1 = await listEvents(owner.token, '?limit=1&category=system');
+  assert.equal(page1.events.length, 1);
+  assert.equal(page1.hasMore, true);
   const page2 = await listEvents(owner.token, `?limit=2&beforeId=${page1.events[0]!.id}&category=system`);
   assert.equal(page2.events.length, 1);
-  const newer = await listEvents(owner.token, `?afterId=${page1.events[1]!.id}&category=system`);
+  assert.equal(page2.hasMore, false);
+  const newer = await listEvents(owner.token, `?afterId=${page2.events[0]!.id}&limit=1&category=system`);
   assert.deepEqual(newer.events.map((ev) => ev.id), [page1.events[0]!.id]);
+  const allAfterFirst = await listEvents(owner.token, `?afterId=${0}&limit=2&category=system`);
+  assert.equal(allAfterFirst.hasMore, false);
+  assert.ok(allAfterFirst.events[0]!.id < allAfterFirst.events[1]!.id);
+
+  // Process lifecycle listener records instance.crashed vs instance.startFailed based on exitedAfterReady.
+  const { EventEmitter } = await import('node:events');
+  const { attachProcessEventLifecycle, detachProcessEventLifecycle } = await import('../services/event-service.js');
+  const emitter = Object.assign(new EventEmitter(), {
+    ready: false,
+    exitedAfterReady() { return this.ready; },
+  });
+  attachProcessEventLifecycle(emitter);
+  try {
+    emitter.ready = false;
+    emitter.emit('status', alpha.id, 'crashed');
+    emitter.ready = true;
+    emitter.emit('status', alpha.id, 'crashed');
+  } finally {
+    detachProcessEventLifecycle(emitter);
+  }
+  const lifecycleFeed = await listEvents(owner.token, '?limit=50&category=system');
+  assert.ok(lifecycleFeed.events.some((ev) => ev.eventType === 'instance.startFailed' && ev.instanceId === alpha.id));
+  assert.ok(lifecycleFeed.events.some((ev) => ev.eventType === 'instance.crashed' && ev.instanceId === alpha.id));
+
+  // Missing user on PUT /api/users/:id/grants returns 404.
+  const missingUserGrants = await call(owner.token, 'PUT', '/api/users/no-such-user/grants', { grants: [] });
+  assert.equal(missingUserGrants.statusCode, 404, missingUserGrants.body);
 
   // Snapshots survive deleting the actor and the instance.
   await setGrants(manager.user.id, [{ instanceId: beta.id, level: 'manage' }]);

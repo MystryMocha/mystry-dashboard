@@ -226,8 +226,10 @@ export function listPanelEvents(account: AccountRef, options: ListPanelEventsOpt
     conditions.push('category = ?');
     params.push(options.category);
   }
+  // Incremental afterId-only polling walks forward (ASC) so a full page never skips older unseen events.
+  const order = options.afterId !== undefined && options.beforeId === undefined ? 'ASC' : 'DESC';
   const rows = getDb()
-    .prepare(`SELECT * FROM panel_events WHERE ${conditions.join(' AND ')} ORDER BY id DESC LIMIT ?`)
+    .prepare(`SELECT * FROM panel_events WHERE ${conditions.join(' AND ')} ORDER BY id ${order} LIMIT ?`)
     .all(...params, limit + 1) as PanelEventRow[];
   const hasMore = rows.length > limit;
   const pageRows = hasMore ? rows.slice(0, limit) : rows;
@@ -242,7 +244,9 @@ export function listPanelEvents(account: AccountRef, options: ListPanelEventsOpt
 }
 
 export function markPanelEventsRead(account: AccountRef, lastReadId: number): MarkEventsReadResult {
-  const safeId = Math.max(0, Math.floor(lastReadId));
+  // Clamp to the newest event visible to this account so a bad or future cursor can never hide later events.
+  const { latestId } = visibleSummary(account, 0);
+  const safeId = Math.min(Math.max(0, Math.floor(lastReadId)), latestId);
   const now = nowIso();
   const stored = getDb()
     .prepare(

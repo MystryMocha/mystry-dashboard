@@ -9,7 +9,6 @@ import {
 } from '@mystry/shared';
 import { getDb, type BackupScheduleRow } from '../db.js';
 import { errorMessage, PanelError, toPanelMessage } from '../utils/errors.js';
-import { recordPanelEvent } from './event-service.js';
 import { getBackup, requireManagedInstance, startScheduledBackupTask } from './backup-service.js';
 import { processManager } from './process-manager.js';
 import { isTaskCapacityError, isTaskQueueIdle, isTaskShuttingDownError } from './task-service.js';
@@ -223,15 +222,6 @@ function recordFailure(instanceId: string, slot: string, error: unknown, at: Dat
        WHERE instance_id = ?`,
     )
     .run(slot, at.toISOString(), errorMessage(error), message ? JSON.stringify(message) : null, instanceId);
-  recordPanelEvent({
-    category: 'system',
-    tone: 'danger',
-    eventType: 'backup.scheduleFailed',
-    instance: { id: instanceId },
-    minAccess: 'operate',
-    message: { key: 'server.events.backup.scheduleFailed' },
-    error: message ?? errorMessage(error),
-  });
 }
 
 /**

@@ -559,7 +559,7 @@ function createPanelEventsTables(db: DatabaseSync): void {
 
     CREATE TABLE IF NOT EXISTS user_event_cursors (
       user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-      last_read_event_id INTEGER NOT NULL DEFAULT 0,
+      last_read_event_id INTEGER NOT NULL DEFAULT 0 CHECK (last_read_event_id >= 0),
       updated_at TEXT NOT NULL
     );
   `);

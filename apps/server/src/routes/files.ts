@@ -130,6 +130,12 @@ export function cancelDownloadTicketRoute(
 /** Every route here is the file manager's, which can change what the server runs. */
 const filesAccess = { access: { instance: 'files' } } as const;
 
+/** Normalizes a validated relative path so events match for admins and members without leading slashes. */
+function canonicalRelativePath(raw: string): string {
+  const normalized = path.posix.normalize(raw.replace(/\\/g, '/').replace(/^\/+/, ''));
+  return normalized === '.' ? '' : normalized;
+}
+
 export async function fileRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string }; Querystring: { path?: string } }>(
     '/api/instances/:id/files',
@@ -181,7 +187,10 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
           actor: req.account!,
           instance: { id: instance.id, name: instance.name },
           minAccess: 'manage',
-          message: { key: created ? 'server.events.file.createdFile' : 'server.events.file.saved', params: { path: req.body.path } },
+          message: {
+            key: created ? 'server.events.file.createdFile' : 'server.events.file.saved',
+            params: { path: canonicalRelativePath(req.body.path) },
+          },
         });
         return { ok: true };
       } catch (err) {
@@ -204,7 +213,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
           actor: req.account!,
           instance: { id: req.params.id },
           minAccess: 'manage',
-          message: { key: 'server.events.file.deleted', params: { path: req.query.path } },
+          message: { key: 'server.events.file.deleted', params: { path: canonicalRelativePath(req.query.path) } },
         });
         return { ok: true };
       } catch (err) {
@@ -227,7 +236,7 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
           actor: req.account!,
           instance: { id: req.params.id },
           minAccess: 'manage',
-          message: { key: 'server.events.file.createdFolder', params: { path: req.body.path } },
+          message: { key: 'server.events.file.createdFolder', params: { path: canonicalRelativePath(req.body.path) } },
         });
         return { ok: true };
       } catch (err) {
@@ -250,7 +259,10 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
           actor: req.account!,
           instance: { id: req.params.id },
           minAccess: 'manage',
-          message: { key: 'server.events.file.renamed', params: { from: req.body.from, to: req.body.to } },
+          message: {
+            key: 'server.events.file.renamed',
+            params: { from: canonicalRelativePath(req.body.from), to: canonicalRelativePath(req.body.to) },
+          },
         });
         return { ok: true };
       } catch (err) {

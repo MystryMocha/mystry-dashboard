@@ -24,6 +24,7 @@ import {
   updateUser,
 } from '../services/auth-service.js';
 import { recordPanelEvent } from '../services/event-service.js';
+import { PanelError } from '../utils/errors.js';
 
 /** Account management, administrators only. Every PanelError the service throws carries its status for the global handler. */
 export async function userRoutes(app: FastifyInstance): Promise<void> {
@@ -125,17 +126,22 @@ export async function userRoutes(app: FastifyInstance): Promise<void> {
     { schema: { body: setUserGrantsBodySchema } },
     async (req): Promise<InstanceGrant[]> => {
       assertOtherAccount(req.user.id, req.params.id);
-      assertAccountExists(req.params.id);
       const target = getUserSummary(req.params.id);
+      if (!target) throw new PanelError('server.users.notFound', undefined, { statusCode: 404 });
+      const before = listUserGrants(req.params.id);
       const grants = replaceUserGrants(req.params.id, req.body.grants);
-      recordPanelEvent({
-        category: 'action',
-        tone: 'info',
-        eventType: 'user.grantsUpdated',
-        actor: req.account!,
-        minAccess: 'admin',
-        message: { key: 'server.events.user.grantsUpdated', params: { username: target?.username ?? req.params.id } },
-      });
+      const changed = before.length !== grants.length
+        || before.some((grant, index) => grant.instanceId !== grants[index]?.instanceId || grant.level !== grants[index]?.level);
+      if (changed) {
+        recordPanelEvent({
+          category: 'action',
+          tone: 'info',
+          eventType: 'user.grantsUpdated',
+          actor: req.account!,
+          minAccess: 'admin',
+          message: { key: 'server.events.user.grantsUpdated', params: { username: target.username } },
+        });
+      }
       return grants;
     },
   );

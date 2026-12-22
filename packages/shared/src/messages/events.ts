@@ -23,7 +23,6 @@ export const EVENTS_MESSAGES = {
   'server.events.instance.autoRestartScheduled': 'Automatic restart scheduled (attempt {attempt} of {max}).',
   'server.events.instance.autoRestartFailed': 'Automatic restart failed (attempt {attempt} of {max}).',
   'server.events.instance.autoRestartGaveUp': 'Automatic restart stopped after {max} attempts.',
-  'server.events.backup.scheduleFailed': 'Scheduled backup failed.',
   'server.events.user.created': 'Created account {username}.',
   'server.events.user.promotedAdmin': 'Set {username} as administrator.',
   'server.events.user.demotedMember': 'Set {username} as member.',

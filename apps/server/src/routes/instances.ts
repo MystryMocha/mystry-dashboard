@@ -162,8 +162,6 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
     const existing = getInstanceRow(req.params.id);
     try {
       await deleteInstance(req.params.id);
-      await removeInstanceFrp(req.params.id);
-      await removeInstanceLan(req.params.id);
     } catch (err) {
       return sendRouteError(reply, err);
     }
@@ -176,6 +174,12 @@ export async function instanceRoutes(app: FastifyInstance): Promise<void> {
       minAccess: 'admin',
       message: { key: 'server.events.instance.deleted', params: { name: existing?.name ?? req.params.id } },
     });
+    try {
+      await removeInstanceFrp(req.params.id);
+      await removeInstanceLan(req.params.id);
+    } catch (err) {
+      return sendRouteError(reply, err);
+    }
     // Once an instance is deleted its backups can no longer be found in the UI, so they are deleted with it by default; with keepBackups=1 they stay in BACKUP_DIR for the user to handle.
     if (req.query.keepBackups !== '1') {
       try {

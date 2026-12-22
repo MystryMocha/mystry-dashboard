@@ -174,7 +174,7 @@ X-Setup-Token: <SETUP_TOKEN>
 
 - `GET /api/instances`：只含有授权的实例。
 - `GET /api/tasks` 与 `GET /api/tasks/:id`：只含成员当前持有 `operate` 及以上档位的实例上的任务，不论由谁发起。不属于任何实例的任务（部署、导入、Java 安装）只给管理员。其他任务返回 404（`server.tasks.notFound`），与不存在的 ID 相同。
-- `GET /api/events` 与 `POST /api/events/read`：按成员当前授权实时过滤。成员仅可见本人账号事件（`self`），以及已授权实例上达到对应档位（`view`、`operate` 或 `manage`）的事件。管理员专属事件不可见，收回或降级授权后对应历史事件立即隐藏。返回给成员的 `message` 与 `error` 中的本机绝对路径会缩减为末段名称。
+- `GET /api/events`：按成员当前授权实时过滤。成员仅可见本人账号事件（`self`），以及已授权实例上达到对应档位（`view`、`operate` 或 `manage`）的事件。管理员专属事件不可见，收回或降级授权后对应历史事件立即隐藏。返回给成员的 `message` 与 `error` 中的本机绝对路径会缩减为末段名称。`POST /api/events/read` 仅把当前账号的游标推进到其当前可见的最新事件。
 - `GET /api/system/metrics`：`instances` 只含有授权的实例。
 - `GET /api/stats/overview`：`runs` 与实例曲线只统计有授权的实例；整机曲线、`host` 与 `diskBreakdown` 仍是整台机器。
 - `GET /api/system/java` 与 `GET /api/system/java-runtimes`：对至少一个实例有 `manage` 的成员可以调用，用于选择运行时。`path` 为 `null`，`?refresh=1` 只限管理员。
@@ -427,8 +427,8 @@ Authorization: Bearer <token>
 | DELETE | `/api/import/folder-uploads/:id` | 取消上传并删除临时文件夹 |
 | GET | `/api/tasks/:id` | 查询任务进度 `TaskInfo` |
 | GET | `/api/tasks` | 任务中心列表，按创建时间倒序返回最近 50 条 `{ tasks: TaskInfo[] }`。成员只看到部分任务，见 [实例授权](#实例授权) |
-| GET | `/api/events` | 持久化活动事件列表 `{ events: PanelEvent[], unreadCount, latestId, hasMore }`，按 ID 倒序返回。可选查询参数：`limit`（1–100，默认 30）、`beforeId`、`afterId`、`category`（`action` \| `task` \| `system`）。保留最新 1000 条。成员按授权过滤，见 [实例授权](#实例授权) |
-| POST | `/api/events/read` | 推进当前账号的单调已读游标，请求体 `{ lastReadId }`，返回 `{ lastReadId, unreadCount }` |
+| GET | `/api/events` | 持久化活动事件列表 `{ events: PanelEvent[], unreadCount, latestId, hasMore }`。默认按 ID 倒序；仅传 `afterId`（不传 `beforeId`）时按 ID 升序，确保增量拉取不会跳过较早的新事件。可选查询参数：`limit`（1–100，默认 30）、`beforeId`、`afterId`、`category`（`action` \| `task` \| `system`）。保留最新 1000 条。成员按授权过滤，见 [实例授权](#实例授权) |
+| POST | `/api/events/read` | 推进当前账号的单调已读游标，请求体 `{ lastReadId }`（上限钳制为当前用户可见的最新事件 ID），返回 `{ lastReadId, unreadCount }` |
 
 部署与导入始终将内容写入新实例的 `DATA_DIR/instances/<id>`，不接受自定义目录或 Java 可执行文件路径。实例默认使用 PATH 中的 `java` 启动，也可通过 `javaRuntimeId` 绑定注册表中当前可用的运行时；部署请求中的绑定同样用于 Forge/NeoForge 安装器。Paper 的 `build`、Fabric / Forge / NeoForge 的 `loaderVersion` 等版本字段留空时取最新稳定版；填写的版本不存在时任务失败，不会改用其他版本。
 

@@ -436,10 +436,11 @@ async function executeTask(item: QueuedTask, controller: AbortController): Promi
       const error: TaskText = timedOut
         ? { key: 'server.tasks.timeout' }
         : cancelledByUser ? { key: 'server.tasks.cancelledByUser' } : failureText(failure);
-      const outcome = cancelledByUser && !timedOut ? 'cancelled' : 'failed';
-      const message: TaskText = { key: outcome === 'cancelled' ? 'server.tasks.cancelled' : 'server.tasks.failed' };
+      const abortedByShutdown = !timedOut && !cancelledByUser && failure instanceof PanelError && failure.messageKey === 'server.tasks.aborted';
+      const outcome = (cancelledByUser && !timedOut) || abortedByShutdown ? 'cancelled' : 'failed';
+      const message: TaskText = { key: cancelledByUser && !timedOut ? 'server.tasks.cancelled' : 'server.tasks.failed' };
       updateTask(item.task.id, { status: 'failed', message, error }, { phase: 'failed' });
-      recordTaskSettledEvent(item.task.type, outcome, item.instanceId, null, error);
+      recordTaskSettledEvent(item.task.type, outcome, item.instanceId, null, outcome === 'failed' ? error : null);
       return;
     }
 
@@ -529,6 +530,7 @@ export async function shutdownTasks(): Promise<void> {
         message: { key: 'server.tasks.cancelled' },
         error: { key: 'server.tasks.cancelledByShutdown' },
       }, { phase: 'failed' });
+      recordTaskSettledEvent(item.task.type, 'cancelled', item.instanceId);
     } catch (persistError) {
       // Shutdown must continue to stop running servers even when the database cannot be written.
       console.error(`关闭面板时更新排队任务 ${item.task.id} 状态失败`, persistError);

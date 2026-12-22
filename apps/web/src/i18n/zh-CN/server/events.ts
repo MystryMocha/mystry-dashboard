@@ -25,7 +25,6 @@ export default {
   'server.events.instance.autoRestartScheduled': '已安排自动重启（第 {attempt} / {max} 次）',
   'server.events.instance.autoRestartFailed': '自动重启失败（第 {attempt} / {max} 次）',
   'server.events.instance.autoRestartGaveUp': '连续自动重启 {max} 次后已停止',
-  'server.events.backup.scheduleFailed': '定时备份失败',
   'server.events.user.created': '已创建账号 {username}',
   'server.events.user.promotedAdmin': '已将 {username} 设为管理员',
   'server.events.user.demotedMember': '已将 {username} 设为成员',
@@ -56,7 +55,7 @@ export default {
   'server.events.settings.autoRestartUpdated': '已更新自动重启设置',
   'server.events.settings.remoteAccessUpdated': '已更新远程访问设置',
   'server.events.settings.certificateRenewed': '已更新 HTTPS 证书',
-  'server.events.settings.panelNetworkUpdated': '已更新面板组网设置',
-  'server.events.settings.panelNetworkSecretReset': '已重置面板组网密钥',
+  'server.events.settings.panelNetworkUpdated': '已更新面板网络设置',
+  'server.events.settings.panelNetworkSecretReset': '已重置面板网络密钥',
   'server.events.settings.publicHostUpdated': '已更新公网地址',
 } satisfies Record<keyof typeof EVENTS_MESSAGES, string>;
