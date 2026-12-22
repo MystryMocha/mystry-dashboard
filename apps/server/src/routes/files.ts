@@ -23,6 +23,7 @@ import {
 import { cancelReservedDownloadTicket, getDownloadTicketStatus } from '../services/download-ticket-service.js';
 import { reserveDownload, streamDownload } from '../services/file-download-service.js';
 import { changeInstanceFiles, deleteInstancePath } from '../services/instance-file-changes.js';
+import { recordPanelEvent } from '../services/event-service.js';
 import { getInstance } from '../services/instance-service.js';
 import { processManager } from '../services/process-manager.js';
 import {
@@ -129,6 +130,12 @@ export function cancelDownloadTicketRoute(
 /** Every route here is the file manager's, which can change what the server runs. */
 const filesAccess = { access: { instance: 'files' } } as const;
 
+/** Normalizes a validated relative path so events match for admins and members without leading slashes. */
+function canonicalRelativePath(raw: string): string {
+  const normalized = path.posix.normalize(raw.replace(/\\/g, '/').replace(/^\/+/, ''));
+  return normalized === '.' ? '' : normalized;
+}
+
 export async function fileRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string }; Querystring: { path?: string } }>(
     '/api/instances/:id/files',
@@ -164,13 +171,27 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
     { attachValidation: true, bodyLimit: textContentBodyLimit, schema: { body: textContentBodySchema }, config: filesAccess },
     async (req, reply) => {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.textBody');
-      if (!getInstance(req.params.id)) return reply.code(404).send(panelErrorBody('server.files.instanceNotFound'));
+      const instance = getInstance(req.params.id);
+      if (!instance) return reply.code(404).send(panelErrorBody('server.files.instanceNotFound'));
       try {
         await changeInstanceFiles(req.params.id, () =>
           writeTextFile(req.params.id, req.body.path, req.body.content, {
             onConflict: req.body.onConflict,
             serverPids: serverPids(req.params.id),
           }));
+        const created = req.body.onConflict === 'fail';
+        recordPanelEvent({
+          category: 'action',
+          tone: 'success',
+          eventType: created ? 'file.createdFile' : 'file.saved',
+          actor: req.account!,
+          instance: { id: instance.id, name: instance.name },
+          minAccess: 'manage',
+          message: {
+            key: created ? 'server.events.file.createdFile' : 'server.events.file.saved',
+            params: { path: canonicalRelativePath(req.body.path) },
+          },
+        });
         return { ok: true };
       } catch (err) {
         return sendRouteError(reply, err);
@@ -185,6 +206,15 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.path');
       try {
         await deleteInstancePath(req.params.id, req.query.path);
+        recordPanelEvent({
+          category: 'action',
+          tone: 'info',
+          eventType: 'file.deleted',
+          actor: req.account!,
+          instance: { id: req.params.id },
+          minAccess: 'manage',
+          message: { key: 'server.events.file.deleted', params: { path: canonicalRelativePath(req.query.path) } },
+        });
         return { ok: true };
       } catch (err) {
         return sendRouteError(reply, err);
@@ -199,6 +229,15 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.dirBody');
       try {
         await changeInstanceFiles(req.params.id, () => mkdirPath(req.params.id, req.body.path));
+        recordPanelEvent({
+          category: 'action',
+          tone: 'success',
+          eventType: 'file.createdFolder',
+          actor: req.account!,
+          instance: { id: req.params.id },
+          minAccess: 'manage',
+          message: { key: 'server.events.file.createdFolder', params: { path: canonicalRelativePath(req.body.path) } },
+        });
         return { ok: true };
       } catch (err) {
         return sendRouteError(reply, err);
@@ -213,6 +252,18 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.renameBody');
       try {
         await changeInstanceFiles(req.params.id, () => renamePath(req.params.id, req.body.from, req.body.to));
+        recordPanelEvent({
+          category: 'action',
+          tone: 'success',
+          eventType: 'file.renamed',
+          actor: req.account!,
+          instance: { id: req.params.id },
+          minAccess: 'manage',
+          message: {
+            key: 'server.events.file.renamed',
+            params: { from: canonicalRelativePath(req.body.from), to: canonicalRelativePath(req.body.to) },
+          },
+        });
         return { ok: true };
       } catch (err) {
         return sendRouteError(reply, err);
@@ -281,7 +332,8 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
     { attachValidation: true, schema: { querystring: optionalPathQuerySchema }, config: filesAccess },
     async (req, reply) => {
       if (req.validationError) return validationMessage(reply, 'server.files.validation.dirPath');
-      if (!getInstance(req.params.id)) return reply.code(404).send(panelErrorBody('server.files.instanceNotFound'));
+      const instance = getInstance(req.params.id);
+      if (!instance) return reply.code(404).send(panelErrorBody('server.files.instanceNotFound'));
       try {
         const saved = await changeInstanceFiles(req.params.id, async (assertNotRestoring) => {
           switchToStreamingUploadTimeout(req, reply);
@@ -299,6 +351,15 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
               },
             },
           );
+        });
+        recordPanelEvent({
+          category: 'action',
+          tone: 'success',
+          eventType: 'file.uploaded',
+          actor: req.account!,
+          instance: { id: instance.id, name: instance.name },
+          minAccess: 'manage',
+          message: { key: 'server.events.file.uploaded', params: { path: saved } },
         });
         return { path: saved };
       } catch (err) {
@@ -334,6 +395,15 @@ export async function fileRoutes(app: FastifyInstance): Promise<void> {
             throw new PanelError('server.files.serverProperties.tooLarge', { limit: maxTextFileBytes });
           }
           writeServerProperties(req.params.id, req.body, instance.mcVersion);
+        });
+        recordPanelEvent({
+          category: 'action',
+          tone: 'success',
+          eventType: 'config.saved',
+          actor: req.account!,
+          instance: { id: instance.id, name: instance.name },
+          minAccess: 'manage',
+          message: { key: 'server.events.config.saved' },
         });
         return { ok: true };
       } catch (err) {

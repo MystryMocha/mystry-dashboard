@@ -3,6 +3,7 @@ import commonMessages from './server/common';
 import authMessages from './server/auth';
 import filesMessages from './server/files';
 import deployMessages from './server/deploy';
+import eventsMessages from './server/events';
 import importsMessages from './server/imports';
 import instanceMessages from './server/instance';
 import systemMessages from './server/system';
@@ -20,6 +21,7 @@ export default {
   ...authMessages,
   ...filesMessages,
   ...deployMessages,
+  ...eventsMessages,
   ...importsMessages,
   ...instanceMessages,
   ...systemMessages,

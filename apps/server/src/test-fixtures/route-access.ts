@@ -79,6 +79,8 @@ export const OTHER_OPEN_ROUTES: ReadonlyMap<string, unknown> = new Map<string, u
   ['GET /api/instances', 'signedIn'],
   ['GET /api/tasks', 'signedIn'],
   ['GET /api/tasks/:id', 'signedIn'],
+  ['GET /api/events', 'signedIn'],
+  ['POST /api/events/read', 'signedIn'],
   ['GET /api/stats/overview', 'signedIn'],
   ['GET /api/system/metrics', 'signedIn'],
   ['GET /api/system/java', { anyInstance: 'settings' }],

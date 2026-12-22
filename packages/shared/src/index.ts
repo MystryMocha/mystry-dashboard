@@ -48,6 +48,16 @@ export { FRP_CLIENT_VERSION, FRP_TRANSPORTS, TUNNEL_MODES, TUNNEL_STATUSES } fro
 export type { AutoRestartSettings, InstanceAutoRestartState } from './auto-restart.js';
 export { AUTO_RESTART_DEFAULTS, AUTO_RESTART_LIMITS } from './auto-restart.js';
 export type {
+  EventCategory,
+  EventMinAccess,
+  EventTone,
+  ListEventsResult,
+  MarkEventsReadInput,
+  MarkEventsReadResult,
+  PanelEvent,
+} from './events.js';
+export { EVENT_CATEGORIES, EVENT_MIN_ACCESS_LEVELS, EVENT_TONES } from './events.js';
+export type {
   InstanceAccess,
   InstanceAccessLevel,
   InstanceGrant,
@@ -816,6 +826,9 @@ export {
   updateAccessModeBodySchema,
   updatePanelNetworkBodySchema,
   updatePublicHostBodySchema,
+  EVENT_CATEGORY_ENUM,
+  listEventsQuerySchema,
+  markEventsReadBodySchema,
 } from './schemas.js';
 
 export type {

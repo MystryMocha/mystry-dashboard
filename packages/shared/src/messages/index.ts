@@ -7,6 +7,7 @@ import { AUTH_MESSAGES } from './auth.js';
 import { BACKUPS_MESSAGES } from './backups.js';
 import { COMMON_MESSAGES } from './common.js';
 import { DEPLOY_MESSAGES } from './deploy.js';
+import { EVENTS_MESSAGES } from './events.js';
 import { FILES_MESSAGES } from './files.js';
 import { IMPORTS_MESSAGES } from './imports.js';
 import { INSTANCE_MESSAGES } from './instance.js';
@@ -23,6 +24,7 @@ export {
   BACKUPS_MESSAGES,
   COMMON_MESSAGES,
   DEPLOY_MESSAGES,
+  EVENTS_MESSAGES,
   FILES_MESSAGES,
   IMPORTS_MESSAGES,
   INSTANCE_MESSAGES,
@@ -40,6 +42,7 @@ export const SERVER_MESSAGES = {
   ...AUTH_MESSAGES,
   ...FILES_MESSAGES,
   ...DEPLOY_MESSAGES,
+  ...EVENTS_MESSAGES,
   ...IMPORTS_MESSAGES,
   ...INSTANCE_MESSAGES,
   ...SYSTEM_MESSAGES,

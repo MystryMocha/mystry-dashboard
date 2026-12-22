@@ -136,7 +136,7 @@ test('v7 adds instance grants that go with their account or instance, and a repl
     INSERT INTO tasks (id, type, status, created_at, updated_at) VALUES ('earlier', 'backup', 'completed', '2026-01-01', '2026-01-01');
   `);
   migrateDatabase(db, PANEL_DB_MIGRATIONS, runnerOptions(s));
-  assert.equal(pragmaNumber(db, 'user_version'), 7);
+  assert.equal(pragmaNumber(db, 'user_version'), PANEL_DB_MIGRATIONS.length);
   assert.deepEqual({ ...db.prepare("SELECT instance_id FROM tasks WHERE id = 'earlier'").get() }, { instance_id: null });
 
   const grant = db.prepare("INSERT INTO instance_grants (user_id, instance_id, level, created_at, updated_at) VALUES (?, ?, ?, '2026', '2026')");
@@ -155,7 +155,7 @@ test('v7 adds instance grants that go with their account or instance, and a repl
   db.exec('PRAGMA user_version = 0');
   migrateDatabase(db, PANEL_DB_MIGRATIONS, runnerOptions(s));
   migrateDatabase(db, PANEL_DB_MIGRATIONS, runnerOptions(s));
-  assert.equal(pragmaNumber(db, 'user_version'), 7);
+  assert.equal(pragmaNumber(db, 'user_version'), PANEL_DB_MIGRATIONS.length);
   assert.deepEqual(grants(), expected);
   db.exec("DELETE FROM users WHERE id = 'member'");
   assert.deepEqual(grants(), []);
@@ -847,4 +847,47 @@ test('if the copy cannot be written, nothing is migrated', (t) => {
   assert.throws(() => migrateDatabase(db, [items, addNote], runnerOptions(s)), /^Error: 迁移前备份数据库失败，未做任何结构变更，拒绝启动：/);
   assert.equal(pragmaNumber(db, 'user_version'), 1);
   assert.ok(!columns(db, 'items').includes('note'));
+});
+
+test('version 8 creates panel_events and user_event_cursors, upgrades from v7, enforces checks and cascades', async (t) => {
+  const s = scratch(t, 'v8-events');
+  useDataDir(s);
+  const { initDb, getDb, closeDb, PANEL_DB_MIGRATIONS } = await import('./db.js');
+  const v7Db = openWal(s);
+  migrateDatabase(v7Db, PANEL_DB_MIGRATIONS.filter(step => step.version < 8), runnerOptions(s));
+  const now = '2026-12-22T09:00:00.000Z';
+  v7Db.prepare('INSERT INTO users (id, username, password_hash, token_version, created_at, role, must_change_password) VALUES (?, ?, ?, 0, ?, ?, 0)')
+    .run('u-events', 'owner', '$2a$04$hash', now, 'admin');
+  v7Db.close();
+
+  initDb();
+  const db = getDb();
+  assert.equal(pragmaNumber(db, 'user_version'), PANEL_DB_MIGRATIONS.length);
+  assert.ok(tableNames(db).includes('panel_events'));
+  assert.ok(tableNames(db).includes('user_event_cursors'));
+  assert.ok(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'idx_panel_events_instance'").get());
+  assert.throws(() => db.exec("INSERT INTO panel_events (created_at, category, tone, event_type, min_access, message) VALUES ('x', 'bad', 'info', 'e', 'admin', 'm')"), /CHECK/);
+  assert.throws(() => db.exec("INSERT INTO user_event_cursors (user_id, last_read_event_id, updated_at) VALUES ('u-events', -1, 'x')"), /CHECK/);
+
+  db.prepare(`INSERT INTO panel_events (
+    created_at, category, tone, event_type, actor_user_id, actor_username,
+    instance_id, instance_name, min_access, message
+  ) VALUES (?, 'action', 'success', 'user.created', 'u-events', 'owner', NULL, NULL, 'admin', 'Created account.')`).run(now);
+  db.prepare('INSERT INTO user_event_cursors (user_id, last_read_event_id, updated_at) VALUES (?, ?, ?)').run('u-events', 1, now);
+  closeDb();
+
+  const raw = s.open('panel.db');
+  raw.exec('PRAGMA user_version = 0');
+  raw.close();
+
+  initDb();
+  const replayed = getDb();
+  assert.equal(pragmaNumber(replayed, 'user_version'), PANEL_DB_MIGRATIONS.length);
+  assert.equal(rowCount(replayed, 'panel_events'), 1);
+  assert.equal(rowCount(replayed, 'user_event_cursors'), 1);
+  assert.equal((replayed.prepare('SELECT last_read_event_id FROM user_event_cursors WHERE user_id = ?').get('u-events') as { last_read_event_id: number }).last_read_event_id, 1);
+
+  replayed.exec("DELETE FROM users WHERE id = 'u-events'");
+  assert.equal(rowCount(replayed, 'user_event_cursors'), 0);
+  assert.equal(rowCount(replayed, 'panel_events'), 1, 'events outlive deleted users');
 });

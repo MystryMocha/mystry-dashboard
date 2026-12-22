@@ -174,6 +174,7 @@ Creating, importing and deleting instances, `PUT …/tunnel`, `PUT …/lan`, and
 
 - `GET /api/instances`: only the instances with a grant.
 - `GET /api/tasks` and `GET /api/tasks/:id`: only the tasks of instances the member holds `operate` or higher on now, whoever started them. A task that belongs to no instance (deploy, import, Java install) is for administrators. Any other task returns 404 (`server.tasks.notFound`), as an unknown ID does.
+- `GET /api/events`: events are filtered by the member's current grants and actor identity. Members see their own account events (`self`) and events on granted instances whose required level is met (`view`, `operate`, or `manage`). Administrator-only events are hidden, and revoking or downgrading a grant hides those instance events immediately. Host absolute paths inside `message` and `error` are reduced to their final segment before returning to members. `POST /api/events/read` only advances the signed-in user's cursor up to the newest event currently visible to them.
 - `GET /api/system/metrics`: `instances` holds only the instances with a grant.
 - `GET /api/stats/overview`: `runs` and the instance series count only the instances with a grant; the host series, `host` and `diskBreakdown` describe the whole machine.
 - `GET /api/system/java` and `GET /api/system/java-runtimes`: for a member with `manage` on at least one instance, to choose a runtime. `path` is `null`, and `?refresh=1` is for administrators.
@@ -426,6 +427,8 @@ Each instance has one daily schedule. `time` is a 24-hour time of day on the clo
 | DELETE | `/api/import/folder-uploads/:id` | Cancels the upload and deletes the temp folder |
 | GET | `/api/tasks/:id` | Queries task progress `TaskInfo` |
 | GET | `/api/tasks` | Task center list, the latest 50 in descending creation time, `{ tasks: TaskInfo[] }`. Members see only some tasks; see [Instance Access](#instance-access) |
+| GET | `/api/events` | Persistent panel activity events `{ events: PanelEvent[], unreadCount, latestId, hasMore }`. Ordered descending by ID, or ascending when `afterId` is passed without `beforeId` so incremental polling never skips unseen events. Optional query params: `limit` (1–100, default 30), `beforeId`, `afterId`, `category` (`action` \| `task` \| `system`). Retains the newest 1000 events. Filtered for members; see [Instance Access](#instance-access) |
+| POST | `/api/events/read` | Advances the signed-in user's monotonic read cursor with `{ lastReadId }` (clamped to the newest event currently visible to the user), returning `{ lastReadId, unreadCount }` |
 
 Deploy and import always write content into `DATA_DIR/instances/<id>` of the new instance, and accept neither a custom directory nor a Java executable path. Instances start with the `java` on PATH by default and can bind a currently available runtime from the registry through `javaRuntimeId`; the binding in a deploy request is also used for the Forge/NeoForge installer. Version fields such as Paper's `build` and Fabric / Forge / NeoForge's `loaderVersion` take the latest stable version when left empty; if the given version does not exist, the task fails and no other version is substituted.
 

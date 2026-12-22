@@ -96,6 +96,31 @@ export type InstanceGrantRow = {
   updated_at: string;
 };
 
+/** Persistent panel activity event backing the Activity drawer and toast notifications. */
+export type PanelEventRow = {
+  id: number;
+  created_at: string;
+  category: 'action' | 'task' | 'system';
+  tone: 'success' | 'info' | 'warning' | 'danger';
+  event_type: string;
+  actor_user_id: string | null;
+  actor_username: string | null;
+  instance_id: string | null;
+  instance_name: string | null;
+  min_access: 'admin' | 'self' | 'view' | 'operate' | 'manage';
+  message: string;
+  message_i18n: string | null;
+  error: string | null;
+  error_i18n: string | null;
+};
+
+/** Per-user monotonic read cursor across devices for panel_events. */
+export type UserEventCursorRow = {
+  user_id: string;
+  last_read_event_id: number;
+  updated_at: string;
+};
+
 /** The daily automatic backup of one instance, with what the scheduler has to remember across panel restarts. */
 export type BackupScheduleRow = {
   instance_id: string;
@@ -153,6 +178,10 @@ export function getDb(): DatabaseSync {
   return db;
 }
 
+export function isDbReady(): boolean {
+  return db !== undefined;
+}
+
 /**
  * Pre-migration copies of panel.db, under DATA_DIR. Kept apart from backups/, which holds instance backups
  * and can be moved elsewhere with BACKUP_DIR.
@@ -173,6 +202,7 @@ export const PANEL_DB_MIGRATIONS: readonly DbMigration[] = [
   { version: 5, name: 'instance run process tracking', up: addInstanceRunProcessColumns },
   { version: 6, name: 'account roles and sign-in restrictions', up: addAccountRoles },
   { version: 7, name: 'instance grants and task instances', up: addInstanceGrants },
+  { version: 8, name: 'panel events and read cursors', up: createPanelEventsTables },
 ];
 
 export function initDb(): void {
@@ -501,6 +531,38 @@ function addInstanceGrants(db: DatabaseSync): void {
   `);
   const taskColumns = new Set(db.prepare('PRAGMA table_info(tasks)').all().map(column => column.name));
   if (!taskColumns.has('instance_id')) db.exec('ALTER TABLE tasks ADD COLUMN instance_id TEXT');
+}
+
+/**
+ * Version 8: persistent panel events and per-user monotonic read cursors. Every statement uses IF NOT EXISTS so a database
+ * rebuilt from a dump at user_version 0 replays cleanly without dropping existing events or cursors.
+ */
+function createPanelEventsTables(db: DatabaseSync): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS panel_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_at TEXT NOT NULL,
+      category TEXT NOT NULL CHECK (category IN ('action', 'task', 'system')),
+      tone TEXT NOT NULL CHECK (tone IN ('success', 'info', 'warning', 'danger')),
+      event_type TEXT NOT NULL,
+      actor_user_id TEXT,
+      actor_username TEXT,
+      instance_id TEXT,
+      instance_name TEXT,
+      min_access TEXT NOT NULL CHECK (min_access IN ('admin', 'self', 'view', 'operate', 'manage')),
+      message TEXT NOT NULL,
+      message_i18n TEXT,
+      error TEXT,
+      error_i18n TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_panel_events_instance ON panel_events(instance_id, id DESC);
+
+    CREATE TABLE IF NOT EXISTS user_event_cursors (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      last_read_event_id INTEGER NOT NULL DEFAULT 0 CHECK (last_read_event_id >= 0),
+      updated_at TEXT NOT NULL
+    );
+  `);
 }
 
 /** Backfills phase for old task rows; idempotent and safe to run repeatedly. */
